@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 任务看板</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 10; }
+    .main { margin-left: 240px; flex: 1; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; position: sticky; top: 0; z-index: 5; }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .breadcrumb a { color: #64748B; text-decoration: none; }
+    .breadcrumb .current { color: #1E293B; font-weight: 500; }
+    .breadcrumb .sep { color: #CBD5E1; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+    /* Sidebar */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-logo span { font-size: 16px; font-weight: 600; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section { margin-bottom: 24px; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 1px; padding: 0 12px; margin-bottom: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; transition: all 0.15s; font-size: 14px; }
+    .nav-item:hover { background: #334155; color: #fff; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .sidebar-footer { padding: 16px; border-top: 1px solid #334155; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-avatar { width: 32px; height: 32px; background: #475569; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    /* Common */
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-secondary { background: #fff; color: #1E293B; border: 1px solid #E2E8F0; }
+    .btn-secondary:hover { background: #F8FAFC; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .badge-yellow { background: #FEF3C7; color: #92400E; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    .badge-gray { background: #F1F5F9; color: #475569; }
+    .badge-purple { background: #EDE9FE; color: #5B21B6; }
+
+    /* Prototype */
+    .prototype-section { padding: 0 24px 32px; margin-bottom: 32px; }
+    .section-label { font-size: 16px; font-weight: 600; color: #1E293B; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #2563EB; display: inline-block; }
+    .screens-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 24px; }
+    .screen-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .screen-card-header { padding: 12px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; }
+    .screen-card-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .screen-card-body { padding: 0; }
+    .screen-mockup { min-height: 320px; }
+
+    /* === Kanban Board === */
+    .kanban-toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; }
+    .view-toggle { display: flex; border: 1px solid #E2E8F0; border-radius: 8px; overflow: hidden; }
+    .view-toggle-btn { padding: 6px 12px; font-size: 12px; cursor: pointer; border: none; background: #fff; color: #64748B; transition: all 0.15s; display: flex; align-items: center; gap: 4px; }
+    .view-toggle-btn.active { background: #2563EB; color: #fff; }
+    .project-filter { padding: 6px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 12px; color: #64748B; background: #fff; cursor: pointer; }
+    .kanban-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; padding: 16px; min-height: 400px; }
+    .kanban-column { background: #F8FAFC; border-radius: 10px; border: 1px solid #E2E8F0; display: flex; flex-direction: column; }
+    .kanban-column-header { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #E2E8F0; }
+    .kanban-column-title { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .kanban-column-count { background: #E2E8F0; color: #475569; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 10px; }
+    .kanban-cards { padding: 10px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .task-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px; cursor: pointer; transition: all 0.15s; }
+    .task-card:hover { border-color: #93C5FD; box-shadow: 0 2px 8px rgba(37,99,235,0.08); }
+    .task-card-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+    .task-card-title { font-size: 13px; font-weight: 600; line-height: 1.4; flex: 1; }
+    .task-card-req { font-size: 11px; color: #64748B; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+    .task-card-preview { font-size: 11px; color: #94A3B8; line-height: 1.5; background: #F8FAFC; padding: 8px; border-radius: 6px; font-family: 'SF Mono', 'Fira Code', monospace; margin-bottom: 10px; max-height: 60px; overflow: hidden; }
+    .task-card-footer { display: flex; align-items: center; justify-content: space-between; }
+    .task-card-tags { display: flex; gap: 4px; }
+    .task-card-tag { font-size: 10px; padding: 2px 6px; border-radius: 4px; }
+    .task-card-tag.dep { background: #DBEAFE; color: #2563EB; }
+    .task-card-tag.new { background: #D1FAE5; color: #065F46; }
+    .task-card-tag.modify { background: #FEF3C7; color: #92400E; }
+    .copy-btn { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; font-size: 11px; color: #64748B; cursor: pointer; transition: all 0.15s; }
+    .copy-btn:hover { background: #EFF6FF; border-color: #93C5FD; color: #2563EB; }
+    .copy-btn.copied { background: #D1FAE5; border-color: #10B981; color: #065F46; }
+    .detail-link { font-size: 12px; color: #2563EB; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .detail-link:hover { text-decoration: underline; }
+    .row-actions { display: flex; align-items: center; gap: 6px; }
+    .search-input { display: flex; align-items: center; gap: 6px; border: 1px solid #E2E8F0; border-radius: 8px; padding: 6px 10px; background: #fff; }
+    .search-input svg { width: 14px; height: 14px; color: #94A3B8; flex-shrink: 0; }
+    .search-input input { border: none; outline: none; font-size: 13px; width: 160px; color: #1E293B; }
+    .search-input input::placeholder { color: #94A3B8; }
+    .status-select { padding: 7px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; color: #64748B; background: #fff; cursor: pointer; }
+    .status-select:focus { border-color: #2563EB; outline: none; }
+    .pagination { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-top: 1px solid #F1F5F9; }
+    .pagination-info { font-size: 12px; color: #64748B; }
+    .pagination-info strong { color: #1E293B; }
+    .pagination-pages { display: flex; align-items: center; gap: 4px; }
+    .page-btn { width: 32px; height: 32px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; font-size: 13px; color: #64748B; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .page-btn:hover { border-color: #93C5FD; color: #2563EB; }
+    .page-btn.active { background: #2563EB; color: #fff; border-color: #2563EB; }
+    .page-btn.disabled { color: #CBD5E1; cursor: not-allowed; border-color: #F1F5F9; }
+
+    /* === List View === */
+    .task-list-table { width: 100%; }
+    .task-list-header { display: grid; grid-template-columns: 36px 1fr 140px 100px 100px 100px 110px; padding: 10px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 12px; color: #64748B; font-weight: 500; }
+    .task-list-row { display: grid; grid-template-columns: 36px 1fr 140px 100px 100px 100px 110px; padding: 12px 16px; border-bottom: 1px solid #F8FAFC; align-items: center; transition: background 0.15s; }
+    .task-list-row:hover { background: #F8FAFC; }
+    .task-checkbox { width: 16px; height: 16px; border: 1.5px solid #CBD5E1; border-radius: 4px; }
+    .task-checkbox.checked { background: #2563EB; border-color: #2563EB; }
+    .task-list-title { font-size: 13px; font-weight: 500; }
+    .task-list-req { font-size: 12px; color: #64748B; }
+    .task-list-center { display: flex; justify-content: center; }
+
+    /* === Task Detail === */
+    .task-detail { display: flex; flex-direction: column; }
+    .task-detail-header { padding: 16px; border-bottom: 1px solid #F1F5F9; display: flex; align-items: flex-start; justify-content: space-between; }
+    .task-detail-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .task-detail-meta { display: flex; gap: 12px; font-size: 12px; color: #64748B; }
+    .task-detail-body { padding: 16px; display: flex; gap: 16px; flex: 1; }
+    .task-detail-main { flex: 1; }
+    .task-detail-sidebar { width: 200px; }
+    .detail-section { margin-bottom: 16px; }
+    .detail-section-title { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 8px; }
+    .detail-instruction-block { background: #0F172A; border-radius: 10px; padding: 16px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; line-height: 1.8; color: #CBD5E1; overflow: auto; max-height: 300px; }
+    .detail-instruction-block .comment { color: #64748B; }
+    .detail-instruction-block .keyword { color: #C084FC; }
+    .detail-instruction-block .path { color: #60A5FA; }
+    .detail-instruction-block .heading { color: #FBBF24; font-weight: 600; }
+    .acceptance-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; font-size: 13px; color: #475569; }
+    .acceptance-check { width: 18px; height: 18px; border: 1.5px solid #CBD5E1; border-radius: 4px; flex-shrink: 0; margin-top: 1px; display: flex; align-items: center; justify-content: center; }
+    .acceptance-check.done { background: #10B981; border-color: #10B981; }
+    .copy-all-btn { width: 100%; margin-top: 12px; justify-content: center; }
+
+    /* Progress bar */
+    .progress-bar { width: 100%; height: 6px; background: #E2E8F0; border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; background: #2563EB; border-radius: 3px; transition: width 0.3s; }
+
+    /* Stats row */
+    .task-stats { display: flex; gap: 16px; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; }
+    .task-stat { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #64748B; }
+    .task-stat strong { color: #1E293B; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">W</div>
+        <span>WIT 翻译器</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">工作台</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            首页概览
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">项目管理</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+            全部项目
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">需求</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            需求列表
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">执行</div>
+          <a class="nav-item active" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            任务看板
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">PM</div>
+          <div>
+            <div style="font-size:13px;font-weight:500;">产品经理</div>
+            <div style="font-size:11px;color:#94A3B8;">PM@company.com</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">
+          <a href="#">WIT</a>
+          <span class="sep">/</span>
+          <a href="#">电商平台 v2.0</a>
+          <span class="sep">/</span>
+          <span class="current">任务看板</span>
+        </div>
+        <div class="topbar-actions">
+        </div>
+      </div>
+
+      <div style="padding: 24px;">
+        <h1 style="font-size: 24px; font-weight: 700; margin-bottom: 4px;">任务看板</h1>
+        <p style="font-size: 14px; color: #64748B; margin-bottom: 24px;">查看项目任务进度，一键复制 Cursor 指令</p>
+      </div>
+
+      <!-- Screen 1: Kanban Board View -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 1：看板视图（三列状态）</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">任务看板 — 电商平台 v2.0</span>
+              <div style="display:flex;gap:8px;">
+                <span class="badge badge-blue">8 个任务</span>
+              </div>
+            </div>
+            <div class="screen-card-body">
+              <div class="kanban-toolbar">
+                <div class="view-toggle">
+                  <button class="view-toggle-btn active">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+                    看板
+                  </button>
+                  <button class="view-toggle-btn">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                    列表
+                  </button>
+                </div>
+                <select class="project-filter">
+                  <option>全部项目</option>
+                  <option selected>电商平台 v2.0</option>
+                  <option>后台管理系统</option>
+                </select>
+                <div class="search-input">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input placeholder="搜索任务..." />
+                </div>
+                <div style="flex:1;"></div>
+                <div class="task-stats">
+                  <span class="task-stat">完成率 <strong>37.5%</strong></span>
+                  <span class="task-stat">进度 <div class="progress-bar" style="width:80px;"><div class="progress-fill" style="width:37.5%;"></div></div></span>
+                </div>
+              </div>
+              <div class="kanban-board">
+                <!-- Column: Pending -->
+                <div class="kanban-column">
+                  <div class="kanban-column-header">
+                    <div class="kanban-column-title">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      待执行
+                      <span class="kanban-column-count">3</span>
+                    </div>
+                  </div>
+                  <div class="kanban-cards">
+                    <div class="task-card">
+                      <div class="task-card-header">
+                        <span class="task-card-title">创建登录页路由与基础布局</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        用户登录页重构
+                      </div>
+                      <div class="task-card-preview">新建 src/app/login/page.tsx → 创建 Next.js 页面组件 → 左侧品牌 Logo + 右侧登录表单...</div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">新建</span>
+                          <span class="task-card-tag dep">前置</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制指令
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-card">
+                      <div class="task-card-header">
+                        <span class="task-card-title">实现手机验证码登录</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        用户登录页重构
+                      </div>
+                      <div class="task-card-preview">新建 SmsForm.tsx + CaptchaInput.tsx → 阿里云 SMS API → 图形验证码防刷 → 60秒倒计时...</div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">新建</span>
+                          <span class="task-card-tag dep">防刷</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制指令
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-card">
+                      <div class="task-card-header">
+                        <span class="task-card-title">微信扫码登录 UI 预留</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        用户登录页重构
+                      </div>
+                      <div class="task-card-preview">在 LoginForm.tsx 第三个 Tab 中放置二维码占位区域 → 预留 /api/auth/wechat 路由...</div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">预留</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制指令
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Column: In Progress -->
+                <div class="kanban-column">
+                  <div class="kanban-column-header">
+                    <div class="kanban-column-title">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                      <span style="color:#2563EB;">进行中</span>
+                      <span class="kanban-column-count" style="background:#DBEAFE;color:#2563EB;">2</span>
+                    </div>
+                  </div>
+                  <div class="kanban-cards">
+                    <div class="task-card" style="border-left:3px solid #2563EB;">
+                      <div class="task-card-header">
+                        <span class="task-card-title">实现账号密码登录表单</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        用户登录页重构
+                      </div>
+                      <div class="task-card-preview">新建 PasswordForm.tsx → 用户名/密码输入 → 记住我 Checkbox → POST /api/auth/login...</div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">新建</span>
+                          <span class="task-card-tag modify">修改</span>
+                        </div>
+                        <button class="copy-btn copied">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                          已复制
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-card" style="border-left:3px solid #2563EB;">
+                      <div class="task-card-header">
+                        <span class="task-card-title">商品列表 API 分页优化</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        商品搜索优化
+                      </div>
+                      <div class="task-card-preview">修改 src/app/api/products/route.ts → 添加 cursor-based 分页 → 添加筛选参数...</div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag modify">修改</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制指令
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Column: Completed -->
+                <div class="kanban-column">
+                  <div class="kanban-column-header">
+                    <div class="kanban-column-title">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                      <span style="color:#10B981;">已完成</span>
+                      <span class="kanban-column-count" style="background:#D1FAE5;color:#065F46;">3</span>
+                    </div>
+                  </div>
+                  <div class="kanban-cards">
+                    <div class="task-card" style="opacity:0.75;">
+                      <div class="task-card-header">
+                        <span class="task-card-title" style="text-decoration:line-through;color:#94A3B8;">创建订单导出 API 接口</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        订单导出功能
+                      </div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">新建</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-card" style="opacity:0.75;">
+                      <div class="task-card-header">
+                        <span class="task-card-title" style="text-decoration:line-through;color:#94A3B8;">订单导出 Excel 下载</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        订单导出功能
+                      </div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag new">新建</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制
+                        </button>
+                      </div>
+                    </div>
+                    <div class="task-card" style="opacity:0.75;">
+                      <div class="task-card-header">
+                        <span class="task-card-title" style="text-decoration:line-through;color:#94A3B8;">商品详情页组件重构</span>
+                      </div>
+                      <div class="task-card-req">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                        商品详情页改版
+                      </div>
+                      <div class="task-card-footer">
+                        <div class="task-card-tags">
+                          <span class="task-card-tag modify">修改</span>
+                        </div>
+                        <button class="copy-btn">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                          复制
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screen 2: List View -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 2：列表视图</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">任务列表视图</span>
+              <span class="badge badge-blue">8 个任务</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="kanban-toolbar">
+                <div class="search-input">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input placeholder="搜索任务名称..." />
+                </div>
+                <select class="status-select">
+                  <option>全部状态</option>
+                  <option>待执行</option>
+                  <option>进行中</option>
+                  <option>已完成</option>
+                </select>
+              </div>
+              <div class="task-list-header">
+                <span></span>
+                <span>任务标题</span>
+                <span>所属需求</span>
+                <span style="text-align:center;">状态</span>
+                <span style="text-align:center;">类型</span>
+                <span style="text-align:center;">风险</span>
+                <span style="text-align:center;">操作</span>
+              </div>
+              <div class="task-list-row">
+                <div class="task-checkbox"></div>
+                <span class="task-list-title">创建登录页路由与基础布局</span>
+                <span class="task-list-req">用户登录页重构</span>
+                <div class="task-list-center"><span class="badge badge-gray">待执行</span></div>
+                <div class="task-list-center"><span class="badge badge-blue">新建</span></div>
+                <div class="task-list-center"><span class="badge badge-green">低</span></div>
+                <div class="task-list-center"><div class="row-actions"><button class="copy-btn"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><a class="detail-link">详情 &rarr;</a></div></div>
+              </div>
+              <div class="task-list-row" style="border-left:3px solid #2563EB;">
+                <div class="task-checkbox"></div>
+                <span class="task-list-title">实现账号密码登录表单</span>
+                <span class="task-list-req">用户登录页重构</span>
+                <div class="task-list-center"><span class="badge badge-blue">进行中</span></div>
+                <div class="task-list-center"><span class="badge badge-blue">新建</span></div>
+                <div class="task-list-center"><span class="badge badge-yellow">中</span></div>
+                <div class="task-list-center"><div class="row-actions"><button class="copy-btn copied"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg></button><a class="detail-link">详情 &rarr;</a></div></div>
+              </div>
+              <div class="task-list-row">
+                <div class="task-checkbox"></div>
+                <span class="task-list-title">实现手机验证码登录</span>
+                <span class="task-list-req">用户登录页重构</span>
+                <div class="task-list-center"><span class="badge badge-gray">待执行</span></div>
+                <div class="task-list-center"><span class="badge badge-blue">新建</span></div>
+                <div class="task-list-center"><span class="badge badge-red">高</span></div>
+                <div class="task-list-center"><div class="row-actions"><button class="copy-btn"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><a class="detail-link">详情 &rarr;</a></div></div>
+              </div>
+              <div class="task-list-row">
+                <div class="task-checkbox"></div>
+                <span class="task-list-title">微信扫码登录 UI 预留</span>
+                <span class="task-list-req">用户登录页重构</span>
+                <div class="task-list-center"><span class="badge badge-gray">待执行</span></div>
+                <div class="task-list-center"><span class="badge badge-gray">预留</span></div>
+                <div class="task-list-center"><span class="badge badge-green">低</span></div>
+                <div class="task-list-center"><div class="row-actions"><button class="copy-btn"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><a class="detail-link">详情 &rarr;</a></div></div>
+              </div>
+              <div class="task-list-row" style="opacity:0.6;">
+                <div class="task-checkbox checked"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+                <span class="task-list-title" style="text-decoration:line-through;color:#94A3B8;">创建订单导出 API 接口</span>
+                <span class="task-list-req">订单导出功能</span>
+                <div class="task-list-center"><span class="badge badge-green">已完成</span></div>
+                <div class="task-list-center"><span class="badge badge-blue">新建</span></div>
+                <div class="task-list-center"><span class="badge badge-green">低</span></div>
+                <div class="task-list-center"><div class="row-actions"><button class="copy-btn"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg></button><a class="detail-link" style="opacity:0.5;">详情 &rarr;</a></div></div>
+              </div>
+              <!-- Pagination -->
+              <div class="pagination">
+                <div class="pagination-info">共 <strong>8</strong> 个任务，第 <strong>1</strong> / <strong>1</strong> 页</div>
+                <div class="pagination-pages">
+                  <button class="page-btn disabled">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <button class="page-btn active">1</button>
+                  <button class="page-btn disabled">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </div>
+              </div>
+      <div class="prototype-section">
+        <div class="section-label">Screen 3：任务详情（含指令全文 + 验收标准）</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">任务详情 — 实现账号密码登录表单</span>
+              <div style="display:flex;gap:8px;">
+                <span class="badge badge-blue">进行中</span>
+                <button class="btn btn-primary btn-sm">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+                  复制全部指令
+                </button>
+              </div>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="task-detail">
+                <div class="task-detail-header">
+                  <div>
+                    <div class="task-detail-title">实现账号密码登录表单</div>
+                    <div class="task-detail-meta">
+                      <span>需求：用户登录页重构</span>
+                      <span>|</span>
+                      <span>类型：新建</span>
+                      <span>|</span>
+                      <span>依赖：Task 1</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="task-detail-body">
+                  <div class="task-detail-main">
+                    <div class="detail-section">
+                      <div class="detail-section-title">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                        Cursor 开发指令
+                      </div>
+                      <div class="detail-instruction-block">
+<span class="comment">// === Task 2: 实现账号密码登录表单 ===</span>
+
+<span class="heading">依赖：</span>Task 1
+
+<span class="heading">操作步骤：</span>
+
+<span class="keyword">1.</span> 新建 <span class="path">src/components/login/PasswordForm.tsx</span>
+<span class="comment">   - 用户名/手机号输入框 + 密码输入框</span>
+<span class="comment">   - 密码框支持显示/隐藏切换（eye icon）</span>
+<span class="comment">   - "记住我" Checkbox（默认不勾选）</span>
+<span class="comment">   - 登录按钮（全宽，蓝色主题色）</span>
+
+<span class="keyword">2.</span> 新建 <span class="path">src/app/api/auth/login/route.ts</span>
+<span class="comment">   - POST 接口：接收 username + password</span>
+<span class="comment">   - 验证逻辑调用 Supabase Auth</span>
+<span class="comment">   - 返回 JWT Token，设置 HttpOnly Cookie</span>
+<span class="comment">   - "记住我" 勾选时 Token 有效期 30 天，否则 7 天</span>
+
+<span class="heading">验收标准：</span>
+<span class="keyword">-</span> 输入正确账号密码后成功登录并跳转
+<span class="keyword">-</span> Cookie 正确设置 HttpOnly 属性
+<span class="keyword">-</span> "记住我" 功能正常控制 Token 有效期
+                      </div>
+                    </div>
+                  </div>
+                  <div class="task-detail-sidebar">
+                    <div class="detail-section">
+                      <div class="detail-section-title">验收清单</div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check done"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg></div>
+                        <span>访问 /login 能正确渲染页面</span>
+                      </div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check"></div>
+                        <span>Tab 切换正常，三个 Tab 正确显示</span>
+                      </div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check"></div>
+                        <span>密码显示/隐藏切换正常</span>
+                      </div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check"></div>
+                        <span>登录成功后正确跳转</span>
+                      </div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check"></div>
+                        <span>Cookie HttpOnly 正确设置</span>
+                      </div>
+                      <div class="acceptance-item">
+                        <div class="acceptance-check"></div>
+                        <span>"记住我"控制 Token 有效期</span>
+                      </div>
+                    </div>
+                    <div class="detail-section">
+                      <div class="detail-section-title">状态切换</div>
+                      <div style="display:flex;flex-direction:column;gap:6px;">
+                        <button class="btn btn-secondary btn-sm copy-all-btn" style="width:100%;justify-content:center;">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                          待执行
+                        </button>
+                        <button class="btn btn-primary btn-sm copy-all-btn" style="width:100%;justify-content:center;">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/><path d="M12 5l7 7-7 7"/></svg>
+                          进行中
+                        </button>
+                        <button class="btn btn-success btn-sm copy-all-btn" style="width:100%;justify-content:center;">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                          已完成
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

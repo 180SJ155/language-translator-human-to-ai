@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 需求录入</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 10; }
+    .main { margin-left: 240px; flex: 1; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; position: sticky; top: 0; z-index: 5; }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .breadcrumb a { color: #64748B; text-decoration: none; }
+    .breadcrumb .current { color: #1E293B; font-weight: 500; }
+    .breadcrumb .sep { color: #CBD5E1; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+    /* Sidebar */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-logo span { font-size: 16px; font-weight: 600; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section { margin-bottom: 24px; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 1px; padding: 0 12px; margin-bottom: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; transition: all 0.15s; font-size: 14px; }
+    .nav-item:hover { background: #334155; color: #fff; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .sidebar-footer { padding: 16px; border-top: 1px solid #334155; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-avatar { width: 32px; height: 32px; background: #475569; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    /* Common */
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-secondary { background: #fff; color: #1E293B; border: 1px solid #E2E8F0; }
+    .btn-secondary:hover { background: #F8FAFC; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .badge-yellow { background: #FEF3C7; color: #92400E; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    .badge-gray { background: #F1F5F9; color: #475569; }
+    .badge-purple { background: #EDE9FE; color: #5B21B6; }
+
+    /* Prototype */
+    .prototype-section { padding: 0 24px 32px; margin-bottom: 32px; }
+    .section-label { font-size: 16px; font-weight: 600; color: #1E293B; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #2563EB; display: inline-block; }
+    .screens-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; }
+    .screen-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .screen-card-header { padding: 12px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; }
+    .screen-card-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .screen-card-body { padding: 0; }
+    .screen-mockup { min-height: 280px; }
+
+    /* === Requirement List === */
+    .req-list-toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #F1F5F9; flex-wrap: wrap; }
+    .filter-group { display: flex; gap: 6px; }
+    .filter-chip { padding: 5px 12px; border-radius: 6px; font-size: 12px; border: 1px solid #E2E8F0; background: #fff; cursor: pointer; color: #64748B; transition: all 0.15s; }
+    .filter-chip:hover { border-color: #2563EB; color: #2563EB; }
+    .filter-chip.active { background: #2563EB; color: #fff; border-color: #2563EB; }
+    .project-select { padding: 7px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; color: #1E293B; background: #fff; cursor: pointer; min-width: 180px; font-weight: 500; }
+    .project-select:focus { border-color: #2563EB; outline: none; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .search-input { display: flex; align-items: center; gap: 6px; border: 1px solid #E2E8F0; border-radius: 8px; padding: 6px 10px; background: #fff; }
+    .search-input svg { width: 14px; height: 14px; color: #94A3B8; flex-shrink: 0; }
+    .search-input input { border: none; outline: none; font-size: 13px; width: 160px; color: #1E293B; }
+    .search-input input::placeholder { color: #94A3B8; }
+    .status-select { padding: 7px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; color: #64748B; background: #fff; cursor: pointer; }
+    .status-select:focus { border-color: #2563EB; outline: none; }
+    /* Pagination */
+    .pagination { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-top: 1px solid #F1F5F9; }
+    .pagination-info { font-size: 12px; color: #64748B; }
+    .pagination-info strong { color: #1E293B; }
+    .pagination-pages { display: flex; align-items: center; gap: 4px; }
+    .page-btn { width: 32px; height: 32px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; font-size: 13px; color: #64748B; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .page-btn:hover { border-color: #93C5FD; color: #2563EB; }
+    .page-btn.active { background: #2563EB; color: #fff; border-color: #2563EB; }
+    .page-btn.disabled { color: #CBD5E1; cursor: not-allowed; border-color: #F1F5F9; }
+    .req-table { width: 100%; }
+    .req-table-header { display: grid; grid-template-columns: 40px 1fr 100px 100px 100px 120px 90px; padding: 10px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 12px; color: #64748B; font-weight: 500; }
+    .req-table-row { display: grid; grid-template-columns: 40px 1fr 100px 100px 100px 120px 90px; padding: 12px 16px; border-bottom: 1px solid #F8FAFC; align-items: center; transition: background 0.15s; }
+    .req-table-row:hover { background: #F8FAFC; }
+    .detail-link { font-size: 12px; color: #2563EB; cursor: pointer; display: flex; align-items: center; gap: 3px; text-decoration: none; white-space: nowrap; }
+    .detail-link:hover { text-decoration: underline; }
+    .req-checkbox { width: 16px; height: 16px; border: 1.5px solid #CBD5E1; border-radius: 4px; }
+    .req-title-cell { display: flex; align-items: center; gap: 8px; }
+    .req-title { font-size: 13px; font-weight: 500; }
+    .req-attachment-icon { color: #94A3B8; font-size: 12px; display: flex; align-items: center; gap: 3px; }
+    .req-project { font-size: 12px; color: #64748B; }
+    .req-status-cell { display: flex; justify-content: center; }
+
+    /* === New Requirement Form === */
+    .new-req-form { padding: 20px; }
+    .form-group { margin-bottom: 18px; }
+    .form-label { display: block; font-size: 13px; font-weight: 500; color: #334155; margin-bottom: 6px; }
+    .form-input { width: 100%; padding: 9px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; outline: none; transition: border-color 0.15s; }
+    .form-input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    textarea.form-input { resize: vertical; min-height: 80px; }
+    .form-hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+    /* Searchable Project Select (Combobox) */
+    .combobox { position: relative; width: 100%; }
+    .combobox-input-wrap { display: flex; align-items: center; border: 1px solid #E2E8F0; border-radius: 8px; padding: 0 12px; transition: border-color 0.15s; background: #fff; }
+    .combobox-input-wrap:focus-within { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .combobox-input-wrap svg { width: 16px; height: 16px; color: #94A3B8; flex-shrink: 0; }
+    .combobox-input { flex: 1; border: none; outline: none; padding: 9px 8px; font-size: 13px; color: #1E293B; background: transparent; }
+    .combobox-input::placeholder { color: #94A3B8; }
+    .combobox-clear { width: 18px; height: 18px; border: none; background: none; color: #94A3B8; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+    .combobox-clear:hover { background: #F1F5F9; color: #475569; }
+    .combobox-dropdown { position: absolute; top: calc(100% + 4px); left: 0; right: 0; background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.1); z-index: 20; max-height: 220px; overflow-y: auto; }
+    .combobox-option { display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; transition: background 0.1s; }
+    .combobox-option:hover { background: #F8FAFC; }
+    .combobox-option.selected { background: #EFF6FF; }
+    .combobox-option-icon { width: 32px; height: 32px; border-radius: 8px; background: #DBEAFE; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; font-weight: 600; color: #2563EB; }
+    .combobox-option-text { flex: 1; min-width: 0; }
+    .combobox-option-name { font-size: 13px; font-weight: 500; color: #1E293B; }
+    .combobox-option-desc { font-size: 11px; color: #94A3B8; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .combobox-option-check { color: #2563EB; font-size: 14px; flex-shrink: 0; }
+    .combobox-empty { padding: 20px; text-align: center; font-size: 13px; color: #94A3B8; }
+    .combobox-hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+    .upload-zone { border: 2px dashed #CBD5E1; border-radius: 10px; padding: 24px; text-align: center; transition: all 0.15s; cursor: pointer; }
+    .upload-zone:hover { border-color: #2563EB; background: #F8FAFC; }
+    .upload-zone-icon { color: #94A3B8; margin-bottom: 8px; }
+    .upload-zone-text { font-size: 13px; color: #64748B; }
+    .upload-zone-text strong { color: #2563EB; }
+    .upload-zone-hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+    .uploaded-images { display: flex; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+    .uploaded-img { width: 80px; height: 80px; border-radius: 8px; border: 1px solid #E2E8F0; overflow: hidden; position: relative; }
+    .uploaded-img-preview { width: 100%; height: 100%; background: linear-gradient(135deg, #DBEAFE, #E0E7FF); display: flex; align-items: center; justify-content: center; }
+    .uploaded-img-label { position: absolute; bottom: 0; left: 0; right: 0; background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; padding: 2px 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uploaded-img-remove { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; background: rgba(0,0,0,0.5); border-radius: 50%; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; cursor: pointer; }
+    .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid #F1F5F9; }
+
+    /* === Requirement Detail === */
+    .req-detail { display: flex; flex-direction: column; }
+    .req-detail-header { padding: 16px; border-bottom: 1px solid #F1F5F9; display: flex; align-items: flex-start; justify-content: space-between; }
+    .req-detail-title { font-size: 16px; font-weight: 600; margin-bottom: 6px; }
+    .req-detail-meta { display: flex; align-items: center; gap: 12px; font-size: 12px; color: #64748B; }
+    .req-detail-body { padding: 16px; display: flex; gap: 16px; flex: 1; }
+    .req-detail-main { flex: 1; }
+    .req-detail-sidebar { width: 240px; }
+    .detail-section { margin-bottom: 16px; }
+    .detail-section-title { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+    .detail-text { font-size: 13px; color: #475569; line-height: 1.6; background: #F8FAFC; padding: 12px; border-radius: 8px; }
+    .detail-images { display: flex; gap: 10px; flex-wrap: wrap; }
+    .detail-img { width: 140px; height: 100px; border-radius: 8px; border: 1px solid #E2E8F0; background: linear-gradient(135deg, #DBEAFE, #E0E7FF); display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11px; color: #64748B; cursor: pointer; transition: all 0.15s; text-decoration: none; position: relative; overflow: hidden; }
+    .detail-img:hover { border-color: #2563EB; box-shadow: 0 2px 8px rgba(37,99,235,0.12); transform: translateY(-1px); }
+    .detail-img .file-icon { margin-bottom: 4px; color: #94A3B8; }
+    .detail-img .zoom-icon { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; background: rgba(0,0,0,0.4); border-radius: 6px; display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity 0.15s; }
+    .detail-img:hover .zoom-icon { opacity: 1; }
+    .detail-img.is-file { text-decoration: none; }
+
+    /* === Image Lightbox === */
+    .lightbox-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.85); display: flex; align-items: center; justify-content: center; z-index: 100; }
+    .lightbox-container { max-width: 900px; width: 95%; max-height: 90vh; display: flex; flex-direction: column; }
+    .lightbox-topbar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .lightbox-filename { font-size: 14px; color: #fff; font-weight: 500; display: flex; align-items: center; gap: 8px; }
+    .lightbox-filename .badge { font-size: 11px; }
+    .lightbox-close { width: 36px; height: 36px; border-radius: 8px; border: none; background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+    .lightbox-close:hover { background: rgba(255,255,255,0.2); }
+    .lightbox-body { display: flex; gap: 16px; flex: 1; min-height: 0; }
+    .lightbox-image { flex: 1; background: rgba(255,255,255,0.05); border-radius: 12px; overflow: hidden; display: flex; align-items: center; justify-content: center; min-height: 340px; }
+    .lightbox-image-placeholder { width: 100%; height: 100%; background: linear-gradient(135deg, #1E293B, #334155); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #94A3B8; gap: 8px; }
+    .lightbox-sidebar { width: 280px; background: rgba(255,255,255,0.05); border-radius: 12px; padding: 16px; overflow-y: auto; max-height: 500px; }
+    .lightbox-sidebar-title { font-size: 13px; font-weight: 600; color: #FBBF24; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+    .lightbox-vision-content { font-size: 12px; color: #CBD5E1; line-height: 1.7; }
+    .lightbox-vision-content p { margin-bottom: 8px; }
+    .lightbox-nav { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 12px; }
+    .lightbox-nav-btn { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); background: transparent; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .lightbox-nav-btn:hover { background: rgba(255,255,255,0.1); }
+    .lightbox-nav-info { color: #94A3B8; font-size: 13px; }
+
+    .vision-result { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 12px; font-size: 12px; color: #92400E; line-height: 1.6; }
+    .vision-result-title { font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+    .status-timeline { display: flex; flex-direction: column; gap: 0; }
+    .timeline-item { display: flex; gap: 12px; position: relative; padding-bottom: 16px; }
+    .timeline-item:last-child { padding-bottom: 0; }
+    .timeline-dot-wrap { display: flex; flex-direction: column; align-items: center; }
+    .timeline-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .timeline-dot.done { background: #10B981; }
+    .timeline-dot.current { background: #2563EB; }
+    .timeline-dot.pending { background: #E2E8F0; }
+    .timeline-line { width: 2px; flex: 1; background: #E2E8F0; margin-top: 4px; }
+    .timeline-content { flex: 1; }
+    .timeline-label { font-size: 12px; font-weight: 500; color: #334155; }
+    .timeline-desc { font-size: 11px; color: #94A3B8; margin-top: 2px; }
+    .detail-action-btn { width: 100%; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">W</div>
+        <span>WIT 翻译器</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">工作台</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            首页概览
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">项目管理</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+            全部项目
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">需求</div>
+          <a class="nav-item active" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            需求列表
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">执行</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            任务看板
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">PM</div>
+          <div>
+            <div style="font-size:13px;font-weight:500;">产品经理</div>
+            <div style="font-size:11px;color:#94A3B8;">PM@company.com</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">
+          <a href="#">WIT</a>
+          <span class="sep">/</span>
+          <a href="#">电商平台 v2.0</a>
+          <span class="sep">/</span>
+          <span class="current">需求</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm">+ 新建需求</button>
+        </div>
+      </div>
+
+      <div style="padding: 24px;">
+        <h1 style="font-size: 24px; font-weight: 700; margin-bottom: 4px;">需求管理</h1>
+        <p style="font-size: 14px; color: #64748B; margin-bottom: 24px;">录入原始需求素材，关联项目，启动 AI 分析</p>
+      </div>
+
+      <!-- Screen 1: Requirement List -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 1：需求列表</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">需求列表</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="req-list-toolbar">
+                <select class="project-select">
+                  <option>电商平台 v2.0</option>
+                  <option>后台管理系统</option>
+                  <option>移动端小程序</option>
+                </select>
+                <div class="search-input">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input placeholder="搜索需求名称..." />
+                </div>
+                <select class="status-select">
+                  <option>全部状态</option>
+                  <option>草稿</option>
+                  <option>分析中</option>
+                  <option>待澄清</option>
+                  <option>已确认</option>
+                  <option>已编译</option>
+                </select>
+                <div style="flex:1;"></div>
+                <button class="btn btn-primary btn-sm">+ 新建需求</button>
+              </div>
+              <div class="req-table-header">
+                <span></span>
+                <span>需求标题</span>
+                <span style="text-align:center;">状态</span>
+                <span style="text-align:center;">风险</span>
+                <span>关联项目</span>
+                <span>创建时间</span>
+                <span style="text-align:center;">操作</span>
+              </div>
+              <div class="req-table-row">
+                <div class="req-checkbox"></div>
+                <div class="req-title-cell">
+                  <span class="req-title">用户登录页重构</span>
+                  <span class="req-attachment-icon">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    2
+                  </span>
+                </div>
+                <div class="req-status-cell"><span class="badge badge-blue">分析中</span></div>
+                <div class="req-status-cell"><span class="badge badge-yellow">中</span></div>
+                <div class="req-project">电商平台 v2.0</div>
+                <div style="font-size:12px;color:#94A3B8;">04-19 14:30</div>
+                <div style="text-align:center;"><a class="detail-link">详情 &rarr;</a></div>
+              </div>
+              <div class="req-table-row">
+                <div class="req-checkbox"></div>
+                <div class="req-title-cell">
+                  <span class="req-title">商品搜索优化</span>
+                  <span class="req-attachment-icon">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    1
+                  </span>
+                </div>
+                <div class="req-status-cell"><span class="badge badge-yellow">待澄清</span></div>
+                <div class="req-status-cell"><span class="badge badge-red">高</span></div>
+                <div class="req-project">电商平台 v2.0</div>
+                <div style="font-size:12px;color:#94A3B8;">04-19 10:15</div>
+                <div style="text-align:center;"><a class="detail-link">详情 &rarr;</a></div>
+              </div>
+              <div class="req-table-row">
+                <div class="req-checkbox"></div>
+                <div class="req-title-cell">
+                  <span class="req-title">订单导出功能</span>
+                </div>
+                <div class="req-status-cell"><span class="badge badge-green">已确认</span></div>
+                <div class="req-status-cell"><span class="badge badge-green">低</span></div>
+                <div class="req-project">后台管理系统</div>
+                <div style="font-size:12px;color:#94A3B8;">04-18 16:42</div>
+                <div style="text-align:center;"><a class="detail-link">详情 &rarr;</a></div>
+              </div>
+              <div class="req-table-row">
+                <div class="req-checkbox"></div>
+                <div class="req-title-cell">
+                  <span class="req-title">商品详情页改版</span>
+                  <span class="req-attachment-icon">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    3
+                  </span>
+                </div>
+                <div class="req-status-cell"><span class="badge badge-purple">已编译</span></div>
+                <div class="req-status-cell"><span class="badge badge-yellow">中</span></div>
+                <div class="req-project">电商平台 v2.0</div>
+                <div style="font-size:12px;color:#94A3B8;">04-17 09:20</div>
+                <div style="text-align:center;"><a class="detail-link">详情 &rarr;</a></div>
+              </div>
+              <div class="req-table-row">
+                <div class="req-checkbox"></div>
+                <div class="req-title-cell">
+                  <span class="req-title">购物车逻辑优化</span>
+                </div>
+                <div class="req-status-cell"><span class="badge badge-gray">草稿</span></div>
+                <div class="req-status-cell">—</div>
+                <div class="req-project">电商平台 v2.0</div>
+                <div style="font-size:12px;color:#94A3B8;">04-16 11:00</div>
+                <div style="text-align:center;"><a class="detail-link">详情 &rarr;</a></div>
+              </div>
+              <!-- Pagination -->
+              <div class="pagination">
+                <div class="pagination-info">共 <strong>12</strong> 条，第 <strong>1</strong> / <strong>2</strong> 页</div>
+                <div class="pagination-pages">
+                  <button class="page-btn disabled">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <button class="page-btn active">1</button>
+                  <button class="page-btn">2</button>
+                  <button class="page-btn">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screen 2: New Requirement -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 2：新建需求（多模态输入）</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">新建需求</span>
+              <span class="badge badge-blue">多模态输入</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="new-req-form">
+                <div class="form-group">
+                  <label class="form-label">关联项目 *</label>
+                  <div class="combobox">
+                    <div class="combobox-input-wrap">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                      <input class="combobox-input" placeholder="搜索并选择项目..." value="电商平台 v2.0" />
+                      <button class="combobox-clear">&times;</button>
+                    </div>
+                    <div class="combobox-dropdown">
+                      <div class="combobox-option selected">
+                        <div class="combobox-option-icon">电</div>
+                        <div class="combobox-option-text">
+                          <div class="combobox-option-name">电商平台 v2.0</div>
+                          <div class="combobox-option-desc">React 18 · Next.js · Tailwind · Zustand</div>
+                        </div>
+                        <span class="combobox-option-check">&check;</span>
+                      </div>
+                      <div class="combobox-option">
+                        <div class="combobox-option-icon" style="background:#D1FAE5;color:#065F46;">后</div>
+                        <div class="combobox-option-text">
+                          <div class="combobox-option-name">后台管理系统</div>
+                          <div class="combobox-option-desc">Vue 3 · Element Plus · Pinia</div>
+                        </div>
+                      </div>
+                      <div class="combobox-option">
+                        <div class="combobox-option-icon" style="background:#FEF3C7;color:#92400E;">小</div>
+                        <div class="combobox-option-text">
+                          <div class="combobox-option-name">移动端小程序</div>
+                          <div class="combobox-option-desc">Taro 3 · React · TypeScript</div>
+                        </div>
+                      </div>
+                      <div class="combobox-option">
+                        <div class="combobox-option-icon" style="background:#EDE9FE;color:#5B21B6;">数</div>
+                        <div class="combobox-option-text">
+                          <div class="combobox-option-name">数据分析平台</div>
+                          <div class="combobox-option-desc">Python · Django · ECharts</div>
+                        </div>
+                      </div>
+                      <div class="combobox-option">
+                        <div class="combobox-option-icon" style="background:#FEE2E2;color:#991B1B;">运</div>
+                        <div class="combobox-option-text">
+                          <div class="combobox-option-name">运营管理后台</div>
+                          <div class="combobox-option-desc">React 18 · Ant Design · ProTable</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="combobox-hint">输入关键字可快速搜索项目</div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">需求标题 *</label>
+                  <input class="form-input" placeholder="用一句话概括你的需求..." value="用户登录页重构" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">需求描述（支持口语化、碎片化描述）</label>
+                  <textarea class="form-input" placeholder="用你自己的话描述需求，比如：&#10;&quot;我想让用户可以用手机号+验证码登录，同时保留原来的账号密码登录方式。登录页要好看一点，参照微信的登录页面设计。&quot;" rows="4">我想让用户可以用手机号+验证码登录，同时保留原来的账号密码登录方式。
+登录页要好看一点，参照微信的登录页面设计。
+另外还要支持微信扫码登录，这个优先级可以低一点。</textarea>
+                  <div class="form-hint">支持口语化、吐槽式描述，AI 会自动理解和结构化</div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">附件素材（截图 / Excel 逻辑片段）</label>
+                  <div class="upload-zone">
+                    <div class="upload-zone-icon">
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    </div>
+                    <div class="upload-zone-text">拖拽文件到此处，或 <strong>点击上传</strong></div>
+                    <div class="upload-zone-hint">支持 PNG、JPG、Excel 格式，可同时上传多张</div>
+                  </div>
+                  <div class="uploaded-images">
+                    <div class="uploaded-img">
+                      <div class="uploaded-img-preview">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                      </div>
+                      <div class="uploaded-img-label">login-ref.png</div>
+                      <div class="uploaded-img-remove">&times;</div>
+                    </div>
+                    <div class="uploaded-img">
+                      <div class="uploaded-img-preview" style="background:linear-gradient(135deg,#D1FAE5,#DBEAFE);">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+                      </div>
+                      <div class="uploaded-img-label">login-logic.xlsx</div>
+                      <div class="uploaded-img-remove">&times;</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button class="btn btn-secondary">保存草稿</button>
+                  <button class="btn btn-primary">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    提交分析
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Screen 3: Requirement Detail -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 3：需求详情（含素材预览 + 视觉解析结果）</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width:100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">需求详情 — 用户登录页重构</span>
+              <div style="display:flex;gap:8px;">
+                <span class="badge badge-blue">分析中</span>
+                <button class="btn btn-primary btn-sm">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                  进入对话
+                </button>
+              </div>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="req-detail">
+                <div class="req-detail-header">
+                  <div>
+                    <div class="req-detail-title">用户登录页重构</div>
+                    <div class="req-detail-meta">
+                      <span>关联：电商平台 v2.0</span>
+                      <span>|</span>
+                      <span>创建：2026-04-19 14:30</span>
+                      <span>|</span>
+                      <span>附件：2 个</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="req-detail-body">
+                  <div class="req-detail-main">
+                    <div class="detail-section">
+                      <div class="detail-section-title">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        原始描述
+                      </div>
+                      <div class="detail-text">我想让用户可以用手机号+验证码登录，同时保留原来的账号密码登录方式。登录页要好看一点，参照微信的登录页面设计。另外还要支持微信扫码登录，这个优先级可以低一点。</div>
+                    </div>
+                    <div class="detail-section">
+                      <div class="detail-section-title">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        附件素材
+                      </div>
+                      <div class="detail-images">
+                        <!-- 图片附件 — 点击打开 Lightbox -->
+                        <div class="detail-img" title="点击预览大图">
+                          <div class="zoom-icon">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+                          </div>
+                          <svg class="file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                          login-ref.png
+                          <span style="font-size:10px;color:#94A3B8;">点击预览</span>
+                        </div>
+                        <!-- 文件附件 — 点击查看源文件 -->
+                        <a class="detail-img is-file" href="#" title="点击查看源文件">
+                          <svg class="file-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                          login-logic.xlsx
+                          <span style="font-size:10px;color:#94A3B8;">点击查看</span>
+                        </a>
+                      </div>
+                    </div>
+                    <div class="detail-section">
+                      <div class="detail-section-title">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        视觉解析结果（Qwen-VL）
+                      </div>
+                      <div class="vision-result">
+                        <div class="vision-result-title">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          AI 自动识别
+                        </div>
+                        <p>参考图为微信登录页原型设计，包含以下要素：</p>
+                        <p style="margin-top:6px;">1. 顶部：品牌 Logo + 标题</p>
+                        <p>2. 中部：Tab 切换（密码登录 / 短信登录 / 扫码登录）</p>
+                        <p>3. 表单区：手机号输入框 + 验证码输入框（含发送按钮）+ 登录按钮</p>
+                        <p>4. 底部：第三方登录入口（微信 / QQ / Apple ID）</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="req-detail-sidebar">
+                    <div class="detail-section">
+                      <div class="detail-section-title">处理进度</div>
+                      <div class="status-timeline">
+                        <div class="timeline-item">
+                          <div class="timeline-dot-wrap">
+                            <div class="timeline-dot done"></div>
+                            <div class="timeline-line"></div>
+                          </div>
+                          <div class="timeline-content">
+                            <div class="timeline-label">素材上传</div>
+                            <div class="timeline-desc">2 个附件已上传</div>
+                          </div>
+                        </div>
+                        <div class="timeline-item">
+                          <div class="timeline-dot-wrap">
+                            <div class="timeline-dot done"></div>
+                            <div class="timeline-line"></div>
+                          </div>
+                          <div class="timeline-content">
+                            <div class="timeline-label">视觉解析</div>
+                            <div class="timeline-desc">Qwen-VL 已完成解析</div>
+                          </div>
+                        </div>
+                        <div class="timeline-item">
+                          <div class="timeline-dot-wrap">
+                            <div class="timeline-dot current"></div>
+                            <div class="timeline-line"></div>
+                          </div>
+                          <div class="timeline-content">
+                            <div class="timeline-label" style="color:#2563EB;">AI 分析中</div>
+                            <div class="timeline-desc">DeepSeek-R1 正在推理...</div>
+                          </div>
+                        </div>
+                        <div class="timeline-item">
+                          <div class="timeline-dot-wrap">
+                            <div class="timeline-dot pending"></div>
+                            <div class="timeline-line"></div>
+                          </div>
+                          <div class="timeline-content">
+                            <div class="timeline-label" style="color:#94A3B8;">交互澄清</div>
+                            <div class="timeline-desc">等待分析结果</div>
+                          </div>
+                        </div>
+                        <div class="timeline-item">
+                          <div class="timeline-dot-wrap">
+                            <div class="timeline-dot pending"></div>
+                          </div>
+                          <div class="timeline-content">
+                            <div class="timeline-label" style="color:#94A3B8;">确认输出</div>
+                            <div class="timeline-desc">等待确认</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <button class="btn btn-primary detail-action-btn">进入 AI 对话</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ===== 图片 Lightbox 预览 ===== -->
+  <div class="lightbox-overlay" style="position:relative;">
+    <div class="lightbox-container">
+      <div class="lightbox-topbar">
+        <div class="lightbox-filename">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#93C5FD" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          login-ref.png
+          <span class="badge badge-yellow" style="background:#F59E0B;color:#fff;">Qwen-VL 已解析</span>
+        </div>
+        <button class="lightbox-close">&times;</button>
+      </div>
+      <div class="lightbox-body">
+        <!-- 左侧：大图 -->
+        <div class="lightbox-image">
+          <div class="lightbox-image-placeholder">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+            <span style="font-size:13px;">图片预览区域</span>
+            <span style="font-size:11px;color:#64748B;">实际使用时展示上传的原图</span>
+          </div>
+        </div>
+        <!-- 右侧：Qwen-VL 解析结果 -->
+        <div class="lightbox-sidebar">
+          <div class="lightbox-sidebar-title">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            Qwen-VL 视觉解析
+          </div>
+          <div class="lightbox-vision-content">
+            <p>参考图为微信登录页原型设计，包含以下要素：</p>
+            <p><strong style="color:#E2E8F0;">1. 顶部区域</strong><br/>品牌 Logo + 标题文案，居中展示</p>
+            <p><strong style="color:#E2E8F0;">2. 中部 Tab 切换</strong><br/>密码登录 / 短信登录 / 扫码登录三个 Tab 选项</p>
+            <p><strong style="color:#E2E8F0;">3. 表单区域</strong><br/>手机号输入框 + 验证码输入框（含"发送"按钮）+ 登录主按钮（蓝色渐变）</p>
+            <p><strong style="color:#E2E8F0;">4. 底部区域</strong><br/>第三方登录入口（微信 / QQ / Apple ID），水平排列</p>
+            <p><strong style="color:#E2E8F0;">5. 整体风格</strong><br/>白色卡片背景，圆角设计，间距宽松，现代简约风格</p>
+          </div>
+        </div>
+      </div>
+      <!-- 底部翻页 -->
+      <div class="lightbox-nav">
+        <button class="lightbox-nav-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="lightbox-nav-info">1 / 1</span>
+        <button class="lightbox-nav-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

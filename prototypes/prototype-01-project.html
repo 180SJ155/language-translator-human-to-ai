@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 项目管理</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+
+    /* === Layout === */
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 10; }
+    .main { margin-left: 240px; flex: 1; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; position: sticky; top: 0; z-index: 5; }
+
+    /* === Sidebar === */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-logo span { font-size: 16px; font-weight: 600; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section { margin-bottom: 24px; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 1px; padding: 0 12px; margin-bottom: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; transition: all 0.15s; font-size: 14px; }
+    .nav-item:hover { background: #334155; color: #fff; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .sidebar-footer { padding: 16px; border-top: 1px solid #334155; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-avatar { width: 32px; height: 32px; background: #475569; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    /* === Topbar === */
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .breadcrumb a { color: #64748B; text-decoration: none; }
+    .breadcrumb a:hover { color: #2563EB; }
+    .breadcrumb .current { color: #1E293B; font-weight: 500; }
+    .breadcrumb .sep { color: #CBD5E1; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+    /* === Common === */
+    .page-header { display: flex; align-items: center; justify-content: space-between; padding: 24px; }
+    .page-title { font-size: 20px; font-weight: 600; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-secondary { background: #fff; color: #1E293B; border: 1px solid #E2E8F0; }
+    .btn-secondary:hover { background: #F8FAFC; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .badge-yellow { background: #FEF3C7; color: #92400E; }
+    .badge-gray { background: #F1F5F9; color: #475569; }
+
+    /* === Prototype Section === */
+    .prototype-section { padding: 0 24px 32px; margin-bottom: 32px; }
+    .section-label { font-size: 16px; font-weight: 600; color: #1E293B; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #2563EB; display: inline-block; }
+    .screens-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; }
+    .screen-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .screen-card-header { padding: 12px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; }
+    .screen-card-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .screen-card-body { padding: 0; }
+    .screen-mockup { min-height: 280px; }
+
+    /* ===== Screen 1: Project List ===== */
+    .project-list-header { padding: 16px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #F1F5F9; }
+    .search-box { flex: 1; display: flex; align-items: center; gap: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 12px; }
+    .search-box svg { width: 16px; height: 16px; color: #94A3B8; }
+    .search-box input { border: none; background: none; outline: none; font-size: 13px; width: 100%; color: #1E293B; }
+    .project-grid { padding: 16px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .project-card { border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; cursor: pointer; transition: all 0.15s; }
+    .project-card:hover { border-color: #2563EB; box-shadow: 0 2px 8px rgba(37,99,235,0.1); }
+    .project-card-name { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .project-card-desc { font-size: 12px; color: #64748B; margin-bottom: 10px; line-height: 1.4; }
+    .project-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tech-tag { font-size: 11px; background: #EFF6FF; color: #2563EB; padding: 2px 6px; border-radius: 4px; }
+    .project-card-stats { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid #F1F5F9; }
+    .stat-item { font-size: 12px; color: #64748B; }
+    .stat-item strong { color: #1E293B; }
+    .project-card-status { position: relative; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .status-dot.active { background: #10B981; }
+    .status-dot.idle { background: #CBD5E1; }
+
+    /* ===== Screen 2: Create Project ===== */
+    .create-form { padding: 20px; }
+    .form-group { margin-bottom: 18px; }
+    .form-label { display: block; font-size: 13px; font-weight: 500; color: #334155; margin-bottom: 6px; }
+    .form-input { width: 100%; padding: 9px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; outline: none; transition: border-color 0.15s; }
+    .form-input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    textarea.form-input { resize: vertical; min-height: 60px; }
+    .form-hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+    .upload-file-zone { border: 2px dashed #CBD5E1; border-radius: 10px; padding: 20px; text-align: center; transition: all 0.15s; cursor: pointer; }
+    .upload-file-zone:hover { border-color: #2563EB; background: #F8FAFC; }
+    .upload-file-zone-icon { color: #94A3B8; margin-bottom: 6px; }
+    .upload-file-zone-text { font-size: 13px; color: #64748B; }
+    .upload-file-zone-text strong { color: #2563EB; }
+    .upload-file-zone-hint { font-size: 12px; color: #94A3B8; margin-top: 4px; }
+    .uploaded-file { display: flex; align-items: center; gap: 12px; background: #F0FDF4; border: 1px solid #BBF7D0; border-radius: 10px; padding: 12px 16px; margin-top: 10px; }
+    .uploaded-file-icon { width: 36px; height: 36px; background: #22C55E; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .uploaded-file-info { flex: 1; }
+    .uploaded-file-name { font-size: 13px; font-weight: 600; color: #1E293B; }
+    .uploaded-file-meta { font-size: 11px; color: #64748B; margin-top: 2px; }
+    .uploaded-file-remove { color: #94A3B8; cursor: pointer; font-size: 18px; padding: 4px; }
+    .uploaded-file-remove:hover { color: #EF4444; }
+    .parsed-deps { margin-top: 12px; }
+    .parsed-deps-title { font-size: 12px; color: #64748B; margin-bottom: 8px; display: flex; align-items: center; gap: 4px; }
+    .parsed-deps-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dep-tag { font-size: 12px; background: #EFF6FF; color: #2563EB; padding: 3px 10px; border-radius: 6px; display: flex; align-items: center; gap: 4px; }
+    .dep-tag .dep-version { color: #94A3B8; font-size: 11px; }
+    .filetree-area { width: 100%; min-height: 100px; background: #F8FAFC; border: 2px dashed #CBD5E1; border-radius: 8px; padding: 16px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 12px; line-height: 1.6; color: #475569; }
+    .filetree-area .tree-node { color: #2563EB; }
+    .form-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; padding-top: 16px; border-top: 1px solid #F1F5F9; }
+
+    /* ===== Screen 3: Project Detail / Gene Config ===== */
+    .project-detail { display: flex; flex-direction: column; height: 100%; }
+    .project-detail-header { padding: 16px; border-bottom: 1px solid #F1F5F9; }
+    .project-detail-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .project-detail-subtitle { font-size: 12px; color: #64748B; }
+    .project-detail-body { display: flex; flex: 1; min-height: 0; }
+    .gene-panel { flex: 1; padding: 16px; }
+    .gene-panel-title { font-size: 13px; font-weight: 600; color: #334155; margin-bottom: 12px; display: flex; align-items: center; gap: 6px; }
+    .tech-stack-display { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .tech-stack-display .tech-tag { font-size: 12px; }
+    .file-tree-display { background: #0F172A; border-radius: 8px; padding: 12px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 11px; line-height: 1.8; color: #CBD5E1; overflow: auto; max-height: 200px; }
+    .file-tree-display .folder { color: #FBBF24; }
+    .file-tree-display .file { color: #93C5FD; }
+    .file-tree-display .indent { padding-left: 20px; }
+    .gene-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+    .gene-stat { background: #F8FAFC; border-radius: 8px; padding: 12px; text-align: center; }
+    .gene-stat-value { font-size: 20px; font-weight: 700; color: #2563EB; }
+    .gene-stat-label { font-size: 11px; color: #64748B; margin-top: 2px; }
+    .requirement-quick-list { width: 260px; border-left: 1px solid #F1F5F9; padding: 16px; }
+    .req-quick-item { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 8px; margin-bottom: 6px; cursor: pointer; transition: background 0.15s; }
+    .req-quick-item:hover { background: #F8FAFC; }
+    .req-status-icon { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .req-status-icon.draft { background: #CBD5E1; }
+    .req-status-icon.analyzing { background: #2563EB; }
+    .req-status-icon.clarifying { background: #F59E0B; }
+    .req-status-icon.confirmed { background: #10B981; }
+    .req-quick-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .req-quick-date { font-size: 11px; color: #94A3B8; }
+
+    /* ===== Screen 4: Dashboard / Home ===== */
+    .dashboard-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px; }
+    .dash-stat-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; }
+    .dash-stat-icon { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+    .dash-stat-icon.blue { background: #DBEAFE; color: #2563EB; }
+    .dash-stat-icon.green { background: #D1FAE5; color: #10B981; }
+    .dash-stat-icon.yellow { background: #FEF3C7; color: #F59E0B; }
+    .dash-stat-icon.purple { background: #EDE9FE; color: #7C3AED; }
+    .dash-stat-value { font-size: 24px; font-weight: 700; color: #1E293B; }
+    .dash-stat-label { font-size: 12px; color: #64748B; margin-top: 2px; }
+    .dashboard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 16px 16px; }
+    .dashboard-panel { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; overflow: hidden; }
+    .dashboard-panel-header { padding: 12px 16px; border-bottom: 1px solid #F1F5F9; display: flex; align-items: center; justify-content: space-between; }
+    .dashboard-panel-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .dashboard-panel-body { padding: 12px 16px; }
+    .recent-req-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F8FAFC; }
+    .recent-req-item:last-child { border-bottom: none; }
+    .recent-req-title { font-size: 13px; font-weight: 500; }
+    .recent-req-project { font-size: 12px; color: #94A3B8; }
+    .activity-item { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #F8FAFC; }
+    .activity-item:last-child { border-bottom: none; }
+    .activity-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+    .activity-text { font-size: 13px; color: #475569; line-height: 1.4; }
+    .activity-text strong { color: #1E293B; }
+    .activity-time { font-size: 11px; color: #94A3B8; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">W</div>
+        <span>WIT 翻译器</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">工作台</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            首页概览
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">项目管理</div>
+          <a class="nav-item active" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+            全部项目
+          </a>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            基因配置
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">需求</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            需求列表
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">执行</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            任务看板
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">PM</div>
+          <div>
+            <div style="font-size:13px;font-weight:500;">产品经理</div>
+            <div style="font-size:11px;color:#94A3B8;">PM@company.com</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== Main Content ===== -->
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">
+          <a href="#">WIT</a>
+          <span class="sep">/</span>
+          <span class="current">项目管理</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary btn-sm">+ 新建项目</button>
+        </div>
+      </div>
+
+      <div style="padding: 24px;">
+        <h1 style="font-size: 24px; font-weight: 700; margin-bottom: 4px;">项目管理</h1>
+        <p style="font-size: 14px; color: #64748B; margin-bottom: 24px;">管理项目空间，注入项目基因（技术栈 + 目录结构）</p>
+      </div>
+
+      <!-- ===== Screen 1: Dashboard ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 1：首页概览 Dashboard</div>
+        <div class="screens-grid">
+          <div class="screen-card">
+            <div class="screen-card-header">
+              <span class="screen-card-title">首页概览</span>
+              <span class="badge badge-blue">仪表盘</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="dashboard-stats">
+                <div class="dash-stat-card">
+                  <div class="dash-stat-icon blue">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+                  </div>
+                  <div class="dash-stat-value">5</div>
+                  <div class="dash-stat-label">活跃项目</div>
+                </div>
+                <div class="dash-stat-card">
+                  <div class="dash-stat-icon green">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                  </div>
+                  <div class="dash-stat-value">23</div>
+                  <div class="dash-stat-label">需求总数</div>
+                </div>
+                <div class="dash-stat-card">
+                  <div class="dash-stat-icon yellow">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  </div>
+                  <div class="dash-stat-value">8</div>
+                  <div class="dash-stat-label">待处理</div>
+                </div>
+                <div class="dash-stat-card">
+                  <div class="dash-stat-icon purple">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+                  </div>
+                  <div class="dash-stat-value">15</div>
+                  <div class="dash-stat-label">已完成任务</div>
+                </div>
+              </div>
+              <div class="dashboard-grid">
+                <div class="dashboard-panel">
+                  <div class="dashboard-panel-header">
+                    <span class="dashboard-panel-title">最近需求</span>
+                    <a href="#" style="font-size:12px;color:#2563EB;">查看全部</a>
+                  </div>
+                  <div class="dashboard-panel-body">
+                    <div class="recent-req-item">
+                      <span class="req-status-icon analyzing"></span>
+                      <div>
+                        <div class="recent-req-title">用户登录页重构</div>
+                        <div class="recent-req-project">电商平台 v2.0</div>
+                      </div>
+                    </div>
+                    <div class="recent-req-item">
+                      <span class="req-status-icon clarifying"></span>
+                      <div>
+                        <div class="recent-req-title">商品搜索优化</div>
+                        <div class="recent-req-project">电商平台 v2.0</div>
+                      </div>
+                    </div>
+                    <div class="recent-req-item">
+                      <span class="req-status-icon confirmed"></span>
+                      <div>
+                        <div class="recent-req-title">订单导出功能</div>
+                        <div class="recent-req-project">后台管理系统</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="dashboard-panel">
+                  <div class="dashboard-panel-header">
+                    <span class="dashboard-panel-title">最近动态</span>
+                  </div>
+                  <div class="dashboard-panel-body">
+                    <div class="activity-item">
+                      <div class="activity-dot" style="background:#10B981;"></div>
+                      <div>
+                        <div class="activity-text"><strong>订单导出功能</strong> 已生成 Cursor 指令</div>
+                        <div class="activity-time">10 分钟前</div>
+                      </div>
+                    </div>
+                    <div class="activity-item">
+                      <div class="activity-dot" style="background:#2563EB;"></div>
+                      <div>
+                        <div class="activity-text"><strong>用户登录页重构</strong> AI 正在分析中...</div>
+                        <div class="activity-time">25 分钟前</div>
+                      </div>
+                    </div>
+                    <div class="activity-item">
+                      <div class="activity-dot" style="background:#F59E0B;"></div>
+                      <div>
+                        <div class="activity-text"><strong>商品搜索优化</strong> AI 发起了 2 个澄清问题</div>
+                        <div class="activity-time">1 小时前</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 2: Project List ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 2：项目列表</div>
+        <div class="screens-grid">
+          <div class="screen-card">
+            <div class="screen-card-header">
+              <span class="screen-card-title">全部项目</span>
+              <span class="badge badge-green">5 个项目</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="project-list-header">
+                <div class="search-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                  <input placeholder="搜索项目..." />
+                </div>
+                <button class="btn btn-primary btn-sm">+ 新建</button>
+              </div>
+              <div class="project-grid">
+                <div class="project-card">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                    <span class="status-dot active"></span>
+                    <span class="project-card-name">电商平台 v2.0</span>
+                  </div>
+                  <div class="project-card-desc">核心电商系统重构，含前端商城与管理后台</div>
+                  <div class="project-card-meta">
+                    <span class="tech-tag">React 18</span>
+                    <span class="tech-tag">Next.js</span>
+                    <span class="tech-tag">Tailwind</span>
+                  </div>
+                  <div class="project-card-stats">
+                    <span class="stat-item">需求 <strong>12</strong></span>
+                    <span class="stat-item">任务 <strong>8</strong></span>
+                    <span class="stat-item" style="color:#94A3B8;">2天前更新</span>
+                  </div>
+                </div>
+                <div class="project-card">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                    <span class="status-dot active"></span>
+                    <span class="project-card-name">后台管理系统</span>
+                  </div>
+                  <div class="project-card-desc">内部运营管理后台，含数据看板与权限管理</div>
+                  <div class="project-card-meta">
+                    <span class="tech-tag">Vue 3</span>
+                    <span class="tech-tag">Element Plus</span>
+                  </div>
+                  <div class="project-card-stats">
+                    <span class="stat-item">需求 <strong>7</strong></span>
+                    <span class="stat-item">任务 <strong>5</strong></span>
+                    <span class="stat-item" style="color:#94A3B8;">5天前更新</span>
+                  </div>
+                </div>
+                <div class="project-card">
+                  <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                    <span class="status-dot idle"></span>
+                    <span class="project-card-name">移动端小程序</span>
+                  </div>
+                  <div class="project-card-desc">微信小程序端商城与用户中心</div>
+                  <div class="project-card-meta">
+                    <span class="tech-tag">Taro 3</span>
+                    <span class="tech-tag">React</span>
+                  </div>
+                  <div class="project-card-stats">
+                    <span class="stat-item">需求 <strong>3</strong></span>
+                    <span class="stat-item">任务 <strong>0</strong></span>
+                    <span class="stat-item" style="color:#94A3B8;">1周前更新</span>
+                  </div>
+                </div>
+                <div class="project-card" style="border:2px dashed #CBD5E1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#94A3B8;min-height:120px;">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <span style="font-size:13px;">创建新项目</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 3: Create Project ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 3：创建项目 / 注入项目基因</div>
+        <div class="screens-grid">
+          <div class="screen-card">
+            <div class="screen-card-header">
+              <span class="screen-card-title">创建新项目</span>
+              <span class="badge badge-blue">Step 1/2</span>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="create-form">
+                <div class="form-group">
+                  <label class="form-label">项目名称 *</label>
+                  <input class="form-input" placeholder="例如：电商平台 v2.0" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label">项目描述</label>
+                  <textarea class="form-input" placeholder="简要描述项目背景和目标..." rows="2"></textarea>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">技术栈配置 *</label>
+                  <div class="form-hint">上传 package.json，系统自动解析项目依赖</div>
+                  <div class="upload-file-zone" style="display:none;">
+                    <div class="upload-file-zone-icon">
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    </div>
+                    <div class="upload-file-zone-text">拖拽 <strong>package.json</strong> 到此处，或 <strong>点击选择文件</strong></div>
+                    <div class="upload-file-zone-hint">仅支持 package.json 格式，上传后自动解析技术栈</div>
+                  </div>
+                  <div class="uploaded-file">
+                    <div class="uploaded-file-icon">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    </div>
+                    <div class="uploaded-file-info">
+                      <div class="uploaded-file-name">package.json</div>
+                      <div class="uploaded-file-meta">12 KB · 已成功解析 · 6 个核心依赖</div>
+                    </div>
+                    <div class="uploaded-file-remove">&times;</div>
+                  </div>
+                  <div class="parsed-deps">
+                    <div class="parsed-deps-title">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                      自动识别的技术栈
+                    </div>
+                    <div class="parsed-deps-grid">
+                      <span class="dep-tag">React <span class="dep-version">^18.2.0</span></span>
+                      <span class="dep-tag">Next.js <span class="dep-version">^14.1.0</span></span>
+                      <span class="dep-tag">Tailwind CSS <span class="dep-version">^3.4.1</span></span>
+                      <span class="dep-tag">Zustand <span class="dep-version">^4.5.0</span></span>
+                      <span class="dep-tag">Drizzle ORM <span class="dep-version">^0.29.0</span></span>
+                      <span class="dep-tag">Supabase <span class="dep-version">^2.39.0</span></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label class="form-label">项目目录树 (file-tree.txt) *</label>
+                  <div class="form-hint">粘贴项目的目录结构，帮助 AI 精准定位文件路径</div>
+                  <div class="filetree-area">
+<span class="tree-node">src/</span>
+├── <span class="tree-node">app/</span>
+│   ├── <span class="tree-node">page.tsx</span>
+│   ├── <span class="tree-node">layout.tsx</span>
+│   └── <span class="tree-node">api/</span>
+│       └── <span class="tree-node">auth/</span>
+├── <span class="tree-node">components/</span>
+│   ├── <span class="tree-node">ui/</span>
+│   └── <span class="tree-node">forms/</span>
+├── <span class="tree-node">lib/</span>
+└── <span class="tree-node">styles/</span>
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button class="btn btn-secondary">取消</button>
+                  <button class="btn btn-primary">创建项目</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 4: Project Detail ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 4：项目详情 / 基因配置查看</div>
+        <div class="screens-grid">
+          <div class="screen-card" style="max-width: 100%;">
+            <div class="screen-card-header">
+              <span class="screen-card-title">项目详情 — 电商平台 v2.0</span>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-secondary btn-sm">编辑基因</button>
+                <button class="btn btn-primary btn-sm">+ 新建需求</button>
+              </div>
+            </div>
+            <div class="screen-card-body screen-mockup">
+              <div class="project-detail">
+                <div class="project-detail-header">
+                  <div class="project-detail-title">电商平台 v2.0</div>
+                  <div class="project-detail-subtitle">核心电商系统重构，含前端商城与管理后台 · 创建于 2026-04-10</div>
+                </div>
+                <div class="project-detail-body">
+                  <div class="gene-panel">
+                    <div class="gene-panel-title">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                      项目基因
+                    </div>
+                    <div style="margin-bottom:12px;">
+                      <div style="font-size:12px;color:#64748B;margin-bottom:6px;">技术栈</div>
+                      <div class="tech-stack-display">
+                        <span class="tech-tag">React 18</span>
+                        <span class="tech-tag">Next.js 14</span>
+                        <span class="tech-tag">Tailwind CSS</span>
+                        <span class="tech-tag">Zustand</span>
+                        <span class="tech-tag">Drizzle ORM</span>
+                        <span class="tech-tag">Supabase</span>
+                      </div>
+                    </div>
+                    <div style="margin-bottom:12px;">
+                      <div style="font-size:12px;color:#64748B;margin-bottom:6px;">目录结构</div>
+                      <div class="file-tree-display">
+<span class="folder">src/</span>
+├── <span class="folder">app/</span>
+│   ├── <span class="file">page.tsx</span>
+│   ├── <span class="file">layout.tsx</span>
+│   └── <span class="folder">api/</span>
+│       ├── <span class="folder">auth/</span>
+│       │   └── <span class="file">route.ts</span>
+│       └── <span class="folder">products/</span>
+│           └── <span class="file">route.ts</span>
+├── <span class="folder">components/</span>
+│   ├── <span class="folder">ui/</span>
+│   │   ├── <span class="file">Button.tsx</span>
+│   │   └── <span class="file">Modal.tsx</span>
+│   └── <span class="folder">forms/</span>
+│       └── <span class="file">ProductForm.tsx</span>
+├── <span class="folder">lib/</span>
+│   ├── <span class="file">supabase.ts</span>
+│   └── <span class="file">utils.ts</span>
+└── <span class="folder">styles/</span>
+    └── <span class="file">globals.css</span>
+                      </div>
+                    </div>
+                    <div class="gene-stats">
+                      <div class="gene-stat">
+                        <div class="gene-stat-value">42</div>
+                        <div class="gene-stat-label">文件总数</div>
+                      </div>
+                      <div class="gene-stat">
+                        <div class="gene-stat-value">6</div>
+                        <div class="gene-stat-label">技术栈组件</div>
+                      </div>
+                      <div class="gene-stat">
+                        <div class="gene-stat-value">3</div>
+                        <div class="gene-stat-label">层级深度</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="requirement-quick-list">
+                    <div class="gene-panel-title" style="justify-content:space-between;">
+                      <span style="display:flex;align-items:center;gap:6px;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+                        关联需求
+                      </span>
+                      <a href="#" style="font-size:12px;color:#2563EB;text-decoration:none;font-weight:500;">查看全部 &rarr;</a>
+                    </div>
+                    <div class="req-quick-item">
+                      <span class="req-status-icon analyzing"></span>
+                      <div>
+                        <div class="req-quick-title">用户登录页重构</div>
+                        <div class="req-quick-date">分析中...</div>
+                      </div>
+                    </div>
+                    <div class="req-quick-item">
+                      <span class="req-status-icon clarifying"></span>
+                      <div>
+                        <div class="req-quick-title">商品搜索优化</div>
+                        <div class="req-quick-date">2 个澄清问题</div>
+                      </div>
+                    </div>
+                    <div class="req-quick-item">
+                      <span class="req-status-icon confirmed"></span>
+                      <div>
+                        <div class="req-quick-title">订单导出功能</div>
+                        <div class="req-quick-date">已确认</div>
+                      </div>
+                    </div>
+                    <div class="req-quick-item">
+                      <span class="req-status-icon confirmed"></span>
+                      <div>
+                        <div class="req-quick-title">商品详情页改版</div>
+                        <div class="req-quick-date">已编译</div>
+                      </div>
+                    </div>
+                    <div class="req-quick-item">
+                      <span class="req-status-icon draft"></span>
+                      <div>
+                        <div class="req-quick-title">购物车逻辑优化</div>
+                        <div class="req-quick-date">草稿</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
