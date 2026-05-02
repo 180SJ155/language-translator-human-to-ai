@@ -1,0 +1,68 @@
+import {NextResponse} from "next/server";
+import {db} from "@/lib/db";
+import {outputs, requirements, tasks as tasksTable} from "@/lib/db/schema";
+import {eq, desc} from "drizzle-orm";
+
+// POST /api/requirements/[id]/kanban — generate task cards from compiled instructions
+export async function POST(
+  _request: Request,
+  {params}: {params: Promise<{id: string}>},
+) {
+  const {id} = await params;
+
+  // Fetch requirement
+  const [requirement] = await db
+    .select()
+    .from(requirements)
+    .where(eq(requirements.id, id));
+
+  if (!requirement) {
+    return NextResponse.json({error: "not found"}, {status: 404});
+  }
+
+  // Fetch latest output with compiled instructions
+  const [output] = await db
+    .select()
+    .from(outputs)
+    .where(eq(outputs.requirementId, id))
+    .orderBy(desc(outputs.createdAt));
+
+  if (!output || !output.cursorInstructions) {
+    return NextResponse.json(
+      {error: "no compiled instructions"},
+      {status: 400},
+    );
+  }
+
+  // Parse tasks
+  let compiledTasks: {id: string; title: string; content: string}[];
+  try {
+    const parsed = JSON.parse(output.cursorInstructions);
+    compiledTasks = parsed.tasks || [];
+  } catch {
+    return NextResponse.json(
+      {error: "failed to parse instructions"},
+      {status: 500},
+    );
+  }
+
+  // Create task records in DB
+  const insertedTasks = [];
+  for (let i = 0; i < compiledTasks.length; i++) {
+    const t = compiledTasks[i];
+    const [row] = await db
+      .insert(tasksTable)
+      .values({
+        outputId: output.id,
+        projectId: requirement.projectId,
+        title: t.title,
+        cursorInstruction: t.content,
+        status: "pending",
+        orderIndex: i,
+      })
+      .returning();
+    insertedTasks.push(row);
+  }
+
+  return NextResponse.json({tasks: insertedTasks});
+}

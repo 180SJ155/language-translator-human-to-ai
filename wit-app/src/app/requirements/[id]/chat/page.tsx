@@ -1,0 +1,245 @@
+"use client";
+
+import {useState, useCallback} from "react";
+import {useParams, useRouter} from "next/navigation";
+import {ChatContainer} from "@/components/chat/chat-container";
+import {Button} from "@/components/ui/button";
+import type {ChatMessageProps} from "@/components/chat/chat-message";
+
+export default function ChatPage() {
+  const params = useParams();
+  const router = useRouter();
+  const requirementId = params.id as string;
+
+  const [messages, setMessages] = useState<ChatMessageProps[]>([]);
+  const [isThinking, setIsThinking] = useState(false);
+  const [requirementTitle, setRequirementTitle] = useState("需求分析");
+  const [hasAnalyzed, setHasAnalyzed] = useState(false);
+  const [canConfirm, setCanConfirm] = useState(false);
+
+  // Trigger initial analysis
+  const handleStartAnalysis = useCallback(async () => {
+    setIsThinking(true);
+    try {
+      const res = await fetch(`/api/requirements/${requirementId}/analyze`, {
+        method: "POST",
+      });
+      const data = await res.json();
+
+      if (data.requirementTitle) {
+        setRequirementTitle(data.requirementTitle);
+      }
+
+      const aiMessage: ChatMessageProps = {
+        role: "assistant",
+        content: data.businessLogic || "已完成需求分析。",
+        thinkingStatus: "DeepSeek-R1 思考完成",
+        clarifyQuestions: data.hasAmbiguity
+          ? data.questions?.map((q: string, i: number) => ({
+              id: i + 1,
+              text: q,
+            }))
+          : undefined,
+        actionButton: !data.hasAmbiguity ? (
+          <Button size="sm" onClick={() => setCanConfirm(true)}>
+            生成业务确认单
+          </Button>
+        ) : undefined,
+      };
+
+      setMessages((prev) => [...prev, aiMessage]);
+      setHasAnalyzed(true);
+
+      if (!data.hasAmbiguity) {
+        setCanConfirm(true);
+      }
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content: "分析过程中出现错误，请重试。",
+        },
+      ]);
+    } finally {
+      setIsThinking(false);
+    }
+  }, [requirementId]);
+
+  // Handle user sending a message (reply to clarification)
+  const handleSend = useCallback(
+    async (content: string) => {
+      // Add user message
+      setMessages((prev) => [...prev, {role: "user", content}]);
+      setIsThinking(true);
+
+      try {
+        const res = await fetch(`/api/requirements/${requirementId}/chat`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({message: content}),
+        });
+        const data = await res.json();
+
+        const aiMessage: ChatMessageProps = {
+          role: "assistant",
+          content: data.businessLogic || data.content || "已收到你的回复。",
+          thinkingStatus: "结合对话历史重新分析中",
+          clarifyQuestions: data.hasAmbiguity
+            ? data.questions?.map((q: string, i: number) => ({
+                id: i + 1,
+                text: q,
+              }))
+            : undefined,
+          actionButton: !data.hasAmbiguity ? (
+            <Button size="sm" onClick={() => setCanConfirm(true)}>
+              生成业务确认单
+            </Button>
+          ) : undefined,
+        };
+
+        setMessages((prev) => [...prev, aiMessage]);
+
+        if (!data.hasAmbiguity) {
+          setCanConfirm(true);
+        }
+      } catch {
+        setMessages((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: "回复处理出现错误，请重试。",
+          },
+        ]);
+      } finally {
+        setIsThinking(false);
+      }
+    },
+    [requirementId],
+  );
+
+  // Handle confirm → go to output page
+  const handleConfirm = useCallback(async () => {
+    setIsThinking(true);
+    try {
+      await fetch(`/api/requirements/${requirementId}/confirm`, {
+        method: "POST",
+      });
+      router.push(`/requirements/${requirementId}/output`);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {role: "assistant", content: "确认失败，请重试。"},
+      ]);
+    } finally {
+      setIsThinking(false);
+    }
+  }, [requirementId, router]);
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-xl font-bold">AI 驯化引擎</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          交互式澄清需求细节，确保业务逻辑完整无误
+        </p>
+      </div>
+
+      <div className="flex gap-4">
+        {/* Main chat area */}
+        <div className="flex-1" style={{minHeight: "520px"}}>
+          <ChatContainer
+            messages={messages}
+            isThinking={isThinking}
+            onSend={handleSend}
+            inputDisabled={!hasAnalyzed}
+            headerTitle={`AI 对话 — ${requirementTitle}`}
+            headerStatus="AI 在线"
+          />
+        </div>
+
+        {/* Right sidebar actions */}
+        <div className="w-56 flex-shrink-0">
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="text-[13px] font-semibold text-slate-700">操作</div>
+
+            {!hasAnalyzed && (
+              <Button
+                className="mt-3 w-full"
+                onClick={handleStartAnalysis}
+                disabled={isThinking}
+              >
+                开始 AI 分析
+              </Button>
+            )}
+
+            {canConfirm && (
+              <Button
+                className="mt-3 w-full bg-emerald-500 hover:bg-emerald-600"
+                onClick={handleConfirm}
+                disabled={isThinking}
+              >
+                确认，生成指令
+              </Button>
+            )}
+
+            {/* Status timeline */}
+            <div className="mt-6 flex flex-col gap-0">
+              {[
+                {
+                  label: "素材解析",
+                  desc: "已完成",
+                  done: hasAnalyzed,
+                  current: !hasAnalyzed && isThinking,
+                },
+                {
+                  label: "逻辑分析",
+                  desc: hasAnalyzed ? "已完成" : "等待中",
+                  done: hasAnalyzed,
+                  current: false,
+                },
+                {
+                  label: "交互澄清",
+                  desc: canConfirm ? "无歧义" : "进行中",
+                  done: canConfirm,
+                  current: hasAnalyzed && !canConfirm,
+                },
+                {
+                  label: "确认输出",
+                  desc: "等待确认",
+                  done: false,
+                  current: canConfirm,
+                },
+              ].map((step, i) => (
+                <div key={i} className="flex gap-3 pb-4 last:pb-0">
+                  <div className="flex flex-col items-center">
+                    <div
+                      className={`h-2.5 w-2.5 rounded-full ${
+                        step.done
+                          ? "bg-emerald-500"
+                          : step.current
+                            ? "bg-blue-600"
+                            : "bg-slate-200"
+                      }`}
+                    />
+                    {i < 3 && (
+                      <div className="mt-1 w-0.5 flex-1 bg-slate-200" />
+                    )}
+                  </div>
+                  <div>
+                    <div className="text-xs font-medium text-slate-700">
+                      {step.label}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {step.desc}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

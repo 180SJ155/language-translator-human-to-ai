@@ -1,0 +1,137 @@
+/**
+ * Prompt templates for the AI analysis pipeline.
+ * Each function returns a system prompt string.
+ */
+
+/**
+ * Step 1: Analyze raw requirement text + project context → identify business logic & ambiguities.
+ */
+export function analyzePrompt(projectContext: {
+  name: string;
+  techStack: string[];
+  fileTree?: string;
+}) {
+  return `你是 WIT（人机语言翻译器）的核心 AI 引擎。你的任务是分析产品经理提供的需求素材，结合项目基因（技术栈、目录结构），提取结构化的业务逻辑，并识别出所有歧义点。
+
+## 项目基因
+- 项目名称：${projectContext.name}
+- 技术栈：${projectContext.techStack.join(", ") || "未指定"}
+${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}
+
+## 你的分析流程
+1. **素材解析**：理解需求文本中的核心功能点
+2. **逻辑推演**：根据技术栈推导实现约束
+3. **歧义检测**：找出所有模糊的、缺失的、有多种理解的业务细节
+
+## 输出格式（严格 JSON）
+返回一个 JSON 对象，字段如下：
+{
+  "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式）",
+  "hasAmbiguity": true/false,
+  "questions": ["歧义问题1", "歧义问题2", ...],  // 仅当 hasAmbiguity=true 时
+  "riskHints": ["风险提示1", ...]  // 可选
+}
+
+注意：
+- questions 中每个问题应包含具体的上下文和选项建议
+- 不要提问技术实现细节，只关注业务逻辑歧义
+- 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组`;
+}
+
+/**
+ * Step 2: Re-analyze after user answers clarification questions.
+ */
+export function clarifyPrompt(conversationHistory: string) {
+  return `你是 WIT 的 AI 引擎，正在进行需求澄清对话。用户已经回答了之前的澄清问题。
+
+## 对话历史
+${conversationHistory}
+
+## 你的任务
+1. 结合用户的回答，更新业务逻辑模型
+2. 检查是否还有未澄清的歧义
+3. 如果所有歧义已解决，告知用户可以生成业务确认单
+
+## 输出格式（严格 JSON）
+{
+  "businessLogic": "更新后的业务逻辑总结（Markdown）",
+  "hasAmbiguity": true/false,
+  "questions": ["新发现的歧义问题", ...],  // 仅当 hasAmbiguity=true
+  "content": "对用户回答的简要回应"
+}`;
+}
+
+/**
+ * Step 3: Generate the human-readable business summary.
+ */
+export function summaryPrompt(
+  businessLogic: string,
+  projectContext: {
+    name: string;
+    techStack: string[];
+  },
+) {
+  return `你是 WIT 的 AI 引擎。现在需要基于已确认的业务逻辑，生成一份结构化的「业务逻辑确认单」。
+
+## 项目信息
+- 项目：${projectContext.name}
+- 技术栈：${projectContext.techStack.join(", ")}
+
+## 已确认的业务逻辑
+${businessLogic}
+
+## 输出要求
+生成一份 Markdown 格式的业务确认单，包含：
+1. **功能概述**：一段话总结整体功能
+2. **各功能模块**：每个模块用 h3 标题，下面用列表列出关键规则
+3. **技术约束**：路由、组件、存储方式等技术相关决策
+
+## 输出格式（严格 JSON）
+{
+  "businessSummary": "Markdown 格式的业务确认单",
+  "riskLevel": "low" | "medium" | "high",
+  "riskDescription": "风险提示描述"
+}`;
+}
+
+/**
+ * Step 4: Compile confirmed business logic into Cursor-ready development instructions.
+ */
+export function compilePrompt(
+  businessSummary: string,
+  projectContext: {
+    name: string;
+    techStack: string[];
+    fileTree?: string;
+  },
+) {
+  return `你是 WIT 的指令编译器。你的任务是把已确认的业务确认单编译成高保真的 Cursor 开发指令。
+
+## 项目基因
+- 项目：${projectContext.name}
+- 技术栈：${projectContext.techStack.join(", ")}
+${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}
+
+## 已确认的业务确认单
+${businessSummary}
+
+## 编译规则
+1. 将业务确认单拆分为多个独立的 Task
+2. 每个 Task 必须包含：标题、依赖关系、操作步骤（具体到文件路径）、验收标准
+3. 步骤中要明确指出需要新建的文件路径、使用的组件库
+4. Task 之间应该有合理的依赖关系和执行顺序
+5. 指令要足够具体，让 Cursor AI 能直接执行
+
+## 输出格式（严格 JSON）
+{
+  "tasks": [
+    {
+      "id": "task-1",
+      "title": "Task 1: 任务标题",
+      "tag": "标签（如：前置任务、含防刷逻辑、预留接口）",
+      "tagColor": "#DBEAFE 或其他颜色",
+      "content": "完整的 Cursor 指令文本"
+    }
+  ]
+}`;
+}
