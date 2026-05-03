@@ -1,6 +1,6 @@
 "use client";
 
-import {useState, useCallback} from "react";
+import {useState, useCallback, useEffect} from "react";
 import {useParams, useRouter} from "next/navigation";
 import {ChatContainer} from "@/components/chat/chat-container";
 import {Button} from "@/components/ui/button";
@@ -17,6 +17,28 @@ export default function ChatPage() {
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [canConfirm, setCanConfirm] = useState(false);
 
+  // Load existing conversation history on mount
+  useEffect(() => {
+    async function loadHistory() {
+      try {
+        const res = await fetch(`/api/requirements/${requirementId}/chat`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.messages?.length > 0) {
+          setMessages(data.messages);
+          setRequirementTitle(data.requirementTitle || "需求分析");
+          setHasAnalyzed(true);
+          if (data.canConfirm) {
+            setCanConfirm(true);
+          }
+        }
+      } catch {
+        // ignore — page will show empty state
+      }
+    }
+    loadHistory();
+  }, [requirementId]);
+
   // Trigger initial analysis
   const handleStartAnalysis = useCallback(async () => {
     setIsThinking(true);
@@ -30,27 +52,24 @@ export default function ChatPage() {
         setRequirementTitle(data.requirementTitle);
       }
 
+      const hasAmbiguity = !!data.hasAmbiguity;
       const aiMessage: ChatMessageProps = {
         role: "assistant",
         content: data.businessLogic || "已完成需求分析。",
-        thinkingStatus: "DeepSeek-R1 思考完成",
-        clarifyQuestions: data.hasAmbiguity
+        thinkingStatus: "DeepSeek 思考完成",
+        clarifyQuestions: hasAmbiguity
           ? data.questions?.map((q: string, i: number) => ({
               id: i + 1,
               text: q,
             }))
           : undefined,
-        actionButton: !data.hasAmbiguity ? (
-          <Button size="sm" onClick={() => setCanConfirm(true)}>
-            生成业务确认单
-          </Button>
-        ) : undefined,
+        confirmAction: !hasAmbiguity,
       };
 
       setMessages((prev) => [...prev, aiMessage]);
       setHasAnalyzed(true);
 
-      if (!data.hasAmbiguity) {
+      if (!hasAmbiguity) {
         setCanConfirm(true);
       }
     } catch {
@@ -81,26 +100,23 @@ export default function ChatPage() {
         });
         const data = await res.json();
 
+        const hasAmbiguity = !!data.hasAmbiguity;
         const aiMessage: ChatMessageProps = {
           role: "assistant",
           content: data.businessLogic || data.content || "已收到你的回复。",
           thinkingStatus: "结合对话历史重新分析中",
-          clarifyQuestions: data.hasAmbiguity
+          clarifyQuestions: hasAmbiguity
             ? data.questions?.map((q: string, i: number) => ({
                 id: i + 1,
                 text: q,
               }))
             : undefined,
-          actionButton: !data.hasAmbiguity ? (
-            <Button size="sm" onClick={() => setCanConfirm(true)}>
-              生成业务确认单
-            </Button>
-          ) : undefined,
+          confirmAction: !hasAmbiguity,
         };
 
         setMessages((prev) => [...prev, aiMessage]);
 
-        if (!data.hasAmbiguity) {
+        if (!hasAmbiguity) {
           setCanConfirm(true);
         }
       } catch {
@@ -118,7 +134,7 @@ export default function ChatPage() {
     [requirementId],
   );
 
-  // Handle confirm → go to output page
+  // Handle confirm → call confirm API then go to output page
   const handleConfirm = useCallback(async () => {
     setIsThinking(true);
     try {
@@ -152,6 +168,7 @@ export default function ChatPage() {
             messages={messages}
             isThinking={isThinking}
             onSend={handleSend}
+            onConfirm={handleConfirm}
             inputDisabled={!hasAnalyzed}
             headerTitle={`AI 对话 — ${requirementTitle}`}
             headerStatus="AI 在线"

@@ -47,10 +47,20 @@ export async function POST(
 
   const userContent = `## 需求标题\n${requirement.title}\n\n## 需求描述\n${requirement.rawText || "（无详细描述）"}`;
 
-  const aiResponse = await chat([
-    {role: "system", content: systemPrompt},
-    {role: "user", content: userContent},
-  ]);
+  let aiResponse: string;
+  try {
+    aiResponse = await chat([
+      {role: "system", content: systemPrompt},
+      {role: "user", content: userContent},
+    ]);
+  } catch (err) {
+    console.error("[analyze] AI call failed:", err);
+    await db
+      .update(requirements)
+      .set({status: "draft", updatedAt: new Date()})
+      .where(eq(requirements.id, id));
+    return NextResponse.json({error: "AI service error", detail: String(err)}, {status: 502});
+  }
 
   // Parse AI response
   let parsed: {

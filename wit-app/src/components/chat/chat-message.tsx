@@ -2,6 +2,7 @@
 
 import {cn} from "@/lib/utils";
 import {CircleAlert} from "lucide-react";
+import {Button} from "@/components/ui/button";
 
 export interface ClarifyQuestion {
   id: number;
@@ -13,7 +14,8 @@ export interface ChatMessageProps {
   content: string;
   thinkingStatus?: string;
   clarifyQuestions?: ClarifyQuestion[];
-  actionButton?: React.ReactNode;
+  /** When true, renders a '生成业务确认单' button that calls onConfirm */
+  confirmAction?: boolean;
 }
 
 export function ChatMessage({
@@ -21,8 +23,9 @@ export function ChatMessage({
   content,
   thinkingStatus,
   clarifyQuestions,
-  actionButton,
-}: ChatMessageProps) {
+  confirmAction,
+  onConfirm,
+}: ChatMessageProps & {onConfirm?: () => void}) {
   const isAI = role === "assistant";
 
   return (
@@ -95,8 +98,14 @@ export function ChatMessage({
           </div>
         )}
 
-        {/* Action button */}
-        {isAI && actionButton && <div className="mt-3">{actionButton}</div>}
+        {/* Confirm action button */}
+        {isAI && confirmAction && (
+          <div className="mt-3">
+            <Button size="sm" onClick={onConfirm}>
+              生成业务确认单
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

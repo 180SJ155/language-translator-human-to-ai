@@ -10,6 +10,8 @@ export interface ChatMessage {
   content: string;
 }
 
+const MODEL = process.env.DEEPSEEK_MODEL || "deepseek-chat";
+
 /**
  * Call DeepSeek chat completion (non-streaming).
  */
@@ -17,11 +19,14 @@ export async function chat(
   messages: ChatMessage[],
   options?: {temperature?: number},
 ) {
-  const response = await client.chat.completions.create({
-    model: "deepseek-reasoner",
-    messages,
-    temperature: options?.temperature ?? 0.3,
-  });
+  const temperature = MODEL.includes("reasoner")
+    ? undefined
+    : (options?.temperature ?? 0.3);
+  const response = await client.chat.completions.create(
+    temperature !== undefined
+      ? {model: MODEL, messages, temperature, stream: false}
+      : {model: MODEL, messages, stream: false},
+  );
   return response.choices[0]?.message?.content ?? "";
 }
 
@@ -38,12 +43,14 @@ export function chatStream(
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        const response = await client.chat.completions.create({
-          model: "deepseek-reasoner",
-          messages,
-          temperature: options?.temperature ?? 0.3,
-          stream: true,
-        });
+        const temperature = MODEL.includes("reasoner")
+          ? undefined
+          : (options?.temperature ?? 0.3);
+        const response = await client.chat.completions.create(
+          temperature !== undefined
+            ? {model: MODEL, messages, temperature, stream: true}
+            : {model: MODEL, messages, stream: true},
+        );
 
         for await (const chunk of response) {
           const content = chunk.choices[0]?.delta?.content;

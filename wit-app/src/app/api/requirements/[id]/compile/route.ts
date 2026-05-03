@@ -5,6 +5,9 @@ import {eq, desc} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {compilePrompt} from "@/lib/ai/prompts";
 
+// Allow up to 5 minutes for AI compilation
+export const maxDuration = 300;
+
 // POST /api/requirements/[id]/compile — compile instructions from confirmed business summary
 export async function POST(
   _request: Request,
@@ -49,10 +52,19 @@ export async function POST(
     fileTree: project?.fileTree || undefined,
   });
 
-  const aiResponse = await chat([
-    {role: "system", content: systemMsg},
-    {role: "user", content: "请编译开发指令。"},
-  ]);
+  let aiResponse: string;
+  try {
+    aiResponse = await chat([
+      {role: "system", content: systemMsg},
+      {role: "user", content: "请编译开发指令。"},
+    ]);
+  } catch (err) {
+    console.error("[compile] AI call failed:", err);
+    return NextResponse.json(
+      {error: "AI service error", detail: String(err)},
+      {status: 502},
+    );
+  }
 
   // Parse
   let parsed: {

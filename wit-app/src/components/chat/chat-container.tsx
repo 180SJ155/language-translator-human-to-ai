@@ -42,6 +42,7 @@ export interface ChatContainerProps {
   messages: ChatMessageProps[];
   isThinking: boolean;
   onSend: (message: string) => void;
+  onConfirm?: () => void;
   inputDisabled?: boolean;
   headerTitle?: string;
   headerStatus?: string;
@@ -51,6 +52,7 @@ export function ChatContainer({
   messages,
   isThinking,
   onSend,
+  onConfirm,
   inputDisabled,
   headerTitle,
   headerStatus,
@@ -79,7 +81,7 @@ export function ChatContainer({
       {/* Messages */}
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
         {messages.map((msg, i) => (
-          <ChatMessage key={i} {...msg} />
+          <ChatMessage key={i} {...msg} onConfirm={onConfirm} />
         ))}
         <ThinkingIndicator visible={isThinking} />
         <div ref={messagesEndRef} />

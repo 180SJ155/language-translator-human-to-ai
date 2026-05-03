@@ -11,6 +11,7 @@ interface Requirement {
   title: string;
   status: string;
   createdAt: string;
+  hasKanban: boolean;
 }
 
 interface Project {
@@ -109,12 +110,12 @@ export default function RequirementsPage() {
         </div>
 
         {/* Table header */}
-        <div className="grid grid-cols-[1fr_100px_120px_120px_90px] gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500">
+        <div className="grid grid-cols-[1fr_100px_120px_120px_260px] gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500">
           <span>需求标题</span>
           <span className="text-center">状态</span>
           <span>关联项目</span>
           <span>创建时间</span>
-          <span className="text-center">操作</span>
+          <span>操作</span>
         </div>
 
         {/* Table rows */}
@@ -128,7 +129,7 @@ export default function RequirementsPage() {
             return (
               <div
                 key={r.id}
-                className="grid grid-cols-[1fr_100px_120px_120px_90px] items-center gap-4 border-b border-slate-50 px-4 py-3 transition-colors hover:bg-slate-50"
+                className="grid grid-cols-[1fr_100px_120px_120px_260px] items-center gap-4 border-b border-slate-50 px-4 py-3 transition-colors hover:bg-slate-50"
               >
                 <span className="text-[13px] font-medium">{r.title}</span>
                 <div className="flex justify-center">
@@ -149,13 +150,29 @@ export default function RequirementsPage() {
                     minute: "2-digit",
                   })}
                 </span>
-                <div className="text-center">
+                <div className="flex items-center gap-2">
                   <Link
                     href={`/requirements/${r.id}/chat`}
-                    className="text-xs text-blue-600 hover:underline"
+                    className="whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-blue-400 hover:text-blue-600"
                   >
-                    详情 →
+                    → AI对话
                   </Link>
+                  {(r.status === "confirmed" || r.status === "compiled") && (
+                    <Link
+                      href={`/requirements/${r.id}/output`}
+                      className="whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-emerald-400 hover:text-emerald-600"
+                    >
+                      → 确认单
+                    </Link>
+                  )}
+                  {r.hasKanban && (
+                    <Link
+                      href={`/tasks?requirementId=${r.id}`}
+                      className="whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-violet-400 hover:text-violet-600"
+                    >
+                      → 看板
+                    </Link>
+                  )}
                 </div>
               </div>
             );

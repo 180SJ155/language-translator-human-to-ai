@@ -52,10 +52,19 @@ export async function POST(
     techStack: (project?.techStack as string[]) || [],
   });
 
-  const aiResponse = await chat([
-    {role: "system", content: systemMsg},
-    {role: "user", content: "请生成业务确认单。"},
-  ]);
+  let aiResponse: string;
+  try {
+    aiResponse = await chat([
+      {role: "system", content: systemMsg},
+      {role: "user", content: "请生成业务确认单。"},
+    ]);
+  } catch (err) {
+    console.error("[confirm] AI call failed:", err);
+    return NextResponse.json(
+      {error: "AI service error", detail: String(err)},
+      {status: 502},
+    );
+  }
 
   // Parse
   let parsed: {

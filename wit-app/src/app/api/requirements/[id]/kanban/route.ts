@@ -34,6 +34,16 @@ export async function POST(
     );
   }
 
+  // Prevent duplicate: if tasks already exist for this output, return them
+  const existingTasks = await db
+    .select()
+    .from(tasksTable)
+    .where(eq(tasksTable.outputId, output.id));
+
+  if (existingTasks.length > 0) {
+    return NextResponse.json({tasks: existingTasks, alreadyGenerated: true});
+  }
+
   // Parse tasks
   let compiledTasks: {id: string; title: string; content: string}[];
   try {
