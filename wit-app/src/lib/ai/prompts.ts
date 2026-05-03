@@ -103,14 +103,20 @@ export function compilePrompt(
     name: string;
     techStack: string[];
     fileTree?: string;
+    analysisReport?: string; // structured project gene report
   },
 ) {
-  return `你是 WIT 的指令编译器。你的任务是把已确认的业务确认单编译成高保真的 Cursor 开发指令。
-
-## 项目基因
+  const geneSection = projectContext.analysisReport
+    ? `## 项目基因（自动分析）
+${projectContext.analysisReport}`
+    : `## 项目基因
 - 项目：${projectContext.name}
 - 技术栈：${projectContext.techStack.join(", ")}
-${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}
+${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}`;
+
+  return `你是 WIT 的指令编译器。你的任务是把已确认的业务确认单编译成高保真的 Cursor 开发指令。
+
+${geneSection}
 
 ## 已确认的业务确认单
 ${businessSummary}
@@ -121,6 +127,7 @@ ${businessSummary}
 3. 步骤中要明确指出需要新建的文件路径、使用的组件库
 4. Task 之间应该有合理的依赖关系和执行顺序
 5. 指令要足够具体，让 Cursor AI 能直接执行
+6. 文件路径必须与项目基因中的目录结构完全吻合，不得臆造
 
 ## 输出格式（严格 JSON）
 {

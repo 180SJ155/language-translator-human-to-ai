@@ -6,6 +6,7 @@ import {
   jsonb,
   pgEnum,
   integer,
+  boolean,
 } from "drizzle-orm/pg-core";
 
 // ── Enums ──────────────────────────────────────────────
@@ -103,6 +104,27 @@ export const tasks = pgTable("tasks", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+// 项目仓库分析缓存
+export const projectAnalyses = pgTable("project_analyses", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").references(() => projects.id, {
+    onDelete: "cascade",
+  }),
+  repoUrl: text("repo_url").notNull(),
+  commitSha: text("commit_sha").notNull(),
+  repoDir: text("repo_dir"),
+  report: jsonb("report"),
+  status: text("status").default("pending").notNull(), // pending | analyzing | done | error
+  errorMessage: text("error_message"),
+  isForced: boolean("is_forced").default(false),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 // ── Types ──────────────────────────────────────────────
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
@@ -114,3 +136,5 @@ export type Output = typeof outputs.$inferSelect;
 export type NewOutput = typeof outputs.$inferInsert;
 export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
+export type ProjectAnalysis = typeof projectAnalyses.$inferSelect;
+export type NewProjectAnalysis = typeof projectAnalyses.$inferInsert;

@@ -1,7 +1,8 @@
 "use client";
 
 import {useState, useEffect, useCallback} from "react";
-import {FolderOpen, Plus, MoreVertical, Pencil, Trash2, X} from "lucide-react";
+import Link from "next/link";
+import {FolderOpen, Plus, MoreVertical, Pencil, Trash2, X, ArrowRight} from "lucide-react";
 import {Button} from "@/components/ui/button";
 
 interface Project {
@@ -171,6 +172,15 @@ export default function ProjectsPage() {
               )}
               <div className="mt-3 text-[11px] text-slate-400">
                 {new Date(p.createdAt).toLocaleDateString("zh-CN")}
+              </div>
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <Link
+                  href={`/projects/${p.id}`}
+                  className="flex items-center gap-1 text-[12px] font-medium text-blue-600 hover:text-blue-700"
+                >
+                  查看详情 / 项目基因
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
               </div>
             </div>
           ))}

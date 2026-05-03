@@ -1,9 +1,10 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {outputs, requirements, projects} from "@/lib/db/schema";
-import {eq, desc} from "drizzle-orm";
+import {outputs, requirements, projects, projectAnalyses} from "@/lib/db/schema";
+import {eq, desc, and} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {compilePrompt} from "@/lib/ai/prompts";
+import type {AnalysisReport} from "@/lib/repo/analyzer";
 
 // Allow up to 5 minutes for AI compilation
 export const maxDuration = 300;
@@ -45,11 +46,40 @@ export async function POST(
     );
   }
 
+  // Fetch latest done analysis for this project (if any)
+  let analysisReportText: string | undefined;
+  if (project) {
+    const [analysis] = await db
+      .select()
+      .from(projectAnalyses)
+      .where(
+        and(
+          eq(projectAnalyses.projectId, project.id),
+          eq(projectAnalyses.status, "done"),
+        ),
+      )
+      .orderBy(desc(projectAnalyses.createdAt))
+      .limit(1);
+
+    if (analysis?.report) {
+      const r = analysis.report as AnalysisReport;
+      analysisReportText = [
+        `- 项目：${project.name}`,
+        `- 概述：${r.overview}`,
+        `- 技术栈：${r.techStack?.map((t) => `${t.name}（${t.role}）`).join(", ")}`,
+        `- 核心模块：\n${r.coreModules?.map((m) => `  • ${m.name} (${m.path}): ${m.responsibility}`).join("\n")}`,
+        `- 数据流：${r.dataFlow}`,
+        `- 目录结构：${r.directoryStructure}`,
+      ].join("\n");
+    }
+  }
+
   // Call AI to compile instructions
   const systemMsg = compilePrompt(output.businessSummary, {
     name: project?.name || "未命名项目",
     techStack: (project?.techStack as string[]) || [],
     fileTree: project?.fileTree || undefined,
+    analysisReport: analysisReportText,
   });
 
   let aiResponse: string;

@@ -1,0 +1,827 @@
+"use client";
+
+import {
+  useState,
+  useEffect,
+  useCallback,
+  useRef,
+} from "react";
+import { useParams, useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  GitBranch,
+  RefreshCw,
+  Loader2,
+  CheckCircle,
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  Send,
+  Code2,
+  Cpu,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import type { AnalysisReport } from "@/lib/repo/analyzer";
+
+interface Project {
+  id: string;
+  name: string;
+  description: string | null;
+  techStack: string[];
+  fileTree: string | null;
+  createdAt: string;
+}
+
+type AnalysisStatus = "idle" | "streaming" | "done" | "error";
+
+type ProgressStep =
+  | "checking"
+  | "cloning"
+  | "indexing"
+  | "reading_files"
+  | "ai_analyzing"
+  | "analyzing"
+  | "saving";
+
+const STEP_LABELS: Record<ProgressStep, string> = {
+  checking: "检查缓存",
+  cloning: "克隆仓库",
+  indexing: "扫描目录",
+  reading_files: "读取关键文件",
+  ai_analyzing: "AI 分析中",
+  analyzing: "AI 分析中",
+  saving: "保存结果",
+};
+
+interface ProgressItem {
+  step: ProgressStep;
+  message: string;
+  done: boolean;
+}
+
+type ActiveTab = "gene" | "chat";
+
+interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  toolCalls?: Array<{ name: string; input: string; result?: string }>;
+  isLoading?: boolean;
+}
+
+export default function ProjectDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const projectId = params.id as string;
+
+  // ── Project data ────────────────────────────────────
+  const [project, setProject] = useState<Project | null>(null);
+
+  // ── Analysis state ──────────────────────────────────
+  const [repoUrl, setRepoUrl] = useState("");
+  const [analysisStatus, setAnalysisStatus] =
+    useState<AnalysisStatus>("idle");
+  const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
+  const [currentMessage, setCurrentMessage] = useState("");
+  const [report, setReport] = useState<AnalysisReport | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [isCached, setIsCached] = useState(false);
+
+  // ── Chat state ──────────────────────────────────────
+  const [activeTab, setActiveTab] = useState<ActiveTab>("gene");
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatInput, setChatInput] = useState("");
+  const [isChatLoading, setIsChatLoading] = useState(false);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  // ── Collapsible sections ────────────────────────────
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  // ── Load project and cached analysis ────────────────
+  const loadProject = useCallback(async () => {
+    const res = await fetch(`/api/projects/${projectId}`);
+    if (res.ok) {
+      const data = (await res.json()) as Project;
+      setProject(data);
+    }
+  }, [projectId]);
+
+  const loadCachedAnalysis = useCallback(async () => {
+    const res = await fetch(`/api/projects/${projectId}/repo-analysis`);
+    if (res.ok) {
+      const data = (await res.json()) as {
+        analysis: { report: AnalysisReport; repoUrl: string } | null;
+      };
+      if (data.analysis?.report) {
+        setReport(data.analysis.report);
+        setRepoUrl(data.analysis.repoUrl ?? "");
+        setAnalysisStatus("done");
+        setIsCached(true);
+      }
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    loadProject();
+    loadCachedAnalysis();
+  }, [loadProject, loadCachedAnalysis]);
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatMessages]);
+
+  // ── Trigger analysis ─────────────────────────────────
+  function startAnalysis(force = false) {
+    if (!repoUrl.trim()) return;
+
+    setAnalysisStatus("streaming");
+    setProgressItems([]);
+    setCurrentMessage("正在连接...");
+    setErrorMessage("");
+    setReport(null);
+    setIsCached(false);
+
+    const url = `/api/projects/${projectId}/repo-analysis/stream?repoUrl=${encodeURIComponent(repoUrl.trim())}${force ? "&force=true" : ""}`;
+    const es = new EventSource(url);
+
+    es.addEventListener("progress", (e) => {
+      const data = JSON.parse(e.data) as {
+        step: ProgressStep;
+        message: string;
+      };
+      setCurrentMessage(data.message);
+      setProgressItems((prev) => {
+        // Mark previous same step as done; add new
+        const updated = prev.map((p) =>
+          p.step === data.step ? { ...p, done: false } : { ...p, done: true },
+        );
+        if (!updated.find((p) => p.step === data.step)) {
+          updated.push({ step: data.step, message: data.message, done: false });
+        } else {
+          const idx = updated.findIndex((p) => p.step === data.step);
+          if (idx !== -1) {
+            updated[idx] = { step: data.step, message: data.message, done: false };
+          }
+        }
+        return updated;
+      });
+    });
+
+    es.addEventListener("done", (e) => {
+      const data = JSON.parse(e.data) as {
+        report: AnalysisReport;
+        cached?: boolean;
+      };
+      setReport(data.report);
+      setIsCached(data.cached ?? false);
+      setProgressItems((prev) => prev.map((p) => ({ ...p, done: true })));
+      setAnalysisStatus("done");
+      es.close();
+    });
+
+    es.addEventListener("error", (e) => {
+      const data = JSON.parse((e as MessageEvent).data ?? "{}") as {
+        message?: string;
+      };
+      setErrorMessage(data.message ?? "分析失败，请重试");
+      setAnalysisStatus("error");
+      es.close();
+    });
+
+    es.onerror = () => {
+      setErrorMessage("连接中断，请重试");
+      setAnalysisStatus("error");
+      es.close();
+    };
+  }
+
+  // ── Code Q&A ─────────────────────────────────────────
+  async function handleChatSend() {
+    if (!chatInput.trim() || isChatLoading) return;
+
+    const question = chatInput.trim();
+    setChatInput("");
+
+    const userMsg: ChatMessage = { role: "user", content: question };
+    const assistantMsg: ChatMessage = {
+      role: "assistant",
+      content: "",
+      toolCalls: [],
+      isLoading: true,
+    };
+
+    setChatMessages((prev) => [...prev, userMsg, assistantMsg]);
+    setIsChatLoading(true);
+
+    const history = chatMessages
+      .filter((m) => !m.isLoading)
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    try {
+      const res = await fetch(
+        `/api/projects/${projectId}/repo-analysis/chat`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, history }),
+        },
+      );
+
+      if (!res.body) throw new Error("No response body");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const payload = JSON.parse(line.slice(6)) as {
+            type: string;
+            toolName?: string;
+            toolInput?: string;
+            preview?: string;
+            content?: string;
+            message?: string;
+          };
+
+          if (payload.type === "tool_call") {
+            setChatMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              if (last.role === "assistant") {
+                last.toolCalls = [
+                  ...(last.toolCalls ?? []),
+                  {
+                    name: payload.toolName ?? "",
+                    input: payload.toolInput ?? "",
+                  },
+                ];
+              }
+              return updated;
+            });
+          } else if (payload.type === "tool_result") {
+            setChatMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              if (last.role === "assistant" && last.toolCalls?.length) {
+                const tc = last.toolCalls[last.toolCalls.length - 1];
+                if (!tc.result) tc.result = payload.preview ?? "";
+              }
+              return updated;
+            });
+          } else if (payload.type === "token") {
+            setChatMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              if (last.role === "assistant") {
+                last.content += payload.content ?? "";
+              }
+              return updated;
+            });
+          } else if (payload.type === "done") {
+            setChatMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              if (last.role === "assistant") last.isLoading = false;
+              return updated;
+            });
+          } else if (payload.type === "error") {
+            setChatMessages((prev) => {
+              const updated = [...prev];
+              const last = updated[updated.length - 1];
+              if (last.role === "assistant") {
+                last.content = `错误：${payload.message}`;
+                last.isLoading = false;
+              }
+              return updated;
+            });
+          }
+        }
+      }
+    } catch (err) {
+      setChatMessages((prev) => {
+        const updated = [...prev];
+        const last = updated[updated.length - 1];
+        if (last.role === "assistant") {
+          last.content = `请求失败：${String(err)}`;
+          last.isLoading = false;
+        }
+        return updated;
+      });
+    } finally {
+      setIsChatLoading(false);
+    }
+  }
+
+  // ── Render ────────────────────────────────────────────
+
+  const toggle = (key: string) =>
+    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  if (!project) {
+    return (
+      <div className="flex h-60 items-center justify-center text-sm text-slate-400">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        加载中...
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="mb-6">
+        <button
+          onClick={() => router.push("/projects")}
+          className="mb-3 flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          返回项目列表
+        </button>
+        <div className="flex items-start justify-between">
+          <div>
+            <h1 className="text-xl font-bold">{project.name}</h1>
+            {project.description && (
+              <p className="mt-1 text-sm text-slate-500">
+                {project.description}
+              </p>
+            )}
+          </div>
+          {project.techStack?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {project.techStack.map((t, i) => (
+                <span
+                  key={i}
+                  className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-600"
+                >
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="mb-5 flex gap-1 border-b border-slate-200">
+        {(["gene", "chat"] as const).map((tab) => (
+          <button
+            key={tab}
+            onClick={() => setActiveTab(tab)}
+            disabled={tab === "chat" && analysisStatus !== "done"}
+            className={`px-4 py-2.5 text-[13px] font-medium transition-colors ${
+              activeTab === tab
+                ? "border-b-2 border-blue-600 text-blue-600"
+                : "text-slate-500 hover:text-slate-700 disabled:cursor-not-allowed disabled:text-slate-300"
+            }`}
+          >
+            {tab === "gene" ? (
+              <>
+                <Cpu className="mr-1.5 inline h-3.5 w-3.5" />
+                项目基因
+              </>
+            ) : (
+              <>
+                <Code2 className="mr-1.5 inline h-3.5 w-3.5" />
+                代码问答
+                {analysisStatus !== "done" && (
+                  <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-400">
+                    完成分析后解锁
+                  </span>
+                )}
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* ── Tab: 项目基因 ───────────────────────────── */}
+      {activeTab === "gene" && (
+        <div>
+          {/* Repo URL input */}
+          <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <GitBranch className="h-4 w-4 text-slate-600" />
+              <span className="text-sm font-semibold">GitHub 仓库分析</span>
+              {isCached && analysisStatus === "done" && (
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
+                  已缓存
+                </span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600"
+                placeholder="https://github.com/owner/repo"
+                value={repoUrl}
+                onChange={(e) => setRepoUrl(e.target.value)}
+                onKeyDown={(e) =>
+                  e.key === "Enter" &&
+                  analysisStatus !== "streaming" &&
+                  startAnalysis()
+                }
+                disabled={analysisStatus === "streaming"}
+              />
+              <Button
+                onClick={() => startAnalysis(false)}
+                disabled={
+                  !repoUrl.trim() || analysisStatus === "streaming"
+                }
+              >
+                {analysisStatus === "streaming" ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    分析中...
+                  </>
+                ) : (
+                  "开始分析"
+                )}
+              </Button>
+              {analysisStatus === "done" && (
+                <Button
+                  variant="outline"
+                  onClick={() => startAnalysis(true)}
+                  title="强制重新分析（忽略缓存）"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-slate-400">
+              仅支持公开 GitHub 仓库 · 分析后技术栈和目录结构将自动同步到项目信息
+            </p>
+          </div>
+
+          {/* Progress */}
+          {analysisStatus === "streaming" && (
+            <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 p-5">
+              <p className="mb-3 text-[13px] font-medium text-blue-700">
+                {currentMessage}
+              </p>
+              <div className="space-y-2">
+                {progressItems.map((item, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    {item.done ? (
+                      <CheckCircle className="h-4 w-4 flex-shrink-0 text-emerald-500" />
+                    ) : (
+                      <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin text-blue-500" />
+                    )}
+                    <span
+                      className={`text-[12px] ${item.done ? "text-slate-500" : "font-medium text-blue-700"}`}
+                    >
+                      {STEP_LABELS[item.step] ?? item.step} — {item.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Error */}
+          {analysisStatus === "error" && (
+            <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4">
+              <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
+              <div>
+                <p className="text-[13px] font-medium text-red-700">
+                  分析失败
+                </p>
+                <p className="mt-0.5 text-xs text-red-500">{errorMessage}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Report */}
+          {report && analysisStatus === "done" && (
+            <ReportView
+              report={report}
+              collapsed={collapsed}
+              toggle={toggle}
+            />
+          )}
+
+          {/* Empty state */}
+          {analysisStatus === "idle" && (
+            <div className="rounded-xl border border-dashed border-slate-200 py-16 text-center">
+              <GitBranch className="mx-auto mb-3 h-10 w-10 text-slate-200" />
+              <p className="text-sm text-slate-400">
+                输入 GitHub 仓库地址，自动分析项目源码
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── Tab: 代码问答 ────────────────────────────── */}
+      {activeTab === "chat" && (
+        <div className="flex h-[65vh] flex-col rounded-xl border border-slate-200 bg-white">
+          {/* Messages */}
+          <div className="flex-1 overflow-y-auto p-4">
+            {chatMessages.length === 0 && (
+              <div className="flex h-full flex-col items-center justify-center text-center">
+                <Code2 className="mb-3 h-10 w-10 text-slate-200" />
+                <p className="text-sm text-slate-400">
+                  针对源码提问，AI 会主动查找代码来回答
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {[
+                    "数据库连接在哪里配置？",
+                    "认证逻辑是怎么实现的？",
+                    "项目的入口文件是什么？",
+                  ].map((q) => (
+                    <button
+                      key={q}
+                      onClick={() => setChatInput(q)}
+                      className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-500 hover:border-blue-300 hover:text-blue-600"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {chatMessages.map((msg, i) => (
+              <div
+                key={i}
+                className={`mb-4 ${msg.role === "user" ? "flex justify-end" : ""}`}
+              >
+                {msg.role === "user" ? (
+                  <div className="max-w-[70%] rounded-2xl rounded-tr-sm bg-blue-600 px-4 py-2.5 text-[13px] text-white">
+                    {msg.content}
+                  </div>
+                ) : (
+                  <div className="max-w-[90%]">
+                    {/* Tool calls */}
+                    {msg.toolCalls && msg.toolCalls.length > 0 && (
+                      <div className="mb-2 space-y-1">
+                        {msg.toolCalls.map((tc, ti) => (
+                          <div
+                            key={ti}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2"
+                          >
+                            <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+                              <Code2 className="h-3 w-3" />
+                              {tc.name}(
+                              {(() => {
+                                try {
+                                  const a = JSON.parse(tc.input) as Record<
+                                    string,
+                                    string
+                                  >;
+                                  return Object.values(a)[0] ?? "";
+                                } catch {
+                                  return tc.input;
+                                }
+                              })()}
+                              )
+                            </div>
+                            {tc.result && (
+                              <p className="mt-1 line-clamp-2 text-[10px] text-slate-400">
+                                {tc.result}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {/* Answer */}
+                    <div className="rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-2.5 text-[13px] text-slate-700">
+                      {msg.isLoading && !msg.content ? (
+                        <div className="flex items-center gap-1.5 text-slate-400">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          思考中...
+                        </div>
+                      ) : (
+                        <pre className="whitespace-pre-wrap font-sans">
+                          {msg.content}
+                        </pre>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div ref={chatEndRef} />
+          </div>
+
+          {/* Input */}
+          <div className="flex gap-2 border-t border-slate-200 p-3">
+            <input
+              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600"
+              placeholder="问关于代码的问题，如：认证逻辑在哪里？"
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) =>
+                e.key === "Enter" && !e.shiftKey && handleChatSend()
+              }
+              disabled={isChatLoading}
+            />
+            <Button
+              onClick={handleChatSend}
+              disabled={!chatInput.trim() || isChatLoading}
+            >
+              {isChatLoading ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Send className="h-3.5 w-3.5" />
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Report display component ────────────────────────────
+
+function Section({
+  id,
+  title,
+  collapsed,
+  toggle,
+  children,
+}: {
+  id: string;
+  title: string;
+  collapsed: Record<string, boolean>;
+  toggle: (key: string) => void;
+  children: React.ReactNode;
+}) {
+  const isCollapsed = collapsed[id];
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white">
+      <button
+        onClick={() => toggle(id)}
+        className="flex w-full items-center justify-between px-5 py-3.5 text-left"
+      >
+        <span className="text-[13px] font-semibold text-slate-700">
+          {title}
+        </span>
+        {isCollapsed ? (
+          <ChevronRight className="h-4 w-4 text-slate-400" />
+        ) : (
+          <ChevronDown className="h-4 w-4 text-slate-400" />
+        )}
+      </button>
+      {!isCollapsed && (
+        <div className="border-t border-slate-100 px-5 py-4">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function ReportView({
+  report,
+  collapsed,
+  toggle,
+}: {
+  report: AnalysisReport;
+  collapsed: Record<string, boolean>;
+  toggle: (key: string) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      {/* Overview */}
+      <div className="rounded-xl border border-blue-100 bg-blue-50 px-5 py-4">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-blue-400">
+          项目概述
+        </p>
+        <p className="mt-1.5 text-sm font-medium text-blue-900">
+          {report.overview}
+        </p>
+      </div>
+
+      {/* Tech stack */}
+      <Section
+        id="tech"
+        title="技术栈"
+        collapsed={collapsed}
+        toggle={toggle}
+      >
+        <div className="flex flex-wrap gap-2">
+          {report.techStack?.map((t, i) => (
+            <div
+              key={i}
+              className="rounded-lg border border-slate-200 px-3 py-1.5"
+            >
+              <span className="text-[12px] font-semibold text-slate-700">
+                {t.name}
+              </span>
+              <span className="ml-2 text-[11px] text-slate-400">{t.role}</span>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      {/* Core modules */}
+      <Section
+        id="modules"
+        title="核心模块"
+        collapsed={collapsed}
+        toggle={toggle}
+      >
+        <div className="space-y-2">
+          {report.coreModules?.map((m, i) => (
+            <div key={i} className="rounded-lg bg-slate-50 px-4 py-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-semibold text-slate-700">
+                  {m.name}
+                </span>
+                <code className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600">
+                  {m.path}
+                </code>
+              </div>
+              <p className="mt-1 text-[12px] text-slate-500">
+                {m.responsibility}
+              </p>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      {/* Directory structure */}
+      <Section
+        id="dir"
+        title="目录结构说明"
+        collapsed={collapsed}
+        toggle={toggle}
+      >
+        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-600">
+          {report.directoryStructure}
+        </p>
+      </Section>
+
+      {/* Data flow */}
+      <Section
+        id="flow"
+        title="数据流"
+        collapsed={collapsed}
+        toggle={toggle}
+      >
+        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-600">
+          {report.dataFlow}
+        </p>
+      </Section>
+
+      {/* Design patterns */}
+      {report.designPatterns?.length > 0 && (
+        <Section
+          id="patterns"
+          title="设计模式"
+          collapsed={collapsed}
+          toggle={toggle}
+        >
+          <div className="flex flex-wrap gap-2">
+            {report.designPatterns.map((p, i) => (
+              <span
+                key={i}
+                className="rounded-full bg-violet-50 px-3 py-1 text-[12px] font-medium text-violet-600"
+              >
+                {p}
+              </span>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {/* Reading guide */}
+      <Section
+        id="guide"
+        title="阅读建议"
+        collapsed={collapsed}
+        toggle={toggle}
+      >
+        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-600">
+          {report.readingGuide}
+        </p>
+      </Section>
+
+      {/* Key insights */}
+      {report.keyInsights?.length > 0 && (
+        <Section
+          id="insights"
+          title="关键洞察"
+          collapsed={collapsed}
+          toggle={toggle}
+        >
+          <ul className="space-y-1.5">
+            {report.keyInsights.map((insight, i) => (
+              <li key={i} className="flex items-start gap-2">
+                <span className="mt-0.5 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-blue-400" />
+                <span className="text-[13px] text-slate-600">{insight}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}

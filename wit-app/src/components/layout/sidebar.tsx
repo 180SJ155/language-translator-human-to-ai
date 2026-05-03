@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   FolderOpen,
-  Settings,
   FileText,
   LayoutGrid,
 } from "lucide-react";
@@ -22,7 +21,6 @@ const navSections = [
     title: "项目管理",
     items: [
       { label: "全部项目", href: "/projects", icon: FolderOpen },
-      { label: "基因配置", href: "/projects/gene", icon: Settings },
     ],
   },
   {
