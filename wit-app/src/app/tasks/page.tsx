@@ -3,7 +3,7 @@
 import {useState, useEffect, useCallback, useMemo} from "react";
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
-import {Copy, Check, GripVertical, ExternalLink} from "lucide-react";
+import {Copy, Check, GripVertical, ExternalLink, Trash2} from "lucide-react";
 
 interface Task {
   id: string;
@@ -27,10 +27,12 @@ function TaskCard({
   task,
   seqNo,
   onStatusChange,
+  onDelete,
 }: {
   task: Task;
   seqNo: number;
   onStatusChange: (id: string, status: string) => void;
+  onDelete: (id: string, title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -45,8 +47,8 @@ function TaskCard({
     <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
       <div className="mb-2 flex items-start justify-between gap-2">
         <div className="flex items-start gap-1.5">
-          <GripVertical className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 cursor-grab text-slate-300" />
-          <span className="flex-shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+          <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300" />
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
             #{seqNo}
           </span>
           <span className="text-[13px] font-medium leading-tight">
@@ -56,7 +58,7 @@ function TaskCard({
         {task.requirementId && (
           <Link
             href={`/requirements/${task.requirementId}/output`}
-            className="flex-shrink-0 text-slate-400 hover:text-blue-600"
+            className="shrink-0 text-slate-400 hover:text-blue-600"
             title="查看业务确认单 & 开发指令"
           >
             <ExternalLink className="h-3.5 w-3.5" />
@@ -72,7 +74,7 @@ function TaskCard({
             </span>
           )}
           {task.requirementTitle && (
-            <span className="inline-flex max-w-[160px] items-center truncate rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-600">
+            <span className="inline-flex max-w-40 items-center truncate rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-600">
               {task.requirementTitle}
             </span>
           )}
@@ -90,24 +92,33 @@ function TaskCard({
           <option value="completed">已完成</option>
         </select>
 
-        {task.cursorInstruction && (
+        <div className="flex items-center gap-1.5">
+          {task.cursorInstruction && (
+            <button
+              className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700"
+              onClick={handleCopy}
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3 w-3" />
+                  已复制
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  复制指令
+                </>
+              )}
+            </button>
+          )}
           <button
-            className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700"
-            onClick={handleCopy}
+            className="flex h-5 w-5 items-center justify-center rounded text-slate-300 hover:bg-red-50 hover:text-red-400"
+            onClick={() => onDelete(task.id, task.title)}
+            title="删除任务"
           >
-            {copied ? (
-              <>
-                <Check className="h-3 w-3" />
-                已复制
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" />
-                复制指令
-              </>
-            )}
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -120,6 +131,10 @@ export default function TasksPage() {
   const [filterRequirementId, setFilterRequirementId] = useState(
     searchParams.get("requirementId") ?? "",
   );
+  const [confirmDelete, setConfirmDelete] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   const loadTasks = useCallback(() => {
     fetch("/api/tasks")
@@ -171,9 +186,15 @@ export default function TasksPage() {
     );
   }
 
+  async function handleDelete(id: string) {
+    await fetch(`/api/tasks/${id}`, {method: "DELETE"});
+    setTasks((prev) => prev.filter((t) => t.id !== id));
+    setConfirmDelete(null);
+  }
+
   return (
-    <div>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
+      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">任务看板</h1>
           <p className="mt-1 text-sm text-slate-500">
@@ -184,7 +205,7 @@ export default function TasksPage() {
         <div className="flex flex-wrap items-center gap-2">
           {projects.length > 0 && (
             <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-[7px] text-[13px] outline-none focus:border-blue-600"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] outline-none focus:border-blue-600"
               value={filterProjectId}
               onChange={(e) => setFilterProjectId(e.target.value)}
             >
@@ -198,7 +219,7 @@ export default function TasksPage() {
           )}
           {requirementsList.length > 0 && (
             <select
-              className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-3 py-[7px] text-[13px] outline-none focus:border-blue-600"
+              className="max-w-55 rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] outline-none focus:border-blue-600"
               value={filterRequirementId}
               onChange={(e) => setFilterRequirementId(e.target.value)}
             >
@@ -213,7 +234,7 @@ export default function TasksPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid min-h-0 flex-1 grid-cols-3 gap-4">
         {columns.map((col) => {
           const colTasks = filteredTasks
             .filter((t) => t.status === col.key)
@@ -222,9 +243,9 @@ export default function TasksPage() {
           return (
             <div
               key={col.key}
-              className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+              className="flex flex-col rounded-xl border border-slate-200 bg-slate-50 p-4"
             >
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex shrink-0 items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className={`h-2 w-2 rounded-full ${col.dotColor}`} />
                   <span className="text-sm font-semibold text-slate-700">
@@ -236,7 +257,7 @@ export default function TasksPage() {
                 </span>
               </div>
 
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
                 {colTasks.length === 0 ? (
                   <div className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400">
                     暂无任务
@@ -248,6 +269,7 @@ export default function TasksPage() {
                       task={t}
                       seqNo={t.orderIndex + 1}
                       onStatusChange={handleStatusChange}
+                      onDelete={(id, title) => setConfirmDelete({id, title})}
                     />
                   ))
                 )}
@@ -256,6 +278,36 @@ export default function TasksPage() {
           );
         })}
       </div>
+
+      {/* Delete confirm dialog */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="mx-4 w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="mb-2 text-base font-semibold">确认删除</h3>
+            <p className="mb-5 text-[13px] text-slate-500">
+              确定要删除任务「
+              <span className="font-medium text-slate-700">
+                {confirmDelete.title}
+              </span>
+              」吗？此操作不可恢复。
+            </p>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+                onClick={() => setConfirmDelete(null)}
+              >
+                取消
+              </button>
+              <button
+                className="flex-1 rounded-lg bg-red-500 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-600"
+                onClick={() => handleDelete(confirmDelete.id)}
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

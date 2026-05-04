@@ -2,7 +2,15 @@
 
 import {useState, useEffect, useCallback} from "react";
 import Link from "next/link";
-import {FolderOpen, Plus, MoreVertical, Pencil, Trash2, X, ArrowRight} from "lucide-react";
+import {
+  FolderOpen,
+  Plus,
+  MoreVertical,
+  Pencil,
+  Trash2,
+  X,
+  ArrowRight,
+} from "lucide-react";
 import {Button} from "@/components/ui/button";
 
 interface Project {
@@ -23,6 +31,10 @@ export default function ProjectsPage() {
   const [formTech, setFormTech] = useState("");
   const [formTree, setFormTree] = useState("");
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
 
   const loadProjects = useCallback(() => {
     fetch("/api/projects")
@@ -78,6 +90,7 @@ export default function ProjectsPage() {
   async function handleDelete(id: string) {
     await fetch(`/api/projects/${id}`, {method: "DELETE"});
     setMenuId(null);
+    setConfirmDelete(null);
     loadProjects();
   }
 
@@ -150,7 +163,10 @@ export default function ProjectsPage() {
                     </button>
                     <button
                       className="flex w-full items-center gap-2 px-3 py-2 text-xs text-red-500 hover:bg-red-50"
-                      onClick={() => handleDelete(p.id)}
+                      onClick={() => {
+                        setConfirmDelete({id: p.id, name: p.name});
+                        setMenuId(null);
+                      }}
                     >
                       <Trash2 className="h-3 w-3" />
                       删除
@@ -247,7 +263,7 @@ export default function ProjectsPage() {
                 项目目录结构
               </label>
               <textarea
-                className="min-h-[80px] w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 font-mono text-xs leading-relaxed outline-none focus:border-blue-600"
+                className="min-h-20 w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 font-mono text-xs leading-relaxed outline-none focus:border-blue-600"
                 placeholder="粘贴项目的目录结构树..."
                 value={formTree}
                 onChange={(e) => setFormTree(e.target.value)}
@@ -261,6 +277,36 @@ export default function ProjectsPage() {
               <Button onClick={handleSave} disabled={!formName.trim()}>
                 {editingId ? "保存修改" : "创建项目"}
               </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete confirm dialog */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="mx-4 w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="mb-2 text-base font-semibold">确认删除</h3>
+            <p className="mb-5 text-[13px] text-slate-500">
+              确定要删除项目「
+              <span className="font-medium text-slate-700">
+                {confirmDelete.name}
+              </span>
+              」吗？附属的需求将同时被删除，此操作不可恢复。
+            </p>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+                onClick={() => setConfirmDelete(null)}
+              >
+                取消
+              </button>
+              <button
+                className="flex-1 rounded-lg bg-red-500 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-600"
+                onClick={() => handleDelete(confirmDelete.id)}
+              >
+                确认删除
+              </button>
             </div>
           </div>
         </div>

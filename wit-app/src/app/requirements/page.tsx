@@ -2,7 +2,7 @@
 
 import {useState, useEffect} from "react";
 import Link from "next/link";
-import {Search, ChevronLeft, ChevronRight} from "lucide-react";
+import {Search, ChevronLeft, ChevronRight, Trash2} from "lucide-react";
 import {Button} from "@/components/ui/button";
 
 interface Requirement {
@@ -33,6 +33,11 @@ export default function RequirementsPage() {
   const [filterProjectId, setFilterProjectId] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -45,6 +50,14 @@ export default function RequirementsPage() {
   }, []);
 
   const projectMap = Object.fromEntries(projects.map((p) => [p.id, p.name]));
+
+  async function handleDelete(id: string, title: string) {
+    setDeletingId(id);
+    await fetch(`/api/requirements/${id}`, {method: "DELETE"});
+    setRequirements((prev) => prev.filter((r) => r.id !== id));
+    setDeletingId(null);
+    setConfirmDelete(null);
+  }
 
   const filtered = requirements.filter((r) => {
     if (filterProjectId && r.projectId !== filterProjectId) return false;
@@ -67,7 +80,7 @@ export default function RequirementsPage() {
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 px-4 py-3">
           <select
-            className="min-w-[180px] rounded-lg border border-slate-200 bg-white px-3 py-[7px] text-[13px] font-medium outline-none focus:border-blue-600"
+            className="min-w-45 rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] font-medium outline-none focus:border-blue-600"
             value={filterProjectId}
             onChange={(e) => setFilterProjectId(e.target.value)}
           >
@@ -79,7 +92,7 @@ export default function RequirementsPage() {
             ))}
           </select>
 
-          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-[6px]">
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
             <Search className="h-3.5 w-3.5 text-slate-400" />
             <input
               className="w-40 border-none bg-transparent text-[13px] outline-none placeholder:text-slate-400"
@@ -90,7 +103,7 @@ export default function RequirementsPage() {
           </div>
 
           <select
-            className="rounded-lg border border-slate-200 bg-white px-3 py-[7px] text-[13px] text-slate-500 outline-none focus:border-blue-600"
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] text-slate-500 outline-none focus:border-blue-600"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
           >
@@ -186,6 +199,14 @@ export default function RequirementsPage() {
                       → 看板
                     </Link>
                   )}
+                  <button
+                    className="flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 text-slate-400 hover:border-red-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-40"
+                    disabled={deletingId === r.id}
+                    onClick={() => setConfirmDelete({id: r.id, title: r.title})}
+                    title="删除需求"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             );
@@ -213,6 +234,38 @@ export default function RequirementsPage() {
           </div>
         )}
       </div>
+
+      {/* Delete confirm dialog */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="mx-4 w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="mb-2 text-base font-semibold">确认删除</h3>
+            <p className="mb-5 text-[13px] text-slate-500">
+              确定要删除需求「
+              <span className="font-medium text-slate-700">
+                {confirmDelete.title}
+              </span>
+              」吗？此操作不可恢复。
+            </p>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+                onClick={() => setConfirmDelete(null)}
+              >
+                取消
+              </button>
+              <button
+                className="flex-1 rounded-lg bg-red-500 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-600"
+                onClick={() =>
+                  handleDelete(confirmDelete.id, confirmDelete.title)
+                }
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

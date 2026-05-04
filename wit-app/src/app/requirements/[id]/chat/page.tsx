@@ -2,6 +2,8 @@
 
 import {useState, useCallback, useEffect} from "react";
 import {useParams, useRouter} from "next/navigation";
+import {ArrowLeft, Eye} from "lucide-react";
+import Link from "next/link";
 import {ChatContainer} from "@/components/chat/chat-container";
 import {Button} from "@/components/ui/button";
 import type {ChatMessageProps} from "@/components/chat/chat-message";
@@ -16,6 +18,7 @@ export default function ChatPage() {
   const [requirementTitle, setRequirementTitle] = useState("需求分析");
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [canConfirm, setCanConfirm] = useState(false);
+  const [isConfirmed, setIsConfirmed] = useState(false);
 
   // Load existing conversation history on mount
   useEffect(() => {
@@ -30,6 +33,10 @@ export default function ChatPage() {
           setHasAnalyzed(true);
           if (data.canConfirm) {
             setCanConfirm(true);
+          }
+          if (["confirmed", "compiled"].includes(data.requirementStatus)) {
+            setIsConfirmed(true);
+            setCanConfirm(false);
           }
         }
       } catch {
@@ -141,6 +148,8 @@ export default function ChatPage() {
       await fetch(`/api/requirements/${requirementId}/confirm`, {
         method: "POST",
       });
+      setIsConfirmed(true);
+      setCanConfirm(false);
       router.push(`/requirements/${requirementId}/output`);
     } catch {
       setMessages((prev) => [
@@ -153,17 +162,25 @@ export default function ChatPage() {
   }, [requirementId, router]);
 
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="text-xl font-bold">AI 驯化引擎</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          交互式澄清需求细节，确保业务逻辑完整无误
-        </p>
+    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
+      <div className="mb-4 flex items-center gap-3">
+        <button
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600"
+          onClick={() => router.back()}
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold">AI 驯化引擎</h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            交互式澄清需求细节，确保业务逻辑完整无误
+          </p>
+        </div>
       </div>
 
-      <div className="flex gap-4">
+      <div className="flex min-h-0 flex-1 gap-4">
         {/* Main chat area */}
-        <div className="flex-1" style={{minHeight: "520px"}}>
+        <div className="min-h-0 flex-1">
           <ChatContainer
             messages={messages}
             isThinking={isThinking}
@@ -177,7 +194,7 @@ export default function ChatPage() {
         </div>
 
         {/* Right sidebar actions */}
-        <div className="w-56 flex-shrink-0">
+        <div className="w-56 shrink-0">
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="text-[13px] font-semibold text-slate-700">操作</div>
 
@@ -201,6 +218,18 @@ export default function ChatPage() {
               </Button>
             )}
 
+            {isConfirmed && (
+              <Link
+                href={`/requirements/${requirementId}/output`}
+                className="block mt-3"
+              >
+                <Button variant="outline" className="w-full">
+                  <Eye className="mr-1.5 h-3.5 w-3.5" />
+                  查看确认单
+                </Button>
+              </Link>
+            )}
+
             {/* Status timeline */}
             <div className="mt-6 flex flex-col gap-0">
               {[
@@ -218,15 +247,19 @@ export default function ChatPage() {
                 },
                 {
                   label: "交互澄清",
-                  desc: canConfirm ? "无歧义" : "进行中",
-                  done: canConfirm,
-                  current: hasAnalyzed && !canConfirm,
+                  desc: isConfirmed
+                    ? "已完成"
+                    : canConfirm
+                      ? "无歧义"
+                      : "进行中",
+                  done: isConfirmed || canConfirm,
+                  current: hasAnalyzed && !canConfirm && !isConfirmed,
                 },
                 {
                   label: "确认输出",
-                  desc: "等待确认",
-                  done: false,
-                  current: canConfirm,
+                  desc: isConfirmed ? "已确认" : "等待确认",
+                  done: isConfirmed,
+                  current: canConfirm && !isConfirmed,
                 },
               ].map((step, i) => (
                 <div key={i} className="flex gap-3 pb-4 last:pb-0">

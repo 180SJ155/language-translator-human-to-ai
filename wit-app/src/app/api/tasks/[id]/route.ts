@@ -27,3 +27,16 @@ export async function PATCH(
   }
   return NextResponse.json(row);
 }
+
+// DELETE /api/tasks/[id]
+export async function DELETE(
+  _request: Request,
+  {params}: {params: Promise<{id: string}>},
+) {
+  const {id} = await params;
+  const [row] = await db.delete(tasks).where(eq(tasks.id, id)).returning();
+  if (!row) {
+    return NextResponse.json({error: "not found"}, {status: 404});
+  }
+  return NextResponse.json({success: true});
+}

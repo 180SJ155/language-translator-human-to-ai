@@ -58,6 +58,7 @@ export default function OutputPage() {
   const [confirmed, setConfirmed] = useState(false);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [kanbanLoading, setKanbanLoading] = useState(false);
 
   // Fetch output data
   useEffect(() => {
@@ -99,6 +100,7 @@ export default function OutputPage() {
 
   // Generate kanban
   const handleGenerateKanban = useCallback(async () => {
+    setKanbanLoading(true);
     try {
       await fetch(`/api/requirements/${requirementId}/kanban`, {
         method: "POST",
@@ -106,6 +108,8 @@ export default function OutputPage() {
       router.push("/tasks");
     } catch {
       // Handle error
+    } finally {
+      setKanbanLoading(false);
     }
   }, [requirementId, router]);
 
@@ -127,11 +131,19 @@ export default function OutputPage() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-xl font-bold">双面输出</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          业务确认单（人读） + 开发指令（AI 读）
-        </p>
+      <div className="mb-5 flex items-center gap-3">
+        <button
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600"
+          onClick={() => router.back()}
+        >
+          <ArrowLeft className="h-4 w-4" />
+        </button>
+        <div>
+          <h1 className="text-xl font-bold">双面输出</h1>
+          <p className="mt-0.5 text-sm text-slate-500">
+            业务确认单（人读） + 开发指令（AI 读）
+          </p>
+        </div>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -341,9 +353,10 @@ export default function OutputPage() {
                       className="bg-emerald-500 hover:bg-emerald-600"
                       size="lg"
                       onClick={handleGenerateKanban}
+                      disabled={kanbanLoading}
                     >
                       <LayoutGrid className="mr-1.5 h-4 w-4" />
-                      生成任务看板
+                      {kanbanLoading ? "生成中..." : "生成任务看板"}
                     </Button>
                   </div>
                 </>
