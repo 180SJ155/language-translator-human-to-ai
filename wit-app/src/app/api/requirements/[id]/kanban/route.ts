@@ -45,7 +45,12 @@ export async function POST(
   }
 
   // Parse tasks
-  let compiledTasks: {id: string; title: string; content: string}[];
+  let compiledTasks: {
+    id: string;
+    title: string;
+    content: string;
+    acceptanceCriteria?: string[];
+  }[];
   try {
     const parsed = JSON.parse(output.cursorInstructions);
     compiledTasks = parsed.tasks || [];
@@ -60,6 +65,12 @@ export async function POST(
   const insertedTasks = [];
   for (let i = 0; i < compiledTasks.length; i++) {
     const t = compiledTasks[i];
+    // Convert acceptanceCriteria string[] → {text, done}[]
+    const criteria = Array.isArray(t.acceptanceCriteria)
+      ? t.acceptanceCriteria
+          .filter((c): c is string => typeof c === "string" && c.trim() !== "")
+          .map((text) => ({text: text.trim(), done: false}))
+      : [];
     const [row] = await db
       .insert(tasksTable)
       .values({
@@ -67,6 +78,7 @@ export async function POST(
         projectId: requirement.projectId,
         title: t.title,
         cursorInstruction: t.content,
+        acceptanceCriteria: criteria,
         status: "pending",
         orderIndex: i,
       })

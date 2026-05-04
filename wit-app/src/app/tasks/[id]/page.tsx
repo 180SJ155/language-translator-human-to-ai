@@ -1,0 +1,399 @@
+"use client";
+
+import {useState, useEffect, use} from "react";
+import {useRouter} from "next/navigation";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Copy,
+  Check,
+  FolderOpen,
+  FileText,
+  Trash2,
+  Clock,
+  Loader2,
+  CheckCircle,
+  Square,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
+
+interface AcceptanceItem {
+  text: string;
+  done: boolean;
+}
+
+interface Task {
+  id: string;
+  title: string;
+  cursorInstruction: string | null;
+  acceptanceCriteria: AcceptanceItem[] | null;
+  status: "pending" | "in_progress" | "completed";
+  orderIndex: number;
+  projectId: string;
+  projectName: string | null;
+  requirementId: string | null;
+  requirementTitle: string | null;
+  createdAt: string;
+}
+
+const STATUS_CONFIG = {
+  pending: {
+    label: "待执行",
+    icon: Clock,
+    color: "text-slate-500",
+    bg: "bg-slate-100",
+    border: "border-slate-200",
+  },
+  in_progress: {
+    label: "进行中",
+    icon: Loader2,
+    color: "text-blue-600",
+    bg: "bg-blue-50",
+    border: "border-blue-200",
+  },
+  completed: {
+    label: "已完成",
+    icon: CheckCircle,
+    color: "text-emerald-600",
+    bg: "bg-emerald-50",
+    border: "border-emerald-200",
+  },
+} as const;
+
+export default function TaskDetailPage({
+  params,
+}: {
+  params: Promise<{id: string}>;
+}) {
+  const {id} = use(params);
+  const router = useRouter();
+  const [task, setTask] = useState<Task | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [updatingCriteria, setUpdatingCriteria] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/tasks/${id}`)
+      .then((r) => r.json())
+      .then((data) => {
+        setTask(data);
+        setLoading(false);
+      })
+      .catch(() => setLoading(false));
+  }, [id]);
+
+  async function handleStatusChange(newStatus: string) {
+    if (!task || updatingStatus) return;
+    setUpdatingStatus(true);
+    await fetch(`/api/tasks/${id}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({status: newStatus}),
+    });
+    setTask((prev) =>
+      prev ? {...prev, status: newStatus as Task["status"]} : prev,
+    );
+    setUpdatingStatus(false);
+  }
+
+  async function handleDelete() {
+    await fetch(`/api/tasks/${id}`, {method: "DELETE"});
+    router.push("/tasks");
+  }
+
+  async function handleCopy() {
+    if (!task?.cursorInstruction) return;
+    await navigator.clipboard.writeText(task.cursorInstruction);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleCriteriaToggle(index: number) {
+    if (!task || updatingCriteria) return;
+    const currentCriteria = task.acceptanceCriteria ?? [];
+    const updated = currentCriteria.map((item, i) =>
+      i === index ? {...item, done: !item.done} : item,
+    );
+    setTask((prev) => (prev ? {...prev, acceptanceCriteria: updated} : prev));
+    setUpdatingCriteria(true);
+    try {
+      await fetch(`/api/tasks/${id}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({acceptanceCriteria: updated}),
+      });
+    } catch {
+      setTask((prev) =>
+        prev ? {...prev, acceptanceCriteria: currentCriteria} : prev,
+      );
+    } finally {
+      setUpdatingCriteria(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex h-48 items-center justify-center text-sm text-slate-400">
+        加载中...
+      </div>
+    );
+  }
+
+  if (!task) {
+    return (
+      <div className="flex h-48 flex-col items-center justify-center gap-3">
+        <p className="text-sm text-slate-500">任务不存在</p>
+        <Link href="/tasks" className="text-sm text-blue-600 hover:underline">
+          返回看板
+        </Link>
+      </div>
+    );
+  }
+
+  const statusCfg = STATUS_CONFIG[task.status];
+  const StatusIcon = statusCfg.icon;
+  const criteria = task.acceptanceCriteria ?? [];
+  const doneCnt = criteria.filter((c) => c.done).length;
+
+  return (
+    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
+      {/* Top bar */}
+      <div className="mb-5 flex shrink-0 items-center justify-between">
+        <button
+          onClick={() => router.back()}
+          className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          返回看板
+        </button>
+
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium",
+              statusCfg.bg,
+              statusCfg.border,
+              statusCfg.color,
+            )}
+          >
+            <StatusIcon className="h-3.5 w-3.5" />
+            {statusCfg.label}
+          </span>
+
+          <button
+            onClick={handleCopy}
+            disabled={!task.cursorInstruction}
+            className={cn(
+              "flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors",
+              copied
+                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700",
+              !task.cursorInstruction && "cursor-not-allowed opacity-40",
+            )}
+          >
+            {copied ? (
+              <Check className="h-3.5 w-3.5" />
+            ) : (
+              <Copy className="h-3.5 w-3.5" />
+            )}
+            {copied ? "已复制" : "复制全部指令"}
+          </button>
+
+          <button
+            onClick={() => setConfirmDelete(true)}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-red-300 hover:bg-red-50 hover:text-red-500"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Title + meta */}
+      <div className="mb-5 shrink-0 rounded-xl border border-slate-200 bg-white p-5">
+        <h1
+          className={cn(
+            "mb-3 text-xl font-bold",
+            task.status === "completed" && "text-slate-400 line-through",
+          )}
+        >
+          {task.title}
+        </h1>
+        <div className="flex flex-wrap items-center gap-4 text-[13px] text-slate-500">
+          {task.projectName && (
+            <span className="flex items-center gap-1.5">
+              <FolderOpen className="h-3.5 w-3.5 text-slate-400" />
+              {task.projectName}
+            </span>
+          )}
+          {task.requirementTitle && task.requirementId && (
+            <Link
+              href={`/requirements/${task.requirementId}/output`}
+              className="flex items-center gap-1.5 text-blue-600 hover:underline"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              {task.requirementTitle}
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {/* Main content row — fills remaining height */}
+      <div className="flex min-h-0 flex-1 items-stretch gap-4">
+        {/* Cursor instruction panel */}
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-3">
+            <h2 className="text-[13px] font-semibold text-slate-700">
+              Cursor 开发指令
+            </h2>
+          </div>
+          {task.cursorInstruction ? (
+            <pre className="flex-1 overflow-auto rounded-b-xl bg-slate-900 px-6 py-5 font-mono text-[12px] leading-7 text-slate-300 whitespace-pre-wrap">
+              {task.cursorInstruction}
+            </pre>
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-sm text-slate-400">
+              暂无开发指令
+            </div>
+          )}
+        </div>
+
+        {/* Sidebar */}
+        <div className="flex w-52 min-h-0 shrink-0 flex-col gap-3">
+          {/* Acceptance Checklist — flex-1, content scrolls inside */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
+            {/* Header — fixed */}
+            <div className="mb-3 flex shrink-0 items-center justify-between">
+              <h3 className="text-[13px] font-semibold text-slate-700">
+                验收清单
+              </h3>
+              {criteria.length > 0 && (
+                <span className="text-[11px] text-slate-400">
+                  {doneCnt}/{criteria.length}
+                </span>
+              )}
+            </div>
+
+            {criteria.length === 0 ? (
+              <p className="text-[12px] text-slate-400">暂无验收清单</p>
+            ) : (
+              <>
+                {/* Progress bar — fixed */}
+                <div className="mb-3 h-1.5 w-full shrink-0 overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                    style={{
+                      width: `${Math.round((doneCnt / criteria.length) * 100)}%`,
+                    }}
+                  />
+                </div>
+                {/* Items list — scrollable */}
+                <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
+                  {criteria.map((item, idx) => (
+                    <button
+                      key={idx}
+                      onClick={() => handleCriteriaToggle(idx)}
+                      disabled={updatingCriteria}
+                      className={cn(
+                        "flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-slate-50",
+                        updatingCriteria && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                          item.done
+                            ? "border-emerald-500 bg-emerald-500"
+                            : "border-slate-300 bg-white",
+                        )}
+                      >
+                        {item.done && (
+                          <Check className="h-2.5 w-2.5 text-white" />
+                        )}
+                        {!item.done && (
+                          <Square className="h-2 w-2 text-transparent" />
+                        )}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[12px] leading-snug",
+                          item.done
+                            ? "text-slate-400 line-through"
+                            : "text-slate-600",
+                        )}
+                      >
+                        {item.text}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Status switcher — fixed height */}
+          <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
+            <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
+              状态切换
+            </h3>
+            <div className="flex flex-col gap-2">
+              {(
+                ["pending", "in_progress", "completed"] as Task["status"][]
+              ).map((s) => {
+                const cfg = STATUS_CONFIG[s];
+                const Icon = cfg.icon;
+                const isActive = task.status === s;
+                return (
+                  <button
+                    key={s}
+                    disabled={updatingStatus || isActive}
+                    onClick={() => handleStatusChange(s)}
+                    className={cn(
+                      "flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition-all",
+                      isActive
+                        ? cn(cfg.bg, cfg.border, cfg.color)
+                        : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50",
+                      updatingStatus && "cursor-not-allowed opacity-60",
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Delete confirm */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="mx-4 w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+            <h3 className="mb-2 text-base font-semibold">确认删除</h3>
+            <p className="mb-5 text-[13px] text-slate-500">
+              确定要删除任务「
+              <span className="font-medium text-slate-700">{task.title}</span>
+              」吗？此操作不可恢复。
+            </p>
+            <div className="flex gap-3">
+              <button
+                className="flex-1 rounded-lg border border-slate-200 px-4 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50"
+                onClick={() => setConfirmDelete(false)}
+              >
+                取消
+              </button>
+              <button
+                className="flex-1 rounded-lg bg-red-500 px-4 py-2 text-[13px] font-medium text-white hover:bg-red-600"
+                onClick={handleDelete}
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

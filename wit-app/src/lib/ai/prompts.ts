@@ -138,7 +138,8 @@ ${businessSummary}
       "title": "Task 1: 任务标题",
       "tag": "标签（如：前置任务、含防刷逻辑、预留接口）",
       "tagColor": "#DBEAFE 或其他颜色",
-      "content": "纯 Markdown 格式的 Cursor 指令文本，包含依赖关系、操作步骤、验收标准。禁止在 content 里嵌套 JSON 或代码块形式的任务列表"
+      "content": "纯 Markdown 格式的 Cursor 指令文本，包含依赖关系、操作步骤、验收标准。禁止在 content 里嵌套 JSON 或代码块形式的任务列表",
+      "acceptanceCriteria": ["验收条目1", "验收条目2", "验收条目3"]
     },
     {
       "id": "task-2",
@@ -147,6 +148,12 @@ ${businessSummary}
     }
   ]
 }
+
+## acceptanceCriteria 填写规则
+- 从 content 中的"验收标准"章节提取每一条验收项
+- 每条验收项为简短的一句话，描述可被人工验证的具体结果
+- 数组元素数量通常为 3-6 条，最多不超过 10 条
+- 如果某 Task 没有明确验收标准，返回空数组 []
 
 ## 严格禁止
 - 禁止把所有 Task 合并成一个 task-1 返回

@@ -1,15 +1,27 @@
 "use client";
 
-import {useState, useEffect, useCallback, useMemo} from "react";
+import {useState, useEffect, useCallback, useMemo, Suspense} from "react";
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
-import {Copy, Check, GripVertical, ExternalLink, Trash2} from "lucide-react";
+import {
+  Copy,
+  Check,
+  Trash2,
+  Search,
+  LayoutGrid,
+  List,
+  ChevronLeft,
+  ChevronRight,
+  FolderOpen,
+  ArrowRight,
+} from "lucide-react";
+import {cn} from "@/lib/utils";
 
 interface Task {
   id: string;
   title: string;
   cursorInstruction: string | null;
-  status: string;
+  status: "pending" | "in_progress" | "completed";
   orderIndex: number;
   projectId: string;
   projectName: string | null;
@@ -17,24 +29,189 @@ interface Task {
   requirementTitle: string | null;
 }
 
-const columns = [
-  {key: "pending", label: "待处理", dotColor: "bg-slate-400"},
-  {key: "in_progress", label: "进行中", dotColor: "bg-blue-500"},
-  {key: "completed", label: "已完成", dotColor: "bg-emerald-500"},
+const COLUMNS = [
+  {
+    key: "pending" as const,
+    label: "待执行",
+    icon: (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#64748B"
+        strokeWidth="2"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
+      </svg>
+    ),
+    countCls: "bg-slate-200 text-slate-600",
+    labelCls: "text-slate-700",
+  },
+  {
+    key: "in_progress" as const,
+    label: "进行中",
+    icon: (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#2563EB"
+        strokeWidth="2"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="12 6 12 12 16 14" />
+      </svg>
+    ),
+    countCls: "bg-blue-100 text-blue-700",
+    labelCls: "text-blue-600",
+  },
+  {
+    key: "completed" as const,
+    label: "已完成",
+    icon: (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#10B981"
+        strokeWidth="2"
+      >
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    ),
+    countCls: "bg-emerald-100 text-emerald-700",
+    labelCls: "text-emerald-600",
+  },
 ] as const;
 
-function TaskCard({
+// ── sessionStorage key for view persistence ──
+const VIEW_STORAGE_KEY = "tasks_view";
+
+function CopyButton({text}: {text: string | null}) {
+  const [copied, setCopied] = useState(false);
+  async function handleCopy() {
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  return (
+    <button
+      onClick={handleCopy}
+      disabled={!text}
+      className={cn(
+        "flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-all",
+        copied
+          ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+          : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",
+        !text && "cursor-not-allowed opacity-40",
+      )}
+    >
+      {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+      {copied ? "已复制" : "复制指令"}
+    </button>
+  );
+}
+
+function KanbanCard({
   task,
-  seqNo,
   onStatusChange,
-  onDelete,
+  onRequestDelete,
 }: {
   task: Task;
-  seqNo: number;
   onStatusChange: (id: string, status: string) => void;
-  onDelete: (id: string, title: string) => void;
+  onRequestDelete: (id: string, title: string) => void;
+}) {
+  const isCompleted = task.status === "completed";
+  const isInProgress = task.status === "in_progress";
+
+  return (
+    <div
+      className={cn(
+        "group rounded-xl border bg-white px-4 py-3.5 transition-all hover:shadow-md",
+        isInProgress
+          ? "border-l-[3px] border-l-blue-500 border-t-slate-200 border-r-slate-200 border-b-slate-200"
+          : "border-slate-200",
+        isCompleted && "opacity-75",
+      )}
+    >
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <span
+          className={cn(
+            "flex-1 text-[13px] font-semibold leading-snug",
+            isCompleted && "text-slate-400 line-through",
+          )}
+        >
+          {task.title}
+        </span>
+        <button
+          onClick={() => onRequestDelete(task.id, task.title)}
+          className="invisible mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-red-50 hover:text-red-400 group-hover:visible"
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
+      </div>
+
+      {task.requirementTitle && (
+        <div className="mb-3 flex items-center gap-1 text-[11px] text-slate-500">
+          <FolderOpen className="h-3 w-3 shrink-0" />
+          <span className="truncate">{task.requirementTitle}</span>
+        </div>
+      )}
+
+      {task.cursorInstruction && !isCompleted && (
+        <div className="mb-3 max-h-14 overflow-hidden rounded-md bg-slate-50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-slate-400 line-clamp-3">
+          {task.cursorInstruction}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between">
+        <select
+          className="rounded-md border border-slate-200 bg-white py-1 pl-2 pr-6 text-[11px] text-slate-500 outline-none focus:border-blue-400"
+          value={task.status}
+          onChange={(e) => onStatusChange(task.id, e.target.value)}
+        >
+          <option value="pending">待执行</option>
+          <option value="in_progress">进行中</option>
+          <option value="completed">已完成</option>
+        </select>
+        {/* Actions: consistent with list view */}
+        <div className="flex items-center gap-1.5">
+          <CopyButton text={task.cursorInstruction} />
+          <Link
+            href={`/tasks/${task.id}`}
+            className="flex items-center gap-0.5 whitespace-nowrap text-[11px] text-blue-600 hover:underline"
+            title="查看任务详情"
+          >
+            详情
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const STATUS_BADGE: Record<string, {label: string; cls: string}> = {
+  pending: {label: "待执行", cls: "bg-slate-100 text-slate-600"},
+  in_progress: {label: "进行中", cls: "bg-blue-100 text-blue-700"},
+  completed: {label: "已完成", cls: "bg-emerald-100 text-emerald-700"},
+};
+
+function ListRow({
+  task,
+  onRequestDelete,
+}: {
+  task: Task;
+  onRequestDelete: (id: string, title: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const isCompleted = task.status === "completed";
+  const badge = STATUS_BADGE[task.status];
 
   async function handleCopy() {
     if (!task.cursorInstruction) return;
@@ -44,97 +221,109 @@ function TaskCard({
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md">
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="flex items-start gap-1.5">
-          <GripVertical className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-grab text-slate-300" />
-          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
-            #{seqNo}
+    <div
+      className={cn(
+        "grid items-center gap-3 border-b border-slate-50 px-4 py-3 transition-colors hover:bg-slate-50/60",
+        isCompleted && "opacity-60",
+        task.status === "in_progress" && "border-l-2 border-l-blue-500",
+      )}
+      style={{gridTemplateColumns: "1fr 140px 100px 110px"}}
+    >
+      <div>
+        <Link
+          href={`/tasks/${task.id}`}
+          className={cn(
+            "block text-[13px] font-medium hover:text-blue-600",
+            isCompleted && "text-slate-400 line-through",
+          )}
+        >
+          {task.title}
+        </Link>
+        {task.requirementTitle && (
+          <span className="text-[11px] text-slate-400">
+            {task.requirementTitle}
           </span>
-          <span className="text-[13px] font-medium leading-tight">
-            {task.title}
-          </span>
-        </div>
-        {task.requirementId && (
-          <Link
-            href={`/requirements/${task.requirementId}/output`}
-            className="shrink-0 text-slate-400 hover:text-blue-600"
-            title="查看业务确认单 & 开发指令"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
         )}
       </div>
-
-      {(task.projectName || task.requirementTitle) && (
-        <div className="mb-2 flex flex-wrap gap-1">
-          {task.projectName && (
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
-              {task.projectName}
-            </span>
+      <span className="truncate text-[12px] text-slate-500">
+        {task.projectName ?? "—"}
+      </span>
+      <span
+        className={cn(
+          "inline-flex w-fit rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+          badge.cls,
+        )}
+      >
+        {badge.label}
+      </span>
+      <div className="flex items-center justify-end gap-1.5">
+        <button
+          onClick={handleCopy}
+          disabled={!task.cursorInstruction}
+          className={cn(
+            "flex h-6 w-6 items-center justify-center rounded border text-[11px] transition-all",
+            copied
+              ? "border-emerald-300 bg-emerald-50 text-emerald-600"
+              : "border-slate-200 text-slate-400 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600",
+            !task.cursorInstruction && "cursor-not-allowed opacity-40",
           )}
-          {task.requirementTitle && (
-            <span className="inline-flex max-w-40 items-center truncate rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-600">
-              {task.requirementTitle}
-            </span>
-          )}
-        </div>
-      )}
-
-      <div className="flex items-center justify-between">
-        <select
-          className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-500 outline-none"
-          value={task.status}
-          onChange={(e) => onStatusChange(task.id, e.target.value)}
+          title="复制指令"
         >
-          <option value="pending">待处理</option>
-          <option value="in_progress">进行中</option>
-          <option value="completed">已完成</option>
-        </select>
-
-        <div className="flex items-center gap-1.5">
-          {task.cursorInstruction && (
-            <button
-              className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700"
-              onClick={handleCopy}
-            >
-              {copied ? (
-                <>
-                  <Check className="h-3 w-3" />
-                  已复制
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3 w-3" />
-                  复制指令
-                </>
-              )}
-            </button>
+          {copied ? (
+            <Check className="h-3 w-3" />
+          ) : (
+            <Copy className="h-3 w-3" />
           )}
-          <button
-            className="flex h-5 w-5 items-center justify-center rounded text-slate-300 hover:bg-red-50 hover:text-red-400"
-            onClick={() => onDelete(task.id, task.title)}
-            title="删除任务"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        </button>
+        <Link
+          href={`/tasks/${task.id}`}
+          className="whitespace-nowrap text-[12px] text-blue-600 hover:underline"
+        >
+          详情 →
+        </Link>
+        <button
+          onClick={() => onRequestDelete(task.id, task.title)}
+          className="flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-slate-400 hover:border-red-300 hover:bg-red-50 hover:text-red-500"
+        >
+          <Trash2 className="h-3 w-3" />
+        </button>
       </div>
     </div>
   );
 }
 
-export default function TasksPage() {
+function TasksInner() {
   const searchParams = useSearchParams();
+
+  // ── Task 2: Persist view state via sessionStorage (survives router.back()) ──
+  const [view, setView] = useState<"kanban" | "list">(() => {
+    if (typeof window !== "undefined") {
+      const saved = sessionStorage.getItem(VIEW_STORAGE_KEY);
+      if (saved === "kanban" || saved === "list") return saved;
+    }
+    return "kanban";
+  });
+
+  function changeView(v: "kanban" | "list") {
+    setView(v);
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(VIEW_STORAGE_KEY, v);
+    }
+  }
+
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [search, setSearch] = useState("");
   const [filterProjectId, setFilterProjectId] = useState("");
   const [filterRequirementId, setFilterRequirementId] = useState(
     searchParams.get("requirementId") ?? "",
   );
+  const [filterStatus, setFilterStatus] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<{
     id: string;
     title: string;
   } | null>(null);
+  const [listPage, setListPage] = useState(1);
+  const LIST_PAGE_SIZE = 10;
 
   const loadTasks = useCallback(() => {
     fetch("/api/tasks")
@@ -147,7 +336,6 @@ export default function TasksPage() {
     loadTasks();
   }, [loadTasks]);
 
-  // Derive unique projects from tasks
   const projects = useMemo(() => {
     const map = new Map<string, string>();
     tasks.forEach((t) => {
@@ -156,7 +344,6 @@ export default function TasksPage() {
     return Array.from(map.entries()).map(([id, name]) => ({id, name}));
   }, [tasks]);
 
-  // Derive unique requirements from tasks
   const requirementsList = useMemo(() => {
     const map = new Map<string, string>();
     tasks.forEach((t) => {
@@ -171,9 +358,28 @@ export default function TasksPage() {
       if (filterProjectId && t.projectId !== filterProjectId) return false;
       if (filterRequirementId && t.requirementId !== filterRequirementId)
         return false;
+      if (filterStatus && t.status !== filterStatus) return false;
+      if (search && !t.title.toLowerCase().includes(search.toLowerCase()))
+        return false;
       return true;
     });
-  }, [tasks, filterProjectId, filterRequirementId]);
+  }, [tasks, filterProjectId, filterRequirementId, filterStatus, search]);
+
+  const stats = useMemo(() => {
+    const total = filteredTasks.length;
+    const done = filteredTasks.filter((t) => t.status === "completed").length;
+    const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+    return {total, done, pct};
+  }, [filteredTasks]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredTasks.length / LIST_PAGE_SIZE),
+  );
+  const pagedTasks = filteredTasks.slice(
+    (listPage - 1) * LIST_PAGE_SIZE,
+    listPage * LIST_PAGE_SIZE,
+  );
 
   async function handleStatusChange(id: string, newStatus: string) {
     await fetch(`/api/tasks/${id}`, {
@@ -182,7 +388,9 @@ export default function TasksPage() {
       body: JSON.stringify({status: newStatus}),
     });
     setTasks((prev) =>
-      prev.map((t) => (t.id === id ? {...t, status: newStatus} : t)),
+      prev.map((t) =>
+        t.id === id ? {...t, status: newStatus as Task["status"]} : t,
+      ),
     );
   }
 
@@ -192,20 +400,72 @@ export default function TasksPage() {
     setConfirmDelete(null);
   }
 
+  function handleRequestDelete(id: string, title: string) {
+    setConfirmDelete({id, title});
+  }
+
   return (
     <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
-      <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">任务看板</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            管理从需求编译生成的开发任务
-          </p>
+      {/* Header */}
+      <div className="mb-4 shrink-0">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold">任务看板</h1>
+            <p className="mt-1 text-sm text-slate-500">
+              查看项目任务进度，一键复制 Cursor 指令
+            </p>
+          </div>
+          {stats.total > 0 && (
+            <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+              <span className="text-[12px] text-slate-500">
+                完成率{" "}
+                <span className="font-bold text-slate-800">{stats.pct}%</span>
+              </span>
+              <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-200">
+                <div
+                  className="h-full rounded-full bg-blue-500 transition-all"
+                  style={{width: `${stats.pct}%`}}
+                />
+              </div>
+              <span className="text-[12px] text-slate-400">
+                {stats.done}/{stats.total}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Toolbar */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="flex overflow-hidden rounded-lg border border-slate-200">
+            <button
+              onClick={() => changeView("kanban")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium transition-colors",
+                view === "kanban"
+                  ? "bg-blue-600 text-white"
+                  : "bg-white text-slate-500 hover:bg-slate-50",
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              看板
+            </button>
+            <button
+              onClick={() => changeView("list")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium transition-colors",
+                view === "list"
+                  ? "bg-blue-600 text-white"
+                  : "bg-white text-slate-500 hover:bg-slate-50",
+              )}
+            >
+              <List className="h-3.5 w-3.5" />
+              列表
+            </button>
+          </div>
+
           {projects.length > 0 && (
             <select
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] outline-none focus:border-blue-600"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-600 outline-none focus:border-blue-500"
               value={filterProjectId}
               onChange={(e) => setFilterProjectId(e.target.value)}
             >
@@ -219,7 +479,7 @@ export default function TasksPage() {
           )}
           {requirementsList.length > 0 && (
             <select
-              className="max-w-55 rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] outline-none focus:border-blue-600"
+              className="max-w-48 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-600 outline-none focus:border-blue-500"
               value={filterRequirementId}
               onChange={(e) => setFilterRequirementId(e.target.value)}
             >
@@ -231,53 +491,153 @@ export default function TasksPage() {
               ))}
             </select>
           )}
+          {view === "list" && (
+            <select
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-600 outline-none focus:border-blue-500"
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value)}
+            >
+              <option value="">全部状态</option>
+              <option value="pending">待执行</option>
+              <option value="in_progress">进行中</option>
+              <option value="completed">已完成</option>
+            </select>
+          )}
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            <input
+              className="w-36 border-none bg-transparent text-[12px] outline-none placeholder:text-slate-400"
+              placeholder="搜索任务..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
         </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 grid-cols-3 gap-4">
-        {columns.map((col) => {
-          const colTasks = filteredTasks
-            .filter((t) => t.status === col.key)
-            .sort((a, b) => a.orderIndex - b.orderIndex);
-
-          return (
-            <div
-              key={col.key}
-              className="flex flex-col rounded-xl border border-slate-200 bg-slate-50 p-4"
-            >
-              <div className="mb-3 flex shrink-0 items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className={`h-2 w-2 rounded-full ${col.dotColor}`} />
-                  <span className="text-sm font-semibold text-slate-700">
-                    {col.label}
+      {/* ── KANBAN VIEW ── */}
+      {view === "kanban" && (
+        // Task 4: overflow-hidden on grid container + each column flex-col overflow-hidden
+        <div className="grid min-h-0 flex-1 grid-cols-3 gap-4 overflow-hidden">
+          {COLUMNS.map((col) => {
+            const colTasks = filteredTasks
+              .filter((t) => t.status === col.key)
+              .sort((a, b) => a.orderIndex - b.orderIndex);
+            return (
+              <div
+                key={col.key}
+                className="flex min-h-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-50/80"
+              >
+                {/* Column header — fixed, never scrolls */}
+                <div className="flex shrink-0 items-center justify-between border-b border-slate-200 px-4 py-3">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold">
+                    {col.icon}
+                    <span className={col.labelCls}>{col.label}</span>
+                  </div>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      col.countCls,
+                    )}
+                  >
+                    {colTasks.length}
                   </span>
                 </div>
-                <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
-                  {colTasks.length}
-                </span>
+                {/* Cards — scrollable area */}
+                <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-3">
+                  {colTasks.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-[12px] text-slate-400">
+                      暂无任务
+                    </div>
+                  ) : (
+                    colTasks.map((t) => (
+                      <KanbanCard
+                        key={t.id}
+                        task={t}
+                        onStatusChange={handleStatusChange}
+                        onRequestDelete={handleRequestDelete}
+                      />
+                    ))
+                  )}
+                </div>
               </div>
+            );
+          })}
+        </div>
+      )}
 
-              <div className="flex flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5">
-                {colTasks.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-center text-xs text-slate-400">
-                    暂无任务
-                  </div>
-                ) : (
-                  colTasks.map((t, i) => (
-                    <TaskCard
-                      key={t.id}
-                      task={t}
-                      seqNo={t.orderIndex + 1}
-                      onStatusChange={handleStatusChange}
-                      onDelete={(id, title) => setConfirmDelete({id, title})}
-                    />
-                  ))
-                )}
+      {/* ── LIST VIEW ── */}
+      {view === "list" && (
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+          <div
+            className="grid shrink-0 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-[12px] font-medium text-slate-500"
+            style={{gridTemplateColumns: "1fr 140px 100px 110px"}}
+          >
+            <span>任务标题</span>
+            <span>所属项目</span>
+            <span>状态</span>
+            <span className="text-right">操作</span>
+          </div>
+          <div className="flex-1 overflow-y-auto">
+            {pagedTasks.length === 0 ? (
+              <div className="flex h-40 items-center justify-center text-sm text-slate-400">
+                {search ||
+                filterProjectId ||
+                filterRequirementId ||
+                filterStatus
+                  ? "没有符合条件的任务"
+                  : "暂无任务"}
               </div>
+            ) : (
+              pagedTasks.map((t) => (
+                <ListRow
+                  key={t.id}
+                  task={t}
+                  onRequestDelete={handleRequestDelete}
+                />
+              ))
+            )}
+          </div>
+          <div className="flex shrink-0 items-center justify-between border-t border-slate-100 px-4 py-2.5">
+            <span className="text-[12px] text-slate-500">
+              共{" "}
+              <strong className="text-slate-700">{filteredTasks.length}</strong>{" "}
+              个任务，第 <strong className="text-slate-700">{listPage}</strong>{" "}
+              / <strong className="text-slate-700">{totalPages}</strong> 页
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                disabled={listPage <= 1}
+                onClick={() => setListPage((p) => p - 1)}
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-400 disabled:opacity-40 hover:border-blue-300 hover:text-blue-600"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              {Array.from({length: totalPages}, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  onClick={() => setListPage(p)}
+                  className={cn(
+                    "flex h-7 w-7 items-center justify-center rounded-md border text-[12px]",
+                    p === listPage
+                      ? "border-blue-600 bg-blue-600 text-white"
+                      : "border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-600",
+                  )}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                disabled={listPage >= totalPages}
+                onClick={() => setListPage((p) => p + 1)}
+                className="flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-400 disabled:opacity-40 hover:border-blue-300 hover:text-blue-600"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
             </div>
-          );
-        })}
-      </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete confirm dialog */}
       {confirmDelete && (
@@ -309,5 +669,19 @@ export default function TasksPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function TasksPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex h-full items-center justify-center text-sm text-slate-400">
+          加载中...
+        </div>
+      }
+    >
+      <TasksInner />
+    </Suspense>
   );
 }

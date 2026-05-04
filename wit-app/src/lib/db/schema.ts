@@ -114,6 +114,9 @@ export const tasks = pgTable("tasks", {
     .references(() => projects.id, {onDelete: "cascade"}),
   title: text("title").notNull(),
   cursorInstruction: text("cursor_instruction"),
+  acceptanceCriteria: jsonb("acceptance_criteria")
+    .$type<{text: string; done: boolean}[]>()
+    .default([]),
   status: taskStatusEnum("status").default("pending").notNull(),
   orderIndex: integer("order_index").default(0).notNull(),
   createdAt: timestamp("created_at", {withTimezone: true})
