@@ -41,11 +41,13 @@ function ThinkingIndicator({visible}: ThinkingIndicatorProps) {
 export interface ChatContainerProps {
   messages: ChatMessageProps[];
   isThinking: boolean;
-  onSend: (message: string) => void;
+  onSend: (message: string, attachmentIds?: string[]) => void;
   onConfirm?: () => void;
   inputDisabled?: boolean;
   headerTitle?: string;
   headerStatus?: string;
+  /** 所属需求 ID，传给 ChatInput 用于附件上传 */
+  requirementId: string;
 }
 
 export function ChatContainer({
@@ -56,6 +58,7 @@ export function ChatContainer({
   inputDisabled,
   headerTitle,
   headerStatus,
+  requirementId,
 }: ChatContainerProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -88,7 +91,11 @@ export function ChatContainer({
       </div>
 
       {/* Input */}
-      <ChatInput onSend={onSend} disabled={inputDisabled || isThinking} />
+      <ChatInput
+        onSend={onSend}
+        disabled={inputDisabled || isThinking}
+        requirementId={requirementId}
+      />
     </div>
   );
 }

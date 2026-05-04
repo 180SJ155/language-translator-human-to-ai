@@ -1,6 +1,11 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {outputs, requirements, projects, projectAnalyses} from "@/lib/db/schema";
+import {
+  outputs,
+  requirements,
+  projects,
+  projectAnalyses,
+} from "@/lib/db/schema";
 import {eq, desc, and} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {compilePrompt} from "@/lib/ai/prompts";
@@ -108,20 +113,49 @@ export async function POST(
   };
 
   try {
-    const jsonMatch =
-      aiResponse.match(/```json\s*([\s\S]*?)\s*```/) ||
-      aiResponse.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(jsonMatch ? jsonMatch[1] || jsonMatch[0] : aiResponse);
+    // Strip markdown code fences if present
+    const stripped = aiResponse
+      .replace(/^```(?:json)?\s*/m, "")
+      .replace(/\s*```\s*$/m, "")
+      .trim();
+    parsed = JSON.parse(stripped);
   } catch {
-    parsed = {
-      tasks: [
-        {
-          id: "task-1",
-          title: "Task 1: 完整开发指令",
-          content: aiResponse,
-        },
-      ],
-    };
+    // Try to extract JSON object from anywhere in the string
+    try {
+      const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+      parsed = JSON.parse(jsonMatch ? jsonMatch[0] : aiResponse);
+    } catch {
+      parsed = {
+        tasks: [
+          {
+            id: "task-1",
+            title: "Task 1: 完整开发指令",
+            content: aiResponse,
+          },
+        ],
+      };
+    }
+  }
+
+  // Defensive: if AI returned a single task whose content is itself a JSON tasks list,
+  // unwrap it (AI wrapping bug)
+  if (parsed.tasks?.length === 1) {
+    const onlyTask = parsed.tasks[0];
+    const contentStr = onlyTask.content ?? "";
+    // Detect nested JSON code block in content
+    const nestedJsonMatch =
+      contentStr.match(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/) ||
+      contentStr.match(/^(\{[\s\S]*"tasks"\s*:[\s\S]*\})$/m);
+    if (nestedJsonMatch) {
+      try {
+        const inner = JSON.parse(nestedJsonMatch[1]);
+        if (Array.isArray(inner.tasks) && inner.tasks.length > 1) {
+          parsed = inner;
+        }
+      } catch {
+        // not valid JSON, keep original
+      }
+    }
   }
 
   // Update output with compiled instructions

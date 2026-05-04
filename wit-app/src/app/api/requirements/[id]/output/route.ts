@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {outputs, requirements} from "@/lib/db/schema";
+import {outputs, requirements, requirementAttachments} from "@/lib/db/schema";
 import {eq, desc} from "drizzle-orm";
 
 // GET /api/requirements/[id]/output — fetch output data for display
@@ -59,6 +59,13 @@ export async function GET(
     }
   }
 
+  // Fetch attachments
+  const attachments = await db
+    .select()
+    .from(requirementAttachments)
+    .where(eq(requirementAttachments.requirementId, id))
+    .orderBy(requirementAttachments.createdAt);
+
   return NextResponse.json({
     requirementTitle: requirement.title,
     riskLevel,
@@ -66,5 +73,14 @@ export async function GET(
     businessSummary: output.businessSummary || "",
     tasks,
     confirmed: !!output.confirmedAt,
+    attachments: attachments.map((a) => ({
+      id: a.id,
+      fileName: a.fileName ?? a.filePath.split("/").pop() ?? "文件",
+      publicUrl: a.filePath,
+      fileType: a.fileType,
+      visionAnalysis: a.visionAnalysis
+        ? ((a.visionAnalysis as {description?: string}).description ?? null)
+        : null,
+    })),
   });
 }

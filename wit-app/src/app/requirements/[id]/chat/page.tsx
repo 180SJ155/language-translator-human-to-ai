@@ -87,7 +87,7 @@ export default function ChatPage() {
 
   // Handle user sending a message (reply to clarification)
   const handleSend = useCallback(
-    async (content: string) => {
+    async (content: string, attachmentIds?: string[]) => {
       // Add user message
       setMessages((prev) => [...prev, {role: "user", content}]);
       setIsThinking(true);
@@ -96,7 +96,7 @@ export default function ChatPage() {
         const res = await fetch(`/api/requirements/${requirementId}/chat`, {
           method: "POST",
           headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({message: content}),
+          body: JSON.stringify({message: content, attachmentIds}),
         });
         const data = await res.json();
 
@@ -172,6 +172,7 @@ export default function ChatPage() {
             inputDisabled={!hasAnalyzed}
             headerTitle={`AI 对话 — ${requirementTitle}`}
             headerStatus="AI 在线"
+            requirementId={requirementId}
           />
         </div>
 

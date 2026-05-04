@@ -2,7 +2,19 @@
 
 import {useState, useEffect, useCallback} from "react";
 import {useParams, useRouter} from "next/navigation";
-import {Eye, Code2, Check, ArrowLeft, LayoutGrid} from "lucide-react";
+import Link from "next/link";
+import {
+  Eye,
+  Code2,
+  Check,
+  ArrowLeft,
+  LayoutGrid,
+  ImageIcon,
+  Paperclip,
+  ZoomIn,
+  X,
+  FileText,
+} from "lucide-react";
 import {RiskBanner} from "@/components/output/risk-banner";
 import {BusinessSummary} from "@/components/output/business-summary";
 import {
@@ -13,6 +25,14 @@ import {Button} from "@/components/ui/button";
 
 type TabType = "summary" | "instructions";
 
+interface Attachment {
+  id: string;
+  fileName: string;
+  publicUrl: string;
+  fileType: string;
+  visionAnalysis: string | null;
+}
+
 interface OutputData {
   requirementTitle: string;
   riskLevel: "low" | "medium" | "high";
@@ -20,6 +40,7 @@ interface OutputData {
   businessSummary: string;
   tasks: InstructionTask[];
   confirmed: boolean;
+  attachments: Attachment[];
 }
 
 export default function OutputPage() {
@@ -28,6 +49,10 @@ export default function OutputPage() {
   const requirementId = params.id as string;
 
   const [activeTab, setActiveTab] = useState<TabType>("summary");
+  const [lightbox, setLightbox] = useState<{
+    index: number;
+    images: Attachment[];
+  } | null>(null);
   const [data, setData] = useState<OutputData | null>(null);
   const [loading, setLoading] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
@@ -172,6 +197,107 @@ export default function OutputPage() {
               <div className="mt-5">
                 <BusinessSummary content={data.businessSummary} />
               </div>
+
+              {/* Attachments section */}
+              {data.attachments && data.attachments.length > 0 && (
+                <div className="mt-5 rounded-xl border border-slate-200 p-4">
+                  <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+                    <Paperclip className="h-4 w-4 text-blue-500" />
+                    附件素材
+                    <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+                      {data.attachments.length}
+                    </span>
+                    <Link
+                      href={`/requirements/${requirementId}`}
+                      className="ml-auto text-[11px] text-blue-500 hover:underline"
+                    >
+                      查看需求详情 →
+                    </Link>
+                  </div>
+                  {/* Image grid */}
+                  {data.attachments.filter((a) =>
+                    a.fileType.startsWith("image/"),
+                  ).length > 0 && (
+                    <div className="mb-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+                      {data.attachments
+                        .filter((a) => a.fileType.startsWith("image/"))
+                        .map((att, i, arr) => (
+                          <div
+                            key={att.id}
+                            className="group relative cursor-pointer overflow-hidden rounded-lg border border-slate-200 bg-slate-50"
+                            onClick={() => setLightbox({index: i, images: arr})}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={att.publicUrl}
+                              alt={att.fileName}
+                              className="h-20 w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                            <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors duration-200 group-hover:bg-black/30">
+                              <ZoomIn className="h-5 w-5 text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                            </div>
+                            <div className="border-t border-slate-100 px-1.5 py-1">
+                              <p className="truncate text-[10px] text-slate-500">
+                                {att.fileName}
+                              </p>
+                              {att.visionAnalysis && (
+                                <p className="text-[10px] text-amber-500">
+                                  ✦ AI 已解析
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                  {/* File list */}
+                  {data.attachments
+                    .filter((a) => !a.fileType.startsWith("image/"))
+                    .map((att) => {
+                      const ext =
+                        att.fileName.split(".").pop()?.toUpperCase() ?? "FILE";
+                      return (
+                        <a
+                          key={att.id}
+                          href={att.publicUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mb-2 flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 hover:border-blue-300 hover:bg-blue-50"
+                        >
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-white text-[10px] font-bold text-blue-500 shadow-sm">
+                            {ext}
+                          </div>
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-slate-700">
+                            {att.fileName}
+                          </span>
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        </a>
+                      );
+                    })}
+                  {/* Vision analysis summary */}
+                  {data.attachments.some((a) => a.visionAnalysis) && (
+                    <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                      <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-amber-700">
+                        <ImageIcon className="h-3.5 w-3.5" />
+                        AI 视觉解析结果
+                      </div>
+                      {data.attachments
+                        .filter((a) => a.visionAnalysis)
+                        .map((att) => (
+                          <div key={att.id} className="mb-2 last:mb-0">
+                            <p className="text-[11px] font-medium text-amber-600">
+                              {att.fileName}
+                            </p>
+                            <p className="text-[12px] leading-relaxed text-amber-900">
+                              {att.visionAnalysis}
+                            </p>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
                 <Button
                   variant="outline"
@@ -262,6 +388,89 @@ export default function OutputPage() {
                 {generating ? "编译中..." : "确认，开始编译"}
               </Button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox for attachment images */}
+      {lightbox && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80"
+          onClick={() => setLightbox(null)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-slate-900 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-700 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-blue-400" />
+                <span className="text-[13px] font-medium text-slate-200">
+                  {lightbox.images[lightbox.index].fileName}
+                </span>
+                {lightbox.images[lightbox.index].visionAnalysis && (
+                  <span className="rounded-full bg-amber-500/20 px-2 py-0.5 text-[11px] text-amber-400">
+                    Qwen-VL 已解析
+                  </span>
+                )}
+              </div>
+              <button
+                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-400 hover:bg-slate-700 hover:text-white"
+                onClick={() => setLightbox(null)}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1">
+              <div className="flex flex-1 items-center justify-center overflow-hidden bg-slate-950 p-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={lightbox.images[lightbox.index].publicUrl}
+                  alt={lightbox.images[lightbox.index].fileName}
+                  className="max-h-[60vh] max-w-full rounded object-contain"
+                />
+              </div>
+              {lightbox.images[lightbox.index].visionAnalysis && (
+                <div className="w-64 shrink-0 overflow-y-auto border-l border-slate-700 p-4">
+                  <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-amber-400">
+                    <Eye className="h-3.5 w-3.5" />
+                    Qwen-VL 视觉解析
+                  </div>
+                  <p className="text-[13px] leading-relaxed text-slate-300">
+                    {lightbox.images[lightbox.index].visionAnalysis}
+                  </p>
+                </div>
+              )}
+            </div>
+            {lightbox.images.length > 1 && (
+              <div className="flex items-center justify-center gap-4 border-t border-slate-700 px-4 py-3">
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-600 text-slate-400 hover:border-slate-400 hover:text-white disabled:opacity-30"
+                  disabled={lightbox.index === 0}
+                  onClick={() =>
+                    setLightbox((lb) =>
+                      lb ? {...lb, index: lb.index - 1} : null,
+                    )
+                  }
+                >
+                  ‹
+                </button>
+                <span className="text-[12px] text-slate-400">
+                  {lightbox.index + 1} / {lightbox.images.length}
+                </span>
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-600 text-slate-400 hover:border-slate-400 hover:text-white disabled:opacity-30"
+                  disabled={lightbox.index === lightbox.images.length - 1}
+                  onClick={() =>
+                    setLightbox((lb) =>
+                      lb ? {...lb, index: lb.index + 1} : null,
+                    )
+                  }
+                >
+                  ›
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

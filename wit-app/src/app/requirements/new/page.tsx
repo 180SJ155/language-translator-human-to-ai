@@ -2,7 +2,7 @@
 
 import {useState, useEffect} from "react";
 import {useRouter} from "next/navigation";
-import {Upload, X, Search} from "lucide-react";
+import {Upload, X, Search, FileText} from "lucide-react";
 import {Button} from "@/components/ui/button";
 
 interface ProjectOption {
@@ -21,7 +21,8 @@ export default function NewRequirementPage() {
   const [showDropdown, setShowDropdown] = useState(false);
   const [title, setTitle] = useState("");
   const [rawText, setRawText] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  /** 待上传的本地文件列表（提交时才上传） */
+  const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   // Load projects
@@ -38,14 +39,16 @@ export default function NewRequirementPage() {
       p.description?.toLowerCase().includes(projectSearch.toLowerCase()),
   );
 
-  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
+  /** 选文件后仅存到本地状态，不立即上传 */
+  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const newFiles = Array.from(e.target.files || []);
-    setFiles((prev) => [...prev, ...newFiles]);
     e.target.value = "";
+    if (newFiles.length === 0) return;
+    setLocalFiles((prev) => [...prev, ...newFiles]);
   }
 
   function removeFile(index: number) {
-    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setLocalFiles((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function handleSubmit() {
@@ -53,7 +56,7 @@ export default function NewRequirementPage() {
     setSubmitting(true);
 
     try {
-      // Create requirement
+      // 1. 创建需求
       const res = await fetch("/api/requirements", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -63,14 +66,25 @@ export default function NewRequirementPage() {
           rawText: rawText.trim() || null,
         }),
       });
+      if (!res.ok) throw new Error("创建需求失败");
       const requirement = await res.json();
+      const requirementId: string = requirement.id;
 
-      // TODO: Upload files to Supabase Storage and create attachment records
+      // 2. 并行上传所有本地文件（视觉分析在服务端完成）
+      if (localFiles.length > 0) {
+        await Promise.all(
+          localFiles.map((file) => {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("requirementId", requirementId);
+            return fetch("/api/attachments/upload", {method: "POST", body: fd});
+          }),
+        );
+      }
 
-      // Navigate to chat page
-      router.push(`/requirements/${requirement.id}/chat`);
+      router.push(`/requirements/${requirementId}/chat`);
     } catch {
-      // Handle error
+      // ignore — submitting state resets
     } finally {
       setSubmitting(false);
     }
@@ -93,7 +107,7 @@ export default function NewRequirementPage() {
           </label>
           <div className="relative">
             <div className="flex items-center rounded-lg border border-slate-200 bg-white px-3 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/10">
-              <Search className="h-4 w-4 flex-shrink-0 text-slate-400" />
+              <Search className="h-4 w-4 shrink-0 text-slate-400" />
               <input
                 className="flex-1 border-none bg-transparent px-2 py-2.5 text-[13px] outline-none placeholder:text-slate-400"
                 placeholder="搜索或选择项目..."
@@ -134,7 +148,7 @@ export default function NewRequirementPage() {
                         setProjectSearch("");
                       }}
                     >
-                      <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[13px] font-semibold text-blue-600">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[13px] font-semibold text-blue-600">
                         {p.name.charAt(0)}
                       </div>
                       <div className="min-w-0 flex-1">
@@ -175,7 +189,7 @@ export default function NewRequirementPage() {
             需求描述
           </label>
           <textarea
-            className="min-h-[100px] w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] leading-relaxed outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
+            className="min-h-25 w-full resize-y rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] leading-relaxed outline-none transition-colors focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
             placeholder="用自然语言描述你的需求，可以很口语化..."
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
@@ -197,39 +211,61 @@ export default function NewRequirementPage() {
               <strong className="text-blue-600">点击上传</strong>
             </span>
             <span className="mt-1 text-xs text-slate-400">
-              支持 PNG、JPG、PDF、Figma 截图
+              支持 PNG、JPG、PDF、Figma 截图（图片将自动进行 AI 视觉解析）
             </span>
             <input
               type="file"
               className="hidden"
               multiple
               accept="image/*,.pdf"
-              onChange={handleFileUpload}
+              onChange={handleFileSelect}
             />
           </label>
 
-          {/* Uploaded files */}
-          {files.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-2.5">
-              {files.map((file, i) => (
-                <div
-                  key={i}
-                  className="relative h-20 w-20 overflow-hidden rounded-lg border border-slate-200"
-                >
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-50 text-[11px] text-slate-500">
-                    {file.name.split(".").pop()?.toUpperCase()}
-                  </div>
-                  <div className="absolute bottom-0 left-0 right-0 truncate bg-black/60 px-1.5 py-0.5 text-center text-[10px] text-white">
-                    {file.name}
-                  </div>
-                  <button
-                    className="absolute right-1 top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-black/50 text-white"
-                    onClick={() => removeFile(i)}
+          {/* Local file list — shown before submit */}
+          {localFiles.length > 0 && (
+            <div className="mt-3 flex flex-col gap-2">
+              {localFiles.map((file, i) => {
+                const isImage = file.type.startsWith("image/");
+                const ext = file.name.split(".").pop()?.toUpperCase() ?? "FILE";
+                return (
+                  <div
+                    key={i}
+                    className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5"
                   >
-                    <X className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
+                    {/* File type icon */}
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-blue-50 to-indigo-50 text-[10px] font-bold text-blue-400">
+                      {isImage ? (
+                        <Upload className="h-4 w-4" />
+                      ) : (
+                        <FileText className="h-4 w-4" />
+                      )}
+                    </div>
+                    {/* File name + size */}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-slate-700">
+                        {file.name}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {ext} · {(file.size / 1024).toFixed(0)} KB
+                        {isImage && (
+                          <span className="ml-2 text-blue-500">
+                            · 提交后 AI 自动解析
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {/* Remove button */}
+                    <button
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-200 hover:text-slate-600"
+                      onClick={() => removeFile(i)}
+                      title="移除文件"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

@@ -131,7 +131,14 @@ export default function RequirementsPage() {
                 key={r.id}
                 className="grid grid-cols-[1fr_100px_120px_120px_260px] items-center gap-4 border-b border-slate-50 px-4 py-3 transition-colors hover:bg-slate-50"
               >
-                <span className="text-[13px] font-medium">{r.title}</span>
+                <span className="text-[13px] font-medium">
+                  <Link
+                    href={`/requirements/${r.id}`}
+                    className="hover:text-blue-600 hover:underline"
+                  >
+                    {r.title}
+                  </Link>
+                </span>
                 <div className="flex justify-center">
                   <span
                     className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}
@@ -151,6 +158,12 @@ export default function RequirementsPage() {
                   })}
                 </span>
                 <div className="flex items-center gap-2">
+                  <Link
+                    href={`/requirements/${r.id}`}
+                    className="whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-slate-400 hover:text-slate-800"
+                  >
+                    → 详情
+                  </Link>
                   <Link
                     href={`/requirements/${r.id}/chat`}
                     className="whitespace-nowrap rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:border-blue-400 hover:text-blue-600"

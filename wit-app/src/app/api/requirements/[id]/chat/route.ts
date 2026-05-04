@@ -1,7 +1,11 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {requirements, conversations} from "@/lib/db/schema";
-import {eq, asc} from "drizzle-orm";
+import {
+  requirements,
+  conversations,
+  requirementAttachments,
+} from "@/lib/db/schema";
+import {eq, asc, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {clarifyPrompt} from "@/lib/ai/prompts";
 
@@ -48,8 +52,7 @@ export async function GET(
 
   const messages = nonSystem.map((m) => {
     const meta = m.metadata as Record<string, unknown> | null;
-    const isLastAI =
-      m.role === "assistant" && m.id === lastAssistant?.id;
+    const isLastAI = m.role === "assistant" && m.id === lastAssistant?.id;
 
     type MsgType = {
       role: "user" | "assistant";
@@ -96,7 +99,10 @@ export async function POST(
 ) {
   const {id} = await params;
   const body = await request.json();
-  const {message} = body;
+  const {message, attachmentIds} = body as {
+    message: string;
+    attachmentIds?: string[];
+  };
 
   if (!message || typeof message !== "string") {
     return NextResponse.json({error: "message is required"}, {status: 400});
@@ -112,11 +118,38 @@ export async function POST(
     return NextResponse.json({error: "not found"}, {status: 404});
   }
 
-  // Save user message
+  // If the user attached files, build a vision context block
+  let visionBlock = "";
+  if (Array.isArray(attachmentIds) && attachmentIds.length > 0) {
+    const rows = await db
+      .select()
+      .from(requirementAttachments)
+      .where(inArray(requirementAttachments.id, attachmentIds));
+
+    const parts: string[] = ["[用户本轮附件的 AI 视觉解析结果]"];
+    rows.forEach((a, idx) => {
+      const label = a.filePath.split("/").pop() ?? `附件${idx + 1}`;
+      const vision = a.visionAnalysis as Record<string, unknown> | null;
+      if (vision?.description) {
+        parts.push(`- ${label}：${vision.description as string}`);
+      } else {
+        parts.push(`- ${label}：（图片解析结果不可用）`);
+      }
+    });
+    visionBlock = parts.join("\n");
+  }
+
+  // Save user message (with vision context appended for AI, display shows original)
+  const userContentForAI = visionBlock
+    ? `${message}\n\n${visionBlock}`
+    : message;
+
   await db.insert(conversations).values({
     requirementId: id,
     role: "user",
     content: message,
+    // store attachmentIds in metadata for future reference
+    metadata: attachmentIds?.length ? {attachmentIds} : undefined,
   });
 
   // Build conversation history for prompt
@@ -137,7 +170,7 @@ export async function POST(
   try {
     aiResponse = await chat([
       {role: "system", content: systemPrompt},
-      {role: "user", content: message},
+      {role: "user", content: userContentForAI},
     ]);
   } catch (err) {
     console.error("[chat] AI call failed:", err);

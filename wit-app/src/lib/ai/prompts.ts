@@ -130,6 +130,7 @@ ${businessSummary}
 6. 文件路径必须与项目基因中的目录结构完全吻合，不得臆造
 
 ## 输出格式（严格 JSON）
+直接返回以下结构的 JSON，不要加任何 markdown 代码块包裹，不要在 content 字段中嵌套 JSON：
 {
   "tasks": [
     {
@@ -137,8 +138,19 @@ ${businessSummary}
       "title": "Task 1: 任务标题",
       "tag": "标签（如：前置任务、含防刷逻辑、预留接口）",
       "tagColor": "#DBEAFE 或其他颜色",
-      "content": "完整的 Cursor 指令文本"
+      "content": "纯 Markdown 格式的 Cursor 指令文本，包含依赖关系、操作步骤、验收标准。禁止在 content 里嵌套 JSON 或代码块形式的任务列表"
+    },
+    {
+      "id": "task-2",
+      "title": "Task 2: 任务标题",
+      ...
     }
   ]
-}`;
+}
+
+## 严格禁止
+- 禁止把所有 Task 合并成一个 task-1 返回
+- 禁止在 content 字段中嵌套 JSON 代码块
+- 禁止输出 \`\`\`json ... \`\`\` 包裹的内容
+- 每个业务功能模块必须拆分为独立的 Task 对象`;
 }

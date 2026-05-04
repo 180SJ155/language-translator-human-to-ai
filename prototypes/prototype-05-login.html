@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 登录</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+
+    /* === Login Page Layout === */
+    .login-page { display: flex; min-height: 100vh; }
+    .login-left { flex: 1; background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px; position: relative; overflow: hidden; }
+    .login-left::before { content: ''; position: absolute; top: -120px; right: -120px; width: 400px; height: 400px; background: rgba(37,99,235,0.15); border-radius: 50%; }
+    .login-left::after { content: ''; position: absolute; bottom: -80px; left: -80px; width: 300px; height: 300px; background: rgba(37,99,235,0.1); border-radius: 50%; }
+    .login-right { flex: 1; display: flex; align-items: center; justify-content: center; padding: 40px; background: #fff; }
+
+    /* === Left Panel === */
+    .brand-area { position: relative; z-index: 1; text-align: center; color: #fff; }
+    .brand-logo { width: 72px; height: 72px; background: #2563EB; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 32px; margin: 0 auto 24px; box-shadow: 0 8px 32px rgba(37,99,235,0.3); }
+    .brand-title { font-size: 28px; font-weight: 700; margin-bottom: 12px; }
+    .brand-subtitle { font-size: 15px; color: #94A3B8; line-height: 1.6; max-width: 380px; }
+    .brand-features { margin-top: 48px; display: flex; flex-direction: column; gap: 20px; text-align: left; }
+    .brand-feature { display: flex; align-items: flex-start; gap: 14px; }
+    .brand-feature-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand-feature-icon.blue { background: rgba(37,99,235,0.2); color: #60A5FA; }
+    .brand-feature-icon.green { background: rgba(16,185,129,0.2); color: #34D399; }
+    .brand-feature-icon.purple { background: rgba(124,58,237,0.2); color: #A78BFA; }
+    .brand-feature-title { font-size: 14px; font-weight: 600; color: #E2E8F0; margin-bottom: 4px; }
+    .brand-feature-desc { font-size: 12px; color: #64748B; line-height: 1.5; }
+
+    /* === Right Panel: Login Form === */
+    .login-container { width: 100%; max-width: 400px; }
+    .login-header { margin-bottom: 32px; }
+    .login-title { font-size: 24px; font-weight: 700; color: #1E293B; margin-bottom: 8px; }
+    .login-desc { font-size: 14px; color: #64748B; }
+
+    .form-group { margin-bottom: 20px; }
+    .form-label { display: block; font-size: 13px; font-weight: 500; color: #334155; margin-bottom: 6px; }
+    .form-input { width: 100%; padding: 10px 14px; border: 1px solid #E2E8F0; border-radius: 10px; font-size: 14px; outline: none; transition: all 0.15s; background: #F8FAFC; }
+    .form-input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); background: #fff; }
+    .form-input::placeholder { color: #94A3B8; }
+    .input-wrap { position: relative; }
+    .input-wrap .input-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94A3B8; }
+    .input-wrap .form-input { padding-left: 42px; }
+    .input-wrap .input-right { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: #94A3B8; cursor: pointer; }
+    .input-wrap .input-right:hover { color: #475569; }
+
+    .form-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; }
+    .checkbox-wrap { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .checkbox { width: 16px; height: 16px; border: 1.5px solid #CBD5E1; border-radius: 4px; display: flex; align-items: center; justify-content: center; }
+    .checkbox.checked { background: #2563EB; border-color: #2563EB; }
+    .checkbox-label { font-size: 13px; color: #475569; }
+    .forgot-link { font-size: 13px; color: #2563EB; text-decoration: none; font-weight: 500; }
+    .forgot-link:hover { text-decoration: underline; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 24px; border-radius: 10px; border: none; font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; width: 100%; }
+    .btn-primary:hover { background: #1D4ED8; box-shadow: 0 4px 16px rgba(37,99,235,0.3); }
+
+    .login-divider { display: flex; align-items: center; gap: 16px; margin: 28px 0; }
+    .login-divider-line { flex: 1; height: 1px; background: #E2E8F0; }
+    .login-divider-text { font-size: 12px; color: #94A3B8; white-space: nowrap; }
+
+    .social-logins { display: flex; gap: 12px; margin-bottom: 28px; }
+    .social-btn { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px; border: 1px solid #E2E8F0; border-radius: 10px; background: #fff; cursor: pointer; transition: all 0.15s; font-size: 13px; color: #475569; }
+    .social-btn:hover { border-color: #CBD5E1; background: #F8FAFC; }
+    .social-btn svg { flex-shrink: 0; }
+
+    .login-footer { text-align: center; font-size: 13px; color: #94A3B8; }
+    .login-footer a { color: #2563EB; text-decoration: none; font-weight: 500; }
+    .login-footer a:hover { text-decoration: underline; }
+
+    /* === Error State === */
+    .form-error { font-size: 12px; color: #EF4444; margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+    .form-input.error { border-color: #EF4444; }
+    .form-input.error:focus { box-shadow: 0 0 0 3px rgba(239,68,68,0.1); }
+
+    /* === Toast === */
+    .toast { display: inline-flex; align-items: center; gap: 10px; background: #FEF3C7; border: 1px solid #FDE68A; border-radius: 10px; padding: 12px 16px; margin-bottom: 20px; width: 100%; }
+    .toast-icon { width: 20px; height: 20px; color: #F59E0B; flex-shrink: 0; }
+    .toast-text { font-size: 13px; color: #92400E; line-height: 1.4; }
+
+    /* === Prototype Section Labels === */
+    .prototype-section { padding: 0 24px 32px; margin-bottom: 32px; }
+    .section-label { font-size: 16px; font-weight: 600; color: #1E293B; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #2563EB; display: inline-block; }
+    .screens-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; }
+    .screen-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .screen-card-header { padding: 12px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; }
+    .screen-card-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .screen-card-body { padding: 0; }
+    .screen-mockup { min-height: 400px; }
+
+    /* === Register Form === */
+    .steps { display: flex; align-items: center; gap: 8px; margin-bottom: 28px; }
+    .step { display: flex; align-items: center; gap: 8px; }
+    .step-num { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; }
+    .step-num.active { background: #2563EB; color: #fff; }
+    .step-num.done { background: #10B981; color: #fff; }
+    .step-num.pending { background: #E2E8F0; color: #94A3B8; }
+    .step-text { font-size: 12px; color: #94A3B8; }
+    .step-text.active { color: #1E293B; font-weight: 500; }
+    .step-text.done { color: #10B981; }
+    .step-line { flex: 1; height: 2px; background: #E2E8F0; }
+    .step-line.done { background: #10B981; }
+
+    /* === Forgot Password === */
+    .reset-success { text-align: center; padding: 20px 0; }
+    .reset-success-icon { width: 64px; height: 64px; background: #D1FAE5; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 20px; }
+    .reset-success-title { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+    .reset-success-desc { font-size: 13px; color: #64748B; line-height: 1.6; }
+  </style>
+</head>
+<body>
+
+  <!-- ===== Screen 1: Login Page ===== -->
+  <div class="prototype-section" style="padding:24px;">
+    <div class="section-label">Screen 1：登录页面</div>
+    <div class="screens-grid">
+      <div class="screen-card" style="max-width:100%;">
+        <div class="screen-card-header">
+          <span class="screen-card-title">登录页面 — 默认状态</span>
+          <span class="badge badge-blue">全屏居中</span>
+        </div>
+        <div class="screen-card-body">
+          <div class="login-page">
+            <!-- Left: Brand -->
+            <div class="login-left">
+              <div class="brand-area">
+                <div class="brand-logo">W</div>
+                <div class="brand-title">WIT 翻译器</div>
+                <div class="brand-subtitle">将人类语言翻译为 AI 可执行的开发指令，<br/>让需求沟通零损耗</div>
+                <div class="brand-features">
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon blue">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">多模态需求输入</div>
+                      <div class="brand-feature-desc">支持文字、图片、附件，AI 自动理解</div>
+                    </div>
+                  </div>
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon green">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">交互式需求澄清</div>
+                      <div class="brand-feature-desc">AI 主动提问，补全业务细节</div>
+                    </div>
+                  </div>
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon purple">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">高保真开发指令</div>
+                      <div class="brand-feature-desc">一键生成 Cursor 可执行的开发任务</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Form -->
+            <div class="login-right">
+              <div class="login-container">
+                <div class="login-header">
+                  <div class="login-title">欢迎回来</div>
+                  <div class="login-desc">登录你的 WIT 账号，继续需求翻译工作</div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">邮箱 / 用户名</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <input class="form-input" placeholder="请输入邮箱或用户名" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">密码</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                    <input class="form-input" type="password" placeholder="请输入密码" />
+                    <span class="input-right">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <div class="checkbox-wrap">
+                    <div class="checkbox"></div>
+                    <span class="checkbox-label">记住我</span>
+                  </div>
+                  <a class="forgot-link" href="#">忘记密码？</a>
+                </div>
+
+                <button class="btn btn-primary">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+                  登录
+                </button>
+
+                <div class="login-divider">
+                  <div class="login-divider-line"></div>
+                  <span class="login-divider-text">或使用以下方式登录</span>
+                  <div class="login-divider-line"></div>
+                </div>
+
+                <div class="social-logins">
+                  <button class="social-btn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 01.213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 00.167-.054l1.903-1.114a.864.864 0 01.717-.098 10.16 10.16 0 002.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 01-1.162 1.178A1.17 1.17 0 014.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 01-1.162 1.178 1.17 1.17 0 01-1.162-1.178c0-.651.52-1.18 1.162-1.18z" fill="#1AAD19"/><path d="M23.96 14.853c0-3.259-3.186-5.942-7.109-5.942-3.968 0-7.109 2.683-7.109 5.942 0 3.26 3.141 5.942 7.109 5.942.772 0 1.522-.107 2.227-.312a.72.72 0 01.566.078l1.494.878a.262.262 0 00.132.042c.13 0 .23-.104.23-.232 0-.057-.023-.113-.038-.168l-.306-1.165a.465.465 0 01.168-.523c1.436-1.061 2.636-2.655 2.636-5.54zm-9.594-1.058c-.502 0-.91-.414-.91-.926s.408-.926.91-.926.91.414.91.926-.408.926-.91.926zm4.97 0c-.502 0-.91-.414-.91-.926s.408-.926.91-.926.91.414.91.926-.408.926-.91.926z" fill="#1AAD19"/></svg>
+                    微信
+                  </button>
+                  <button class="social-btn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.55 5.55 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/></svg>
+                    GitHub
+                  </button>
+                </div>
+
+                <div class="login-footer">
+                  还没有账号？<a href="#">立即注册</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Screen 2: Login Error State ===== -->
+  <div class="prototype-section" style="padding:0 24px 32px;">
+    <div class="section-label">Screen 2：登录页面 — 错误状态</div>
+    <div class="screens-grid">
+      <div class="screen-card" style="max-width:500px;">
+        <div class="screen-card-header">
+          <span class="screen-card-title">错误状态</span>
+          <span class="badge badge-green">校验反馈</span>
+        </div>
+        <div class="screen-card-body" style="padding:40px;background:#fff;">
+          <div class="login-container">
+            <div class="login-header">
+              <div class="login-title">欢迎回来</div>
+              <div class="login-desc">登录你的 WIT 账号，继续需求翻译工作</div>
+            </div>
+
+            <div class="toast">
+              <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              <div class="toast-text">账号或密码错误，请检查后重试。连续失败 5 次将锁定账号 15 分钟。</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">邮箱 / 用户名</label>
+              <div class="input-wrap">
+                <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                <input class="form-input" value="PM@company.com" />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">密码</label>
+              <div class="input-wrap">
+                <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                <input class="form-input error" type="password" value="wrongpass" />
+                <span class="input-right">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </span>
+              </div>
+              <div class="form-error">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                密码不正确
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="checkbox-wrap">
+                <div class="checkbox checked">
+                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                </div>
+                <span class="checkbox-label">记住我</span>
+              </div>
+              <a class="forgot-link" href="#">忘记密码？</a>
+            </div>
+
+            <button class="btn btn-primary">登录</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Screen 3: Register Page ===== -->
+  <div class="prototype-section" style="padding:0 24px 32px;">
+    <div class="section-label">Screen 3：注册页面</div>
+    <div class="screens-grid">
+      <div class="screen-card" style="max-width:100%;">
+        <div class="screen-card-header">
+          <span class="screen-card-title">注册新账号</span>
+          <span class="badge badge-blue">分步注册</span>
+        </div>
+        <div class="screen-card-body">
+          <div class="login-page">
+            <!-- Left: Brand -->
+            <div class="login-left">
+              <div class="brand-area">
+                <div class="brand-logo">W</div>
+                <div class="brand-title">加入 WIT</div>
+                <div class="brand-subtitle">注册账号，开启需求翻译之旅</div>
+                <div class="brand-features">
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon blue">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">免费使用</div>
+                      <div class="brand-feature-desc">个人用户永久免费，团队版按需付费</div>
+                    </div>
+                  </div>
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon green">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">数据安全</div>
+                      <div class="brand-feature-desc">企业级数据加密，项目信息不外泄</div>
+                    </div>
+                  </div>
+                  <div class="brand-feature">
+                    <div class="brand-feature-icon purple">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg>
+                    </div>
+                    <div>
+                      <div class="brand-feature-title">多团队协作</div>
+                      <div class="brand-feature-desc">支持多人协作，共享项目与需求</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right: Register Form -->
+            <div class="login-right">
+              <div class="login-container">
+                <div class="steps">
+                  <div class="step">
+                    <div class="step-num active">1</div>
+                    <span class="step-text active">账号信息</span>
+                  </div>
+                  <div class="step-line"></div>
+                  <div class="step">
+                    <div class="step-num pending">2</div>
+                    <span class="step-text">个人信息</span>
+                  </div>
+                  <div class="step-line"></div>
+                  <div class="step">
+                    <div class="step-num pending">3</div>
+                    <span class="step-text">完成</span>
+                  </div>
+                </div>
+
+                <div class="login-header" style="margin-bottom:24px;">
+                  <div class="login-title">创建账号</div>
+                  <div class="login-desc">填写基本信息，快速注册 WIT 账号</div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">邮箱 *</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                    <input class="form-input" placeholder="请输入邮箱地址" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">用户名 *</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <input class="form-input" placeholder="设置用户名（3-20 个字符）" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">密码 *</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                    <input class="form-input" type="password" placeholder="设置密码（至少 8 个字符）" />
+                    <span class="input-right">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </span>
+                  </div>
+                  <div style="display:flex;gap:4px;margin-top:8px;">
+                    <div style="flex:1;height:4px;border-radius:2px;background:#E2E8F0;"></div>
+                    <div style="flex:1;height:4px;border-radius:2px;background:#E2E8F0;"></div>
+                    <div style="flex:1;height:4px;border-radius:2px;background:#E2E8F0;"></div>
+                    <div style="flex:1;height:4px;border-radius:2px;background:#E2E8F0;"></div>
+                  </div>
+                  <div style="font-size:11px;color:#94A3B8;margin-top:4px;">密码强度：至少包含大小写字母、数字</div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">确认密码 *</label>
+                  <div class="input-wrap">
+                    <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                    <input class="form-input" type="password" placeholder="再次输入密码" />
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom:24px;">
+                  <div class="checkbox-wrap">
+                    <div class="checkbox"></div>
+                    <span class="checkbox-label">我已阅读并同意 <a href="#" style="color:#2563EB;text-decoration:none;font-weight:500;">服务条款</a> 和 <a href="#" style="color:#2563EB;text-decoration:none;font-weight:500;">隐私政策</a></span>
+                  </div>
+                </div>
+
+                <button class="btn btn-primary">
+                  下一步
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+
+                <div class="login-footer" style="margin-top:20px;">
+                  已有账号？<a href="#">立即登录</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Screen 4: Forgot Password ===== -->
+  <div class="prototype-section" style="padding:0 24px 32px;">
+    <div class="section-label">Screen 4：忘记密码</div>
+    <div class="screens-grid">
+      <div class="screen-card" style="max-width:500px;">
+        <div class="screen-card-header">
+          <span class="screen-card-title">忘记密码 — 重置成功</span>
+          <span class="badge badge-green">完成状态</span>
+        </div>
+        <div class="screen-card-body" style="padding:40px;background:#fff;">
+          <div class="login-container">
+            <div class="reset-success">
+              <div class="reset-success-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+              </div>
+              <div class="reset-success-title">重置邮件已发送</div>
+              <div class="reset-success-desc">
+                我们已向 <strong style="color:#1E293B;">PM@company.com</strong> 发送了密码重置邮件。<br/>
+                请在 30 分钟内点击邮件中的链接完成重置。
+              </div>
+            </div>
+
+            <div style="margin-top:24px;padding:16px;background:#F8FAFC;border-radius:10px;border:1px solid #E2E8F0;">
+              <div style="font-size:13px;color:#64748B;margin-bottom:8px;">没有收到邮件？</div>
+              <div style="display:flex;align-items:center;gap:12px;">
+                <span style="font-size:12px;color:#94A3B8;">检查垃圾邮件文件夹</span>
+                <button class="btn btn-secondary" style="padding:6px 14px;font-size:12px;border-radius:8px;">
+                  重新发送
+                </button>
+              </div>
+            </div>
+
+            <div style="margin-top:24px;">
+              <a href="#" style="display:flex;align-items:center;justify-content:center;gap:6px;color:#2563EB;text-decoration:none;font-size:14px;font-weight:500;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                返回登录
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>

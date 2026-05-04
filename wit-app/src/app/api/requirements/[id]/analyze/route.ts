@@ -1,6 +1,11 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {requirements, conversations, projects} from "@/lib/db/schema";
+import {
+  requirements,
+  conversations,
+  projects,
+  requirementAttachments,
+} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {analyzePrompt} from "@/lib/ai/prompts";
@@ -45,7 +50,18 @@ export async function POST(
     fileTree: project.fileTree || undefined,
   });
 
-  const userContent = `## 需求标题\n${requirement.title}\n\n## 需求描述\n${requirement.rawText || "（无详细描述）"}`;
+  // Load attachments and append vision analysis to user content
+  const attachments = await db
+    .select()
+    .from(requirementAttachments)
+    .where(eq(requirementAttachments.requirementId, id));
+
+  const attachmentsSection =
+    attachments.length > 0 ? buildAttachmentsSection(attachments) : "";
+
+  const userContent =
+    `## 需求标题\n${requirement.title}\n\n## 需求描述\n${requirement.rawText || "（无详细描述）"}` +
+    (attachmentsSection ? `\n\n${attachmentsSection}` : "");
 
   let aiResponse: string;
   try {
@@ -59,7 +75,10 @@ export async function POST(
       .update(requirements)
       .set({status: "draft", updatedAt: new Date()})
       .where(eq(requirements.id, id));
-    return NextResponse.json({error: "AI service error", detail: String(err)}, {status: 502});
+    return NextResponse.json(
+      {error: "AI service error", detail: String(err)},
+      {status: 502},
+    );
   }
 
   // Parse AI response
@@ -114,4 +133,30 @@ export async function POST(
     questions: parsed.questions ?? [],
     riskHints: parsed.riskHints ?? [],
   });
+}
+
+// ── Helper ────────────────────────────────────────────
+
+type AttachmentRow = typeof requirementAttachments.$inferSelect;
+
+function buildAttachmentsSection(rows: AttachmentRow[]): string {
+  const lines: string[] = ["## 附件素材（AI 视觉解析结果）"];
+  rows.forEach((a, idx) => {
+    const label = a.filePath.split("/").pop() ?? `附件${idx + 1}`;
+    const vision = a.visionAnalysis as Record<string, unknown> | null;
+    const isImage = /^image\//i.test(a.fileType);
+
+    if (isImage && vision?.description) {
+      lines.push(
+        `\n### 图片 ${idx + 1}：${label}\n${vision.description as string}`,
+      );
+    } else if (isImage) {
+      lines.push(`\n### 图片 ${idx + 1}：${label}\n（图片视觉解析不可用）`);
+    } else {
+      lines.push(
+        `\n### 文件 ${idx + 1}：${label}（${a.fileType}）\n（非图片附件，已作为需求背景材料上传）`,
+      );
+    }
+  });
+  return lines.join("\n");
 }
