@@ -8,6 +8,7 @@ import {
   integer,
   boolean,
 } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 
 // ── Enums ──────────────────────────────────────────────
 export const requirementStatusEnum = pgEnum("requirement_status", [
@@ -16,6 +17,12 @@ export const requirementStatusEnum = pgEnum("requirement_status", [
   "clarifying",
   "confirmed",
   "compiled",
+]);
+
+export const userStatusEnum = pgEnum("user_status", [
+  "active",
+  "pending",
+  "disabled",
 ]);
 
 export const conversationRoleEnum = pgEnum("conversation_role", [
@@ -32,6 +39,37 @@ export const taskStatusEnum = pgEnum("task_status", [
 
 // ── Tables ─────────────────────────────────────────────
 
+export const roles = pgTable("roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  isSystem: boolean("is_system").default(false).notNull(),
+  permissions: jsonb("permissions").default({}).notNull(),
+  createdAt: timestamp("created_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+});
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  username: text("username").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  roleId: uuid("role_id")
+    .notNull()
+    .references(() => roles.id),
+  status: userStatusEnum("status").default("pending").notNull(),
+  lastActiveAt: timestamp("last_active_at", {withTimezone: true}),
+  createdAt: timestamp("created_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+});
+
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
@@ -43,6 +81,19 @@ export const projects = pgTable("projects", {
     .defaultNow()
     .notNull(),
   updatedAt: timestamp("updated_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+});
+
+export const userProjects = pgTable("user_projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, {onDelete: "cascade"}),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, {onDelete: "cascade"}),
+  createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
 });
@@ -145,7 +196,43 @@ export const projectAnalyses = pgTable("project_analyses", {
     .notNull(),
 });
 
+// ── Relations ──────────────────────────────────────────
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  role: one(roles, {
+    fields: [users.roleId],
+    references: [roles.id],
+  }),
+  projects: many(userProjects),
+}));
+
+export const rolesRelations = relations(roles, ({ many }) => ({
+  users: many(users),
+}));
+
+export const projectsRelations = relations(projects, ({ many }) => ({
+  users: many(userProjects),
+}));
+
+export const userProjectsRelations = relations(userProjects, ({ one }) => ({
+  user: one(users, {
+    fields: [userProjects.userId],
+    references: [users.id],
+  }),
+  project: one(projects, {
+    fields: [userProjects.projectId],
+    references: [projects.id],
+  }),
+}));
+
 // ── Types ──────────────────────────────────────────────
+export type Role = typeof roles.$inferSelect;
+export type NewRole = typeof roles.$inferInsert;
+export type User = typeof users.$inferSelect;
+export type NewUser = typeof users.$inferInsert;
+export type UserProject = typeof userProjects.$inferSelect;
+export type NewUserProject = typeof userProjects.$inferInsert;
+
 export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type Requirement = typeof requirements.$inferSelect;

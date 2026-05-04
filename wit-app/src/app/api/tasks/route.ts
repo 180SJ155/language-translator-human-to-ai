@@ -1,11 +1,33 @@
 import {NextResponse} from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/auth";
 import {db} from "@/lib/db";
-import {tasks, projects, outputs, requirements} from "@/lib/db/schema";
-import {eq, asc} from "drizzle-orm";
+import {tasks, projects, outputs, requirements, userProjects} from "@/lib/db/schema";
+import {eq, asc, inArray} from "drizzle-orm";
 
 // GET /api/tasks — list all tasks with project name and requirementId/title
 export async function GET() {
-  const rows = await db
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const roleName = (session.user as any).role?.name;
+
+  let allowedProjectIds: string[] | null = null;
+  if (roleName !== "超级管理员") {
+    const myProjectLinks = await db
+      .select({ projectId: userProjects.projectId })
+      .from(userProjects)
+      .where(eq(userProjects.userId, session.user.id));
+    
+    allowedProjectIds = myProjectLinks.map(l => l.projectId);
+    
+    if (allowedProjectIds.length === 0) {
+      return NextResponse.json([]);
+    }
+  }
+
+  const query = db
     .select({
       id: tasks.id,
       title: tasks.title,
@@ -22,5 +44,10 @@ export async function GET() {
     .leftJoin(outputs, eq(tasks.outputId, outputs.id))
     .leftJoin(requirements, eq(outputs.requirementId, requirements.id))
     .orderBy(asc(tasks.orderIndex));
+
+  const rows = allowedProjectIds 
+    ? await query.where(inArray(tasks.projectId, allowedProjectIds))
+    : await query;
+
   return NextResponse.json(rows);
 }

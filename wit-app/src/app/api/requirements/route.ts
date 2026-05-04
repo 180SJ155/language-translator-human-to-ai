@@ -1,21 +1,50 @@
 import {NextResponse} from "next/server";
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/lib/auth";
 import {db} from "@/lib/db";
-import {requirements, outputs, tasks} from "@/lib/db/schema";
-import {desc, eq, isNotNull, inArray} from "drizzle-orm";
+import {requirements, outputs, tasks, userProjects} from "@/lib/db/schema";
+import {desc, eq, inArray, and} from "drizzle-orm";
 
 // GET /api/requirements?projectId=xxx
 export async function GET(request: Request) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+  const roleName = (session.user as any).role?.name;
+
   const {searchParams} = new URL(request.url);
   const projectId = searchParams.get("projectId");
+
+  let allowedProjectIds: string[] | null = null;
+  if (roleName !== "超级管理员") {
+    const myProjectLinks = await db
+      .select({ projectId: userProjects.projectId })
+      .from(userProjects)
+      .where(eq(userProjects.userId, session.user.id));
+    
+    allowedProjectIds = myProjectLinks.map(l => l.projectId);
+    
+    if (allowedProjectIds.length === 0) {
+      return NextResponse.json([]);
+    }
+  }
 
   const query = db
     .select()
     .from(requirements)
     .orderBy(desc(requirements.createdAt));
 
-  const rows = projectId
-    ? await query.where(eq(requirements.projectId, projectId))
-    : await query;
+  let condition;
+  if (projectId && allowedProjectIds) {
+    condition = and(eq(requirements.projectId, projectId), inArray(requirements.projectId, allowedProjectIds));
+  } else if (projectId) {
+    condition = eq(requirements.projectId, projectId);
+  } else if (allowedProjectIds) {
+    condition = inArray(requirements.projectId, allowedProjectIds);
+  }
+
+  const rows = condition ? await query.where(condition) : await query;
 
   // Determine which requirements have kanban tasks generated
   // requirements → outputs → tasks
