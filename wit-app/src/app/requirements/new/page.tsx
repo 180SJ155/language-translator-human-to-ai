@@ -211,13 +211,13 @@ export default function NewRequirementPage() {
               <strong className="text-blue-600">点击上传</strong>
             </span>
             <span className="mt-1 text-xs text-slate-400">
-              支持 PNG、JPG、PDF、Figma 截图（图片将自动进行 AI 视觉解析）
+              图片（JPG/PNG）、PDF、Word（.docx）、Excel（.xlsx/.xls）、HTML、Markdown（.md）
             </span>
             <input
               type="file"
               className="hidden"
               multiple
-              accept="image/*,.pdf"
+              accept="image/*,.pdf,.doc,.docx,.xlsx,.xls,.html,.htm,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/html,text/markdown"
               onChange={handleFileSelect}
             />
           </label>
@@ -248,7 +248,7 @@ export default function NewRequirementPage() {
                       </div>
                       <div className="text-[11px] text-slate-400">
                         {ext} · {(file.size / 1024).toFixed(0)} KB
-                        {isImage && (
+                        {(isImage || ["pdf", "docx", "doc", "xlsx", "xls", "html", "htm", "md", "markdown"].includes(ext.toLowerCase())) && (
                           <span className="ml-2 text-blue-500">
                             · 提交后 AI 自动解析
                           </span>

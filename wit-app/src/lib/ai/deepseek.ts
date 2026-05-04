@@ -22,12 +22,29 @@ export async function chat(
   const temperature = MODEL.includes("reasoner")
     ? undefined
     : (options?.temperature ?? 0.3);
+
+  // ========== DEBUG LOGGING (START) ==========
+  console.log("================ DEEPSEEK API REQUEST ================");
+  console.log("Model:", MODEL);
+  console.log(JSON.stringify(messages, null, 2));
+  console.log("======================================================");
+  // ========== DEBUG LOGGING (END) ==========
+
   const response = await client.chat.completions.create(
     temperature !== undefined
       ? {model: MODEL, messages, temperature, stream: false}
       : {model: MODEL, messages, stream: false},
   );
-  return response.choices[0]?.message?.content ?? "";
+
+  const rawContent = response.choices[0]?.message?.content ?? "";
+
+  // ========== DEBUG LOGGING (START) ==========
+  console.log("================ DEEPSEEK API RESPONSE ===============");
+  console.log(rawContent);
+  console.log("======================================================");
+  // ========== DEBUG LOGGING (END) ==========
+
+  return rawContent;
 }
 
 /**

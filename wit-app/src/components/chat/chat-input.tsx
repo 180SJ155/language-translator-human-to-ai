@@ -208,7 +208,7 @@ export function ChatInput({
           className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 disabled:cursor-not-allowed disabled:opacity-40"
           onClick={() => fileInputRef.current?.click()}
           disabled={disabled}
-          title="上传图片或文件（AI 将自动解析图片内容）"
+          title="上传附件（图片/PDF/Word/Excel/HTML/Markdown），AI 将自动解析内容"
         >
           <Paperclip className="h-4.5 w-4.5" />
         </button>
@@ -217,7 +217,7 @@ export function ChatInput({
           type="file"
           className="hidden"
           multiple
-          accept="image/*,.pdf"
+          accept="image/*,.pdf,.doc,.docx,.xlsx,.xls,.html,.htm,.md,.markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/html,text/markdown"
           onChange={handleFileChange}
         />
 

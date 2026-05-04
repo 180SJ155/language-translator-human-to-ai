@@ -140,22 +140,17 @@ export async function POST(
 type AttachmentRow = typeof requirementAttachments.$inferSelect;
 
 function buildAttachmentsSection(rows: AttachmentRow[]): string {
-  const lines: string[] = ["## 附件素材（AI 视觉解析结果）"];
+  const lines: string[] = ["## 附件素材内容提取"];
   rows.forEach((a, idx) => {
-    const label = a.filePath.split("/").pop() ?? `附件${idx + 1}`;
+    const label = a.fileName || a.filePath.split("/").pop() || `附件${idx + 1}`;
     const vision = a.visionAnalysis as Record<string, unknown> | null;
-    const isImage = /^image\//i.test(a.fileType);
 
-    if (isImage && vision?.description) {
+    if (vision?.description) {
       lines.push(
-        `\n### 图片 ${idx + 1}：${label}\n${vision.description as string}`,
+        `\n### 附件 ${idx + 1}：${label}\n${vision.description as string}`,
       );
-    } else if (isImage) {
-      lines.push(`\n### 图片 ${idx + 1}：${label}\n（图片视觉解析不可用）`);
     } else {
-      lines.push(
-        `\n### 文件 ${idx + 1}：${label}（${a.fileType}）\n（非图片附件，已作为需求背景材料上传）`,
-      );
+      lines.push(`\n### 附件 ${idx + 1}：${label}\n（内容解析不可用）`);
     }
   });
   return lines.join("\n");

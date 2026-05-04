@@ -5,10 +5,63 @@ import {db} from "@/lib/db";
 import {requirementAttachments, requirements} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 import {analyzeImage, isImageMimeType, VisionError} from "@/lib/ai/vision";
+import {
+  extractDocumentText,
+  isDocumentMimeType,
+} from "@/lib/ai/document-extract";
 
 const BUCKET = "requirement-attachments";
-/** 单文件最大 20 MB */
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** 图片类文件最大 20 MB */
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+/** 文档类文件最大 50 MB */
+const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
+
+/** 前端允许的 MIME 类型白名单（与前端 accept 保持一致） */
+const ALLOWED_MIME_TYPES = new Set([
+  // 图片
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/tiff",
+  // PDF
+  "application/pdf",
+  // Word
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/msword",
+  // Excel
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+  // HTML
+  "text/html",
+  // Markdown（浏览器端可能上报 text/plain 或 text/markdown）
+  "text/markdown",
+  "text/x-markdown",
+  "text/plain", // md 文件在部分系统上报为 text/plain，用扩展名二次校验
+]);
+
+/** 允许的文件扩展名（兜底校验） */
+const ALLOWED_EXTENSIONS = new Set([
+  "jpg",
+  "jpeg",
+  "png",
+  "gif",
+  "webp",
+  "bmp",
+  "tiff",
+  "pdf",
+  "docx",
+  "doc",
+  "xlsx",
+  "xls",
+  "html",
+  "htm",
+  "md",
+  "markdown",
+]);
 
 // POST /api/attachments/upload
 export async function POST(request: Request) {
@@ -34,10 +87,29 @@ export async function POST(request: Request) {
       {status: 400},
     );
   }
-  if (file.size > MAX_FILE_BYTES) {
+
+  // ── 格式校验 ─────────────────────────────────────────
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  const isAllowedMime = ALLOWED_MIME_TYPES.has(file.type.toLowerCase());
+  const isAllowedExt = ALLOWED_EXTENSIONS.has(ext);
+
+  if (!isAllowedMime && !isAllowedExt) {
     return NextResponse.json(
       {
-        error: `文件大小超过限制（最大 20 MB），当前文件：${(file.size / 1024 / 1024).toFixed(1)} MB`,
+        error: `不支持的文件格式：${file.type || ext}。支持的格式：图片（JPG/PNG/GIF/WebP）、PDF、Word（.docx）、Excel（.xlsx/.xls）、HTML、Markdown（.md）`,
+      },
+      {status: 415},
+    );
+  }
+
+  // ── 文件大小校验（图片 20MB，文档 50MB） ─────────────
+  const isImage = isImageMimeType(file.type);
+  const maxBytes = isImage ? MAX_IMAGE_BYTES : MAX_DOCUMENT_BYTES;
+  if (file.size > maxBytes) {
+    const limitMB = maxBytes / 1024 / 1024;
+    return NextResponse.json(
+      {
+        error: `文件大小超过限制（${isImage ? "图片" : "文档"}最大 ${limitMB} MB），当前文件：${(file.size / 1024 / 1024).toFixed(1)} MB`,
       },
       {status: 413},
     );
@@ -57,7 +129,6 @@ export async function POST(request: Request) {
   }
 
   // ── 上传到 Supabase Storage ─────────────────────────
-  // 使用 Service Role Key 绕过 RLS，仅在服务端 API 路由中使用
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!serviceRoleKey) {
     return NextResponse.json(
@@ -70,7 +141,7 @@ export async function POST(request: Request) {
     serviceRoleKey,
   );
   void createSupabaseAnon; // suppress unused import warning
-  const ext = file.name.split(".").pop() ?? "bin";
+
   const storagePath = `${requirementId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
   const arrayBuffer = await file.arrayBuffer();
@@ -85,7 +156,6 @@ export async function POST(request: Request) {
     const msg = uploadError.message ?? "";
     const msgLower = msg.toLowerCase();
 
-    // 配置类错误：鉴权失败 或 Bucket 不存在（需要在 Supabase 控制台手动创建）
     const isConfigError =
       msgLower.includes("jwt") ||
       msgLower.includes("unauthorized") ||
@@ -119,11 +189,12 @@ export async function POST(request: Request) {
     .getPublicUrl(storagePath);
   const publicUrl = urlData.publicUrl;
 
-  // ── Qwen-VL 视觉分析（仅限图片）──────────────────────
+  // ── 内容解析（图片 → 视觉解析，文档 → 文本提取）────────
   let visionAnalysis: Record<string, unknown> | null = null;
   let visionWarning: ReturnType<VisionError["toJSON"]> | null = null;
 
-  if (isImageMimeType(file.type)) {
+  if (isImage) {
+    // 图片：Qwen-VL-Max 视觉解析（现有逻辑不变）
     try {
       const result = await analyzeImage(
         publicUrl,
@@ -132,8 +203,6 @@ export async function POST(request: Request) {
       visionAnalysis = {description: result.description};
     } catch (err) {
       if (err instanceof VisionError) {
-        // 不因视觉分析失败而阻断整个上传流程
-        // 将错误信息返回给前端，让用户知晓具体原因
         visionWarning = err.toJSON();
         console.warn(
           `[vision] analyzeImage failed (kind=${err.kind}):`,
@@ -146,6 +215,27 @@ export async function POST(request: Request) {
         };
         console.error("[vision] unexpected error:", err);
       }
+    }
+  } else if (isDocumentMimeType(file.type, file.name)) {
+    // 文档类：服务端文本提取
+    try {
+      const text = await extractDocumentText(arrayBuffer, file.type, file.name);
+      if (text) {
+        visionAnalysis = {description: text};
+      } else {
+        visionWarning = {
+          error: "文档内容为空，无法提取文本",
+          kind: "system" as const,
+        };
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      // 文本提取失败不阻断上传，仅记录警告
+      visionWarning = {
+        error: `文档文本提取失败：${msg}`,
+        kind: "system" as const,
+      };
+      console.warn("[document-extract] failed:", msg);
     }
   }
 
@@ -170,7 +260,6 @@ export async function POST(request: Request) {
       visionAnalysis: visionAnalysis
         ? (visionAnalysis.description as string)
         : null,
-      // visionWarning 仅在分析失败时存在，前端可据此显示提示
       ...(visionWarning && {visionWarning}),
     },
     {status: 201},
