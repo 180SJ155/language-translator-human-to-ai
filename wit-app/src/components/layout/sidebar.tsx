@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useSession, signOut } from "next-auth/react";
-import { useState, useRef, useEffect } from "react";
+import {usePathname} from "next/navigation";
+import {useSession, signOut} from "next-auth/react";
+import {useState, useRef, useEffect} from "react";
 import {
   LayoutDashboard,
   FolderOpen,
@@ -12,51 +12,46 @@ import {
   Settings,
   Users,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import {cn} from "@/lib/utils";
 
 const navSections = [
   {
     title: "工作台",
-    items: [
-      { label: "首页概览", href: "/", icon: LayoutDashboard },
-    ],
+    items: [{label: "首页概览", href: "/", icon: LayoutDashboard}],
   },
   {
     title: "项目管理",
-    items: [
-      { label: "全部项目", href: "/projects", icon: FolderOpen },
-    ],
+    items: [{label: "全部项目", href: "/projects", icon: FolderOpen}],
   },
   {
     title: "需求",
-    items: [
-      { label: "需求列表", href: "/requirements", icon: FileText },
-    ],
+    items: [{label: "需求列表", href: "/requirements", icon: FileText}],
   },
   {
     title: "执行",
-    items: [
-      { label: "任务看板", href: "/tasks", icon: LayoutGrid },
-    ],
+    items: [{label: "任务看板", href: "/tasks", icon: LayoutGrid}],
   },
   {
     title: "系统设置",
     items: [
-      { label: "用户管理", href: "/settings/users", icon: Users },
-      { label: "系统配置", href: "/settings/config", icon: Settings },
+      {label: "用户管理", href: "/settings/users", icon: Users},
+      {label: "系统配置", href: "/settings/config", icon: Settings},
     ],
   },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { data: session } = useSession();
+  const {data: session} = useSession();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
         setIsProfileOpen(false);
       }
     }
@@ -78,7 +73,7 @@ export function Sidebar() {
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
         {navSections.map((section) => {
           // 过滤掉当前用户无权访问的菜单项
-          const filteredItems = section.items.filter(item => {
+          const filteredItems = section.items.filter((item) => {
             if (item.label === "用户管理") {
               return (session?.user as any)?.role?.name === "超级管理员";
             }
@@ -105,7 +100,7 @@ export function Sidebar() {
                       "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors",
                       isActive
                         ? "bg-blue-600 text-white"
-                        : "text-slate-300 hover:bg-slate-700 hover:text-white"
+                        : "text-slate-300 hover:bg-slate-700 hover:text-white",
                     )}
                   >
                     <item.icon className="h-[18px] w-[18px] flex-shrink-0" />
@@ -119,9 +114,12 @@ export function Sidebar() {
       </nav>
 
       {/* Footer */}
-      <div className="border-t border-slate-700 px-4 py-4 relative" ref={profileRef}>
+      <div
+        className="border-t border-slate-700 px-4 py-4 relative"
+        ref={profileRef}
+      >
         {session?.user ? (
-          <div 
+          <div
             onClick={() => setIsProfileOpen(!isProfileOpen)}
             className="flex items-center justify-between cursor-pointer hover:bg-slate-700/50 p-2 -mx-2 rounded-lg transition-colors"
           >
@@ -140,12 +138,16 @@ export function Sidebar() {
             </div>
             {/* 弹出菜单 */}
             {isProfileOpen && (
-              <div className="absolute bottom-full left-4 right-4 mb-2 flex flex-col rounded-lg bg-slate-800 border border-slate-700 p-1 shadow-xl">
+              <div className="absolute bottom-16 left-16 -right-16 mb-2 flex flex-col rounded-lg bg-slate-800 border border-slate-700 p-1 shadow-xl">
                 <div className="px-3 py-2 border-b border-slate-700 mb-1">
-                  <div className="text-xs font-semibold text-slate-300">当前用户详情</div>
-                  <div className="text-xs text-slate-400 mt-1">角色: {(session.user as any).role?.name || "未知"}</div>
+                  <div className="text-xs font-semibold text-slate-300">
+                    当前用户详情
+                  </div>
+                  <div className="text-xs text-slate-400 mt-1">
+                    角色: {(session.user as any).role?.name || "未知"}
+                  </div>
                 </div>
-                <button 
+                <button
                   onClick={() => signOut()}
                   className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-rose-400 hover:bg-slate-700 hover:text-rose-300 text-left transition-colors"
                 >
