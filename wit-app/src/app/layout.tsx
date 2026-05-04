@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { Sidebar } from "@/components/layout/sidebar";
-import { Topbar } from "@/components/layout/topbar";
+import type {Metadata} from "next";
+import {Geist, Geist_Mono} from "next/font/google";
+import {Sidebar} from "@/components/layout/sidebar";
+import {Topbar} from "@/components/layout/topbar";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -34,7 +34,7 @@ export default function RootLayout({
           <Sidebar />
           <main className="ml-60 flex-1">
             <Topbar />
-            <div className="p-6">{children}</div>
+            <div className="p-4">{children}</div>
           </main>
         </div>
       </body>

@@ -62,7 +62,7 @@ export function CursorInstructions({
   return (
     <div>
       {/* Copy All Button */}
-      <div className="mb-4 flex justify-end">
+      <div className="mb-1 flex">
         <button
           className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
           onClick={handleCopyAll}
@@ -97,7 +97,7 @@ export function CursorInstructions({
                   className="rounded-full px-2 py-0.5 text-[11px] font-medium"
                   style={{
                     backgroundColor: task.tagColor || "#DBEAFE",
-                    color: task.tagColor ? "#fff" : "#1D4ED8",
+                    color: task.tagColor ? "#000" : "#1D4ED8",
                   }}
                 >
                   {task.tag}

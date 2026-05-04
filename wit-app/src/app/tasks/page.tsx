@@ -257,6 +257,12 @@ function ListRow({
         {badge.label}
       </span>
       <div className="flex items-center justify-end gap-1.5">
+        <Link
+          href={`/tasks/${task.id}`}
+          className="whitespace-nowrap text-[12px] text-blue-600 hover:underline"
+        >
+          详情 →
+        </Link>
         <button
           onClick={handleCopy}
           disabled={!task.cursorInstruction}
@@ -275,12 +281,6 @@ function ListRow({
             <Copy className="h-3 w-3" />
           )}
         </button>
-        <Link
-          href={`/tasks/${task.id}`}
-          className="whitespace-nowrap text-[12px] text-blue-600 hover:underline"
-        >
-          详情 →
-        </Link>
         <button
           onClick={() => onRequestDelete(task.id, task.title)}
           className="flex h-6 w-6 items-center justify-center rounded border border-slate-200 text-slate-400 hover:border-red-300 hover:bg-red-50 hover:text-red-500"
@@ -405,9 +405,9 @@ function TasksInner() {
   }
 
   return (
-    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
+    <div className="flex flex-col" style={{height: "calc(100vh - 90px)"}}>
       {/* Header */}
-      <div className="mb-4 shrink-0">
+      <div className="mb-2 shrink-0">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold">任务看板</h1>
@@ -570,13 +570,13 @@ function TasksInner() {
       {view === "list" && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
           <div
-            className="grid shrink-0 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-[12px] font-medium text-slate-500"
+            className="grid  gap-3 shrink-0 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-[12px] font-medium text-slate-500"
             style={{gridTemplateColumns: "1fr 140px 100px 110px"}}
           >
             <span>任务标题</span>
             <span>所属项目</span>
             <span>状态</span>
-            <span className="text-right">操作</span>
+            <span>操作</span>
           </div>
           <div className="flex-1 overflow-y-auto">
             {pagedTasks.length === 0 ? (

@@ -158,9 +158,9 @@ export default function TaskDetailPage({
   const doneCnt = criteria.filter((c) => c.done).length;
 
   return (
-    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
+    <div className="flex flex-col" style={{height: "calc(100vh - 88px)"}}>
       {/* Top bar */}
-      <div className="mb-5 flex shrink-0 items-center justify-between">
+      <div className="mb-2 flex shrink-0 items-center justify-between">
         <button
           onClick={() => router.back()}
           className="flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800"
@@ -211,7 +211,7 @@ export default function TaskDetailPage({
       </div>
 
       {/* Title + meta */}
-      <div className="mb-5 shrink-0 rounded-xl border border-slate-200 bg-white p-5">
+      <div className="mb-3 shrink-0 rounded-xl border border-slate-200 bg-white p-5">
         <h1
           className={cn(
             "mb-3 text-xl font-bold",
@@ -260,7 +260,7 @@ export default function TaskDetailPage({
         </div>
 
         {/* Sidebar */}
-        <div className="flex w-52 min-h-0 shrink-0 flex-col gap-3">
+        <div className="flex w-64 min-h-0 shrink-0 flex-col gap-3">
           {/* Acceptance Checklist — flex-1, content scrolls inside */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
             {/* Header — fixed */}

@@ -162,15 +162,15 @@ export default function ChatPage() {
   }, [requirementId, router]);
 
   return (
-    <div className="flex flex-col" style={{height: "calc(100vh - 104px)"}}>
-      <div className="mb-4 flex items-center gap-3">
+    <div className="flex flex-col" style={{height: "calc(100vh - 90px)"}}>
+      <div className="mb-3 flex items-center gap-3">
         <button
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600"
           onClick={() => router.back()}
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <div>
+        <div className="flex items-center gap-4">
           <h1 className="text-xl font-bold">AI 驯化引擎</h1>
           <p className="mt-0.5 text-sm text-slate-500">
             交互式澄清需求细节，确保业务逻辑完整无误
