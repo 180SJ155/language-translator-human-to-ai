@@ -32,7 +32,7 @@ export default function RootLayout({
       <body className="min-h-full bg-slate-100 text-slate-900 text-sm">
         <div className="flex min-h-screen">
           <Sidebar />
-          <main className="ml-60 flex-1">
+          <main className="ml-60 flex-1 min-w-0 flex flex-col">
             <Topbar />
             <div className="p-4">{children}</div>
           </main>

@@ -130,8 +130,8 @@ export default function OutputPage() {
   }
 
   return (
-    <div>
-      <div className="mb-3 flex items-center gap-3">
+    <div className="flex flex-col h-[calc(100vh-90px)] overflow-hidden min-w-0">
+      <div className="mb-3 flex shrink-0 items-center gap-3">
         <button
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600"
           onClick={() => router.back()}
@@ -146,9 +146,9 @@ export default function OutputPage() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="flex flex-col flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white min-w-0">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3">
           <span className="text-sm font-semibold">
             双面输出 — {data.requirementTitle}
           </span>
@@ -167,7 +167,7 @@ export default function OutputPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-slate-200">
+        <div className="flex shrink-0 border-b border-slate-200">
           <button
             className={`flex items-center gap-1.5 border-b-2 px-5 py-3 text-[13px] font-medium transition-colors ${
               activeTab === "summary"
@@ -199,7 +199,7 @@ export default function OutputPage() {
         </div>
 
         {/* Body */}
-        <div className="p-5">
+        <div className="flex-1 overflow-y-auto overflow-x-hidden p-5 min-w-0">
           {activeTab === "summary" && (
             <>
               <RiskBanner

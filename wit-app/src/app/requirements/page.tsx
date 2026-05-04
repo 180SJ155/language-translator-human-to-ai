@@ -68,17 +68,17 @@ export default function RequirementsPage() {
   });
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="flex flex-col h-[calc(100vh-90px)] overflow-hidden">
+      <div className="mb-6 shrink-0">
         <h1 className="text-xl font-bold">需求管理</h1>
         <p className="mt-1 text-sm text-slate-500">
           录入原始需求素材，关联项目，启动 AI 分析
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="flex flex-col flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white">
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-2.5 border-b border-slate-100 px-4 py-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-slate-100 px-4 py-3">
           <select
             className="min-w-45 rounded-lg border border-slate-200 bg-white px-3 py-1.75 text-[13px] font-medium outline-none focus:border-blue-600"
             value={filterProjectId}
@@ -123,7 +123,7 @@ export default function RequirementsPage() {
         </div>
 
         {/* Table header */}
-        <div className="grid grid-cols-[1fr_100px_120px_120px_300px] gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500">
+        <div className="grid shrink-0 grid-cols-[1fr_100px_120px_120px_300px] gap-4 border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500">
           <span>需求标题</span>
           <span className="text-center">状态</span>
           <span>关联项目</span>
@@ -132,6 +132,7 @@ export default function RequirementsPage() {
         </div>
 
         {/* Table rows */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden">
         {filtered.length === 0 ? (
           <div className="px-4 py-12 text-center text-sm text-slate-400">
             暂无需求
@@ -144,7 +145,7 @@ export default function RequirementsPage() {
                 key={r.id}
                 className="grid grid-cols-[1fr_100px_120px_120px_300px] items-center gap-4 border-b border-slate-50 px-4 py-3 transition-colors hover:bg-slate-50"
               >
-                <span className="text-[13px] font-medium">
+                <span className="truncate text-[13px] font-medium" title={r.title}>
                   <Link
                     href={`/requirements/${r.id}`}
                     className="hover:text-blue-600 hover:underline"
@@ -152,7 +153,7 @@ export default function RequirementsPage() {
                     {r.title}
                   </Link>
                 </span>
-                <div className="flex justify-center">
+                <div className="flex justify-center shrink-0">
                   <span
                     className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${status.className}`}
                   >
@@ -212,10 +213,11 @@ export default function RequirementsPage() {
             );
           })
         )}
+        </div>
 
         {/* Pagination stub */}
         {filtered.length > 0 && (
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
+          <div className="flex shrink-0 items-center justify-between border-t border-slate-100 px-4 py-2.5">
             <span className="text-xs text-slate-500">
               共 <strong className="text-slate-700">{filtered.length}</strong>{" "}
               条
