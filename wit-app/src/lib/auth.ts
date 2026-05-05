@@ -1,18 +1,24 @@
-import { NextAuthOptions } from "next-auth";
+import {NextAuthOptions} from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import bcrypt from "bcrypt";
-import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
-import { eq, or } from "drizzle-orm";
+import bcrypt from "bcryptjs";
+import {db} from "@/lib/db";
+import {users} from "@/lib/db/schema";
+import {eq, or} from "drizzle-orm";
 
 export const authOptions: NextAuthOptions = {
-  secret: process.env.NEXTAUTH_SECRET || "a_very_secure_secret_key_for_development_purposes_only",
+  secret:
+    process.env.NEXTAUTH_SECRET ||
+    "a_very_secure_secret_key_for_development_purposes_only",
+  // 动态适配 Vercel 预览部署 URL，避免 CSRF 校验失败导致 401
+  ...(process.env.VERCEL_URL && !process.env.NEXTAUTH_URL
+    ? {url: `https://${process.env.VERCEL_URL}`}
+    : {}),
   providers: [
     CredentialsProvider({
       name: "Credentials",
       credentials: {
-        identifier: { label: "Email or Username", type: "text" },
-        password: { label: "Password", type: "password" },
+        identifier: {label: "Email or Username", type: "text"},
+        password: {label: "Password", type: "password"},
       },
       async authorize(credentials) {
         if (!credentials?.identifier || !credentials?.password) {
@@ -21,10 +27,10 @@ export const authOptions: NextAuthOptions = {
 
         // 查找用户 (支持邮箱或用户名登录)
         const user = await db.query.users.findFirst({
-          where: (users, { eq, or }) =>
+          where: (users, {eq, or}) =>
             or(
               eq(users.email, credentials.identifier),
-              eq(users.username, credentials.identifier)
+              eq(users.username, credentials.identifier),
             ),
           with: {
             role: true,
@@ -38,7 +44,7 @@ export const authOptions: NextAuthOptions = {
         // 校验密码
         const isPasswordValid = await bcrypt.compare(
           credentials.password,
-          user.passwordHash
+          user.passwordHash,
         );
         if (!isPasswordValid) {
           throw new Error("Invalid password");
@@ -51,7 +57,7 @@ export const authOptions: NextAuthOptions = {
 
         // 更新最后登录时间 (异步，不阻塞)
         db.update(users)
-          .set({ lastActiveAt: new Date() })
+          .set({lastActiveAt: new Date()})
           .where(eq(users.id, user.id))
           .execute()
           .catch(console.error);
@@ -70,7 +76,7 @@ export const authOptions: NextAuthOptions = {
     maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   callbacks: {
-    async jwt({ token, user }) {
+    async jwt({token, user}) {
       if (user) {
         token.id = user.id;
         token.role = (user as any).role;
@@ -81,9 +87,9 @@ export const authOptions: NextAuthOptions = {
         try {
           const dbUser = await db.query.users.findFirst({
             where: eq(users.id, token.id as string),
-            with: { role: true },
+            with: {role: true},
           });
-          
+
           if (!dbUser || dbUser.status !== "active") {
             token.error = "Disabled";
           } else {
@@ -97,11 +103,11 @@ export const authOptions: NextAuthOptions = {
 
       return token;
     },
-    async session({ session, token }) {
+    async session({session, token}) {
       if (token.error) {
         (session as any).error = token.error;
       }
-      
+
       if (session.user) {
         session.user.id = token.id as string;
         (session.user as any).role = token.role;
