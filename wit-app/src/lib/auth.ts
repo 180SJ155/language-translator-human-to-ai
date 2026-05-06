@@ -26,16 +26,22 @@ export const authOptions: NextAuthOptions = {
         }
 
         // 查找用户 (支持邮箱或用户名登录)
-        const user = await db.query.users.findFirst({
-          where: (users, {eq, or}) =>
-            or(
-              eq(users.email, credentials.identifier),
-              eq(users.username, credentials.identifier),
-            ),
-          with: {
-            role: true,
-          },
-        });
+        let user;
+        try {
+          user = await db.query.users.findFirst({
+            where: (users, {eq, or}) =>
+              or(
+                eq(users.email, credentials.identifier),
+                eq(users.username, credentials.identifier),
+              ),
+            with: {
+              role: true,
+            },
+          });
+        } catch (e) {
+          console.error("Database query error during login:", e);
+          throw new Error("Authentication failed");
+        }
 
         if (!user) {
           throw new Error("User not found");
