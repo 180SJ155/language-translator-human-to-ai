@@ -1,6 +1,9 @@
-import { withAuth } from "next-auth/middleware";
+import {withAuth} from "next-auth/middleware";
 
 export default withAuth({
+  secret:
+    process.env.NEXTAUTH_SECRET ||
+    "a_very_secure_secret_key_for_development_purposes_only",
   pages: {
     signIn: "/login",
   },
