@@ -35,7 +35,7 @@ const navSections = [
     title: "系统设置",
     items: [
       {label: "用户管理", href: "/settings/users", icon: Users},
-      {label: "系统配置", href: "/settings/config", icon: Settings},
+      // {label: "系统配置", href: "/settings/config", icon: Settings},
     ],
   },
 ];
