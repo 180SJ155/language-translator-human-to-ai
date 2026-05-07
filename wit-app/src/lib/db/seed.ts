@@ -1,6 +1,8 @@
 import * as dotenv from "dotenv";
 import path from "path";
+// 优先读 .env.local（本地开发），容器内直接使用环境变量
 dotenv.config({path: path.resolve(process.cwd(), ".env.local")});
+dotenv.config({path: path.resolve(process.cwd(), ".env.production")});
 
 import {drizzle} from "drizzle-orm/postgres-js";
 import postgres from "postgres";

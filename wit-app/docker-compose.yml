@@ -1,0 +1,78 @@
+services:
+  # ── PostgreSQL 数据库 ──────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: wit-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wit_app
+      POSTGRES_USER: wit_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wit_user -d wit_app"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── 数据库迁移（一次性任务）──────────────────────
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wit-migrate
+    environment:
+      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
+    command: >
+      sh -c "npx drizzle-kit migrate"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # ── 数据库种子（注入初始角色和管理员账号）────────
+  seed:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wit-seed
+    environment:
+      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
+    command: >
+      sh -c "tsx src/lib/db/seed.ts"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
+  # ── Next.js 应用 ───────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: wit-app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      GIT_CREDENTIAL_SECRET: ${GIT_CREDENTIAL_SECRET}
+      # Supabase Storage（如不用附件上传可删除）
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+    ports:
+      - "3000:3000"
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    volumes:
+      # 临时克隆的仓库持久化到宿主机，避免重启后重新克隆
+      - repo_cache:/tmp/wit-repos
+
+volumes:
+  postgres_data:
+  repo_cache:
