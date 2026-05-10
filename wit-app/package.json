@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "package": "pwsh -File ../scripts/build-package.ps1"
+    "package": "pwsh -File ../scripts/build-package.ps1",
+    "db:start": "pwsh -File ../scripts/dev-start.ps1"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

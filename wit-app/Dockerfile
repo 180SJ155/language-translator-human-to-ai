@@ -42,8 +42,10 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # 创建非 root 用户运行应用
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+RUN addgroup --system --gid 1001 nodejs \
+    && adduser --system --uid 1001 nextjs \
+    && mkdir -p /tmp/wit-repos \
+    && chown nextjs:nodejs /tmp/wit-repos
 
 # 复制构建产物
 COPY --from=builder /app/public ./public

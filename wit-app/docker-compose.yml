@@ -8,8 +8,6 @@ services:
       POSTGRES_DB: wit_app
       POSTGRES_USER: wit_user
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -61,6 +59,7 @@ services:
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY}
+      REPO_CREDENTIAL_SECRET: ${REPO_CREDENTIAL_SECRET}
       GIT_CREDENTIAL_SECRET: ${GIT_CREDENTIAL_SECRET}
       # Supabase Storage（如不用附件上传可删除）
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
@@ -74,6 +73,10 @@ services:
     volumes:
       # 临时克隆的仓库持久化到宿主机，避免重启后重新克隆
       - repo_cache:/tmp/wit-repos
+    # 内网域名映射（容器内 DNS 无法解析内网域名时使用）
+    # 格式："域名:IP"，IP 从 .env 文件读取
+    extra_hosts:
+      - "${GITLAB_HOST:-sc.ztftx.cn}:${GITLAB_IP:-172.16.38.41}"
 
 volumes:
   postgres_data:

@@ -3,10 +3,11 @@ import {createCipheriv, createDecipheriv, randomBytes} from "crypto";
 const ALGORITHM = "aes-256-gcm";
 
 function getKey(): Buffer {
-  const secret = process.env.REPO_CREDENTIAL_SECRET ?? "";
+  const secret =
+    process.env.REPO_CREDENTIAL_SECRET ?? process.env.GIT_CREDENTIAL_SECRET ?? "";
   if (secret.length < 32) {
     throw new Error(
-      "REPO_CREDENTIAL_SECRET env var must be at least 32 characters",
+      "REPO_CREDENTIAL_SECRET (or GIT_CREDENTIAL_SECRET) env var must be at least 32 characters",
     );
   }
   return Buffer.from(secret.slice(0, 32), "utf-8");
