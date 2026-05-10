@@ -1,12 +1,7 @@
 "use client";
 
-import {
-  useState,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
-import { useParams, useRouter } from "next/navigation";
+import {useState, useEffect, useCallback, useRef} from "react";
+import {useParams, useRouter} from "next/navigation";
 import {
   ArrowLeft,
   GitBranch,
@@ -19,9 +14,12 @@ import {
   Send,
   Code2,
   Cpu,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import type { AnalysisReport } from "@/lib/repo/analyzer";
+import {Button} from "@/components/ui/button";
+import type {AnalysisReport} from "@/lib/repo/analyzer";
 
 interface Project {
   id: string;
@@ -30,6 +28,9 @@ interface Project {
   techStack: string[];
   fileTree: string | null;
   createdAt: string;
+  repoUrl: string | null;
+  repoUsername: string | null;
+  hasRepoToken: boolean;
 }
 
 type AnalysisStatus = "idle" | "streaming" | "done" | "error";
@@ -64,7 +65,7 @@ type ActiveTab = "gene" | "chat";
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
-  toolCalls?: Array<{ name: string; input: string; result?: string }>;
+  toolCalls?: Array<{name: string; input: string; result?: string}>;
   isLoading?: boolean;
 }
 
@@ -78,8 +79,12 @@ export default function ProjectDetailPage() {
 
   // ── Analysis state ──────────────────────────────────
   const [repoUrl, setRepoUrl] = useState("");
-  const [analysisStatus, setAnalysisStatus] =
-    useState<AnalysisStatus>("idle");
+
+  // ── Repo credentials (for private GitLab repos) ─────
+  const [credUsername, setCredUsername] = useState("");
+  const [credToken, setCredToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
+  const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatus>("idle");
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
   const [currentMessage, setCurrentMessage] = useState("");
   const [report, setReport] = useState<AnalysisReport | null>(null);
@@ -102,6 +107,9 @@ export default function ProjectDetailPage() {
     if (res.ok) {
       const data = (await res.json()) as Project;
       setProject(data);
+      // Pre-fill repoUrl and username from saved project data
+      if (data.repoUrl) setRepoUrl(data.repoUrl);
+      if (data.repoUsername) setCredUsername(data.repoUsername);
     }
   }, [projectId]);
 
@@ -109,11 +117,12 @@ export default function ProjectDetailPage() {
     const res = await fetch(`/api/projects/${projectId}/repo-analysis`);
     if (res.ok) {
       const data = (await res.json()) as {
-        analysis: { report: AnalysisReport; repoUrl: string } | null;
+        analysis: {report: AnalysisReport; repoUrl: string} | null;
       };
       if (data.analysis?.report) {
         setReport(data.analysis.report);
-        setRepoUrl(data.analysis.repoUrl ?? "");
+        // Only set repoUrl from analysis if not already loaded from project
+        setRepoUrl((prev) => prev || data.analysis?.repoUrl || "");
         setAnalysisStatus("done");
         setIsCached(true);
       }
@@ -126,11 +135,11 @@ export default function ProjectDetailPage() {
   }, [loadProject, loadCachedAnalysis]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    chatEndRef.current?.scrollIntoView({behavior: "smooth"});
   }, [chatMessages]);
 
-  // ── Trigger analysis ─────────────────────────────────
-  function startAnalysis(force = false) {
+  // ── Trigger analysis (POST + fetch ReadableStream SSE) ──
+  async function startAnalysis(force = false) {
     if (!repoUrl.trim()) return;
 
     setAnalysisStatus("streaming");
@@ -140,58 +149,92 @@ export default function ProjectDetailPage() {
     setReport(null);
     setIsCached(false);
 
-    const url = `/api/projects/${projectId}/repo-analysis/stream?repoUrl=${encodeURIComponent(repoUrl.trim())}${force ? "&force=true" : ""}`;
-    const es = new EventSource(url);
+    const body: Record<string, unknown> = {
+      repoUrl: repoUrl.trim(),
+      force,
+    };
+    // Include credentials only if both fields are filled
+    if (credUsername.trim() && credToken.trim()) {
+      body.username = credUsername.trim();
+      body.password = credToken.trim();
+    }
 
-    es.addEventListener("progress", (e) => {
-      const data = JSON.parse(e.data) as {
-        step: ProgressStep;
-        message: string;
-      };
-      setCurrentMessage(data.message);
-      setProgressItems((prev) => {
-        // Mark previous same step as done; add new
-        const updated = prev.map((p) =>
-          p.step === data.step ? { ...p, done: false } : { ...p, done: true },
-        );
-        if (!updated.find((p) => p.step === data.step)) {
-          updated.push({ step: data.step, message: data.message, done: false });
-        } else {
-          const idx = updated.findIndex((p) => p.step === data.step);
-          if (idx !== -1) {
-            updated[idx] = { step: data.step, message: data.message, done: false };
+    try {
+      const res = await fetch(
+        `/api/projects/${projectId}/repo-analysis/stream`,
+        {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(body),
+        },
+      );
+
+      if (!res.body) throw new Error("No response body");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let currentEvent = "message";
+
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, {stream: true});
+
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (line === "") {
+            currentEvent = "message";
+          } else if (line.startsWith("event: ")) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith("data: ")) {
+            try {
+              const data = JSON.parse(line.slice(6)) as Record<string, unknown>;
+
+              if (currentEvent === "progress") {
+                const step = data.step as ProgressStep;
+                const message = data.message as string;
+                setCurrentMessage(message);
+                setProgressItems((prev) => {
+                  const updated = prev.map((p) =>
+                    p.step === step ? {...p, done: false} : {...p, done: true},
+                  );
+                  if (!updated.find((p) => p.step === step)) {
+                    updated.push({step, message, done: false});
+                  } else {
+                    const idx = updated.findIndex((p) => p.step === step);
+                    if (idx !== -1) updated[idx] = {step, message, done: false};
+                  }
+                  return updated;
+                });
+              } else if (currentEvent === "done") {
+                const report = data.report as AnalysisReport;
+                setReport(report);
+                setIsCached((data.cached as boolean | undefined) ?? false);
+                setProgressItems((prev) =>
+                  prev.map((p) => ({...p, done: true})),
+                );
+                setAnalysisStatus("done");
+                // Reload project to get updated hasRepoToken
+                loadProject();
+              } else if (currentEvent === "error") {
+                setErrorMessage(
+                  (data.message as string | undefined) ?? "分析失败，请重试",
+                );
+                setAnalysisStatus("error");
+              }
+            } catch {
+              // ignore JSON parse errors
+            }
           }
         }
-        return updated;
-      });
-    });
-
-    es.addEventListener("done", (e) => {
-      const data = JSON.parse(e.data) as {
-        report: AnalysisReport;
-        cached?: boolean;
-      };
-      setReport(data.report);
-      setIsCached(data.cached ?? false);
-      setProgressItems((prev) => prev.map((p) => ({ ...p, done: true })));
-      setAnalysisStatus("done");
-      es.close();
-    });
-
-    es.addEventListener("error", (e) => {
-      const data = JSON.parse((e as MessageEvent).data ?? "{}") as {
-        message?: string;
-      };
-      setErrorMessage(data.message ?? "分析失败，请重试");
+      }
+    } catch (err) {
+      setErrorMessage(`连接失败：${String(err)}`);
       setAnalysisStatus("error");
-      es.close();
-    });
-
-    es.onerror = () => {
-      setErrorMessage("连接中断，请重试");
-      setAnalysisStatus("error");
-      es.close();
-    };
+    }
   }
 
   // ── Code Q&A ─────────────────────────────────────────
@@ -201,7 +244,7 @@ export default function ProjectDetailPage() {
     const question = chatInput.trim();
     setChatInput("");
 
-    const userMsg: ChatMessage = { role: "user", content: question };
+    const userMsg: ChatMessage = {role: "user", content: question};
     const assistantMsg: ChatMessage = {
       role: "assistant",
       content: "",
@@ -214,17 +257,14 @@ export default function ProjectDetailPage() {
 
     const history = chatMessages
       .filter((m) => !m.isLoading)
-      .map((m) => ({ role: m.role, content: m.content }));
+      .map((m) => ({role: m.role, content: m.content}));
 
     try {
-      const res = await fetch(
-        `/api/projects/${projectId}/repo-analysis/chat`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question, history }),
-        },
-      );
+      const res = await fetch(`/api/projects/${projectId}/repo-analysis/chat`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({question, history}),
+      });
 
       if (!res.body) throw new Error("No response body");
 
@@ -233,9 +273,9 @@ export default function ProjectDetailPage() {
       let buffer = "";
 
       while (true) {
-        const { done, value } = await reader.read();
+        const {done, value} = await reader.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        buffer += decoder.decode(value, {stream: true});
 
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
@@ -323,7 +363,7 @@ export default function ProjectDetailPage() {
   // ── Render ────────────────────────────────────────────
 
   const toggle = (key: string) =>
-    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+    setCollapsed((prev) => ({...prev, [key]: !prev[key]}));
 
   if (!project) {
     return (
@@ -407,33 +447,40 @@ export default function ProjectDetailPage() {
         <div>
           {/* Repo URL input */}
           <div className="mb-6 rounded-xl border border-slate-200 bg-white p-5">
+            {/* Header */}
             <div className="mb-3 flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-slate-600" />
-              <span className="text-sm font-semibold">GitHub 仓库分析</span>
+              <span className="text-sm font-semibold">仓库分析</span>
               {isCached && analysisStatus === "done" && (
                 <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-600">
                   已缓存
                 </span>
               )}
+              {project?.hasRepoToken && (
+                <span className="flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium text-blue-600">
+                  <KeyRound className="h-2.5 w-2.5" />
+                  已配置凭证
+                </span>
+              )}
             </div>
+
+            {/* URL input row */}
             <div className="flex gap-2">
               <input
                 className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600"
-                placeholder="https://github.com/owner/repo"
+                placeholder="https://github.com/owner/repo 或 https://gitlab.company.com/group/repo"
                 value={repoUrl}
                 onChange={(e) => setRepoUrl(e.target.value)}
                 onKeyDown={(e) =>
                   e.key === "Enter" &&
                   analysisStatus !== "streaming" &&
-                  startAnalysis()
+                  void startAnalysis()
                 }
                 disabled={analysisStatus === "streaming"}
               />
               <Button
-                onClick={() => startAnalysis(false)}
-                disabled={
-                  !repoUrl.trim() || analysisStatus === "streaming"
-                }
+                onClick={() => void startAnalysis(false)}
+                disabled={!repoUrl.trim() || analysisStatus === "streaming"}
               >
                 {analysisStatus === "streaming" ? (
                   <>
@@ -447,15 +494,64 @@ export default function ProjectDetailPage() {
               {analysisStatus === "done" && (
                 <Button
                   variant="outline"
-                  onClick={() => startAnalysis(true)}
+                  onClick={() => void startAnalysis(true)}
                   title="强制重新分析（忽略缓存）"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                 </Button>
               )}
             </div>
+
+            {/* Credentials panel — shown for non-GitHub repos */}
+            {repoUrl.trim() && !repoUrl.includes("github.com") && (
+              <div className="mt-3 rounded-lg border border-amber-100 bg-amber-50 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-amber-700">
+                  <KeyRound className="h-3.5 w-3.5" />
+                  检测到非 GitHub 仓库，请填写访问凭证（留空则匿名访问）
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    className="w-36 rounded-md border border-amber-200 bg-white px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-500"
+                    placeholder="用户名"
+                    value={credUsername}
+                    onChange={(e) => setCredUsername(e.target.value)}
+                    disabled={analysisStatus === "streaming"}
+                    autoComplete="username"
+                  />
+                  <div className="relative flex-1">
+                    <input
+                      className="w-full rounded-md border border-amber-200 bg-white px-2.5 py-1.5 pr-8 text-[12px] outline-none focus:border-blue-500"
+                      placeholder="密码 或 Personal Access Token（推荐）"
+                      type={showToken ? "text" : "password"}
+                      value={credToken}
+                      onChange={(e) => setCredToken(e.target.value)}
+                      disabled={analysisStatus === "streaming"}
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      onClick={() => setShowToken((v) => !v)}
+                      tabIndex={-1}
+                    >
+                      {showToken ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <p className="mt-1.5 text-[11px] text-amber-600">
+                  凭证经 AES-256 加密后保存，下次分析自动使用 · 推荐使用 GitLab
+                  Personal Access Token
+                </p>
+              </div>
+            )}
+
             <p className="mt-2 text-xs text-slate-400">
-              仅支持公开 GitHub 仓库 · 分析后技术栈和目录结构将自动同步到项目信息
+              支持 GitHub 公开仓库 及 GitLab 私有仓库 ·
+              分析后技术栈和目录结构将自动同步到项目信息
             </p>
           </div>
 
@@ -489,9 +585,7 @@ export default function ProjectDetailPage() {
             <div className="mb-6 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4">
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-red-500" />
               <div>
-                <p className="text-[13px] font-medium text-red-700">
-                  分析失败
-                </p>
+                <p className="text-[13px] font-medium text-red-700">分析失败</p>
                 <p className="mt-0.5 text-xs text-red-500">{errorMessage}</p>
               </div>
             </div>
@@ -499,11 +593,7 @@ export default function ProjectDetailPage() {
 
           {/* Report */}
           {report && analysisStatus === "done" && (
-            <ReportView
-              report={report}
-              collapsed={collapsed}
-              toggle={toggle}
-            />
+            <ReportView report={report} collapsed={collapsed} toggle={toggle} />
           )}
 
           {/* Empty state */}
@@ -700,12 +790,7 @@ function ReportView({
       </div>
 
       {/* Tech stack */}
-      <Section
-        id="tech"
-        title="技术栈"
-        collapsed={collapsed}
-        toggle={toggle}
-      >
+      <Section id="tech" title="技术栈" collapsed={collapsed} toggle={toggle}>
         <div className="flex flex-wrap gap-2">
           {report.techStack?.map((t, i) => (
             <div
@@ -760,12 +845,7 @@ function ReportView({
       </Section>
 
       {/* Data flow */}
-      <Section
-        id="flow"
-        title="数据流"
-        collapsed={collapsed}
-        toggle={toggle}
-      >
+      <Section id="flow" title="数据流" collapsed={collapsed} toggle={toggle}>
         <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-slate-600">
           {report.dataFlow}
         </p>

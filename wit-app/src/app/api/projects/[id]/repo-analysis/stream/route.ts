@@ -1,22 +1,81 @@
-import { db } from "@/lib/db";
-import { projectAnalyses, projects } from "@/lib/db/schema";
-import { eq, and, desc } from "drizzle-orm";
-import { getRemoteCommitSha, cloneOrUpdate } from "@/lib/repo/cloner";
-import { indexRepo } from "@/lib/repo/indexer";
-import { analyzeRepo } from "@/lib/repo/analyzer";
+import {db} from "@/lib/db";
+import {projectAnalyses, projects} from "@/lib/db/schema";
+import {eq, and, desc} from "drizzle-orm";
+import {
+  getRemoteCommitSha,
+  cloneOrUpdate,
+  type RepoCredentials,
+} from "@/lib/repo/cloner";
+import {indexRepo} from "@/lib/repo/indexer";
+import {analyzeRepo} from "@/lib/repo/analyzer";
+import {encryptToken, decryptToken} from "@/lib/crypto";
 
 export const maxDuration = 300; // 5 minutes — analysis can take a while
 
-// GET /api/projects/[id]/repo-analysis/stream?repoUrl=<url>&force=true
-// Returns a Server-Sent Events stream with analysis progress and final report.
-export async function GET(
+// POST /api/projects/[id]/repo-analysis/stream
+// Body: { repoUrl, username?, password?, force? }
+//
+// Credential resolution order:
+//   1. If username + password provided in body → use them AND save encrypted to project
+//   2. Else if project has stored credentials → decrypt and use
+//   3. Else → proceed without auth (GitHub public repos)
+//
+// Cache strategy:
+//   GitHub repos  → pre-fetch remote SHA via API, skip clone if SHA matches DB
+//   Other repos   → always pull first, then compare local SHA to DB
+export async function POST(
   request: Request,
-  { params }: { params: Promise<{ id: string }> },
+  {params}: {params: Promise<{id: string}>},
 ) {
-  const { id } = await params;
-  const url = new URL(request.url);
-  const repoUrl = url.searchParams.get("repoUrl")?.trim();
-  const force = url.searchParams.get("force") === "true";
+  const {id} = await params;
+
+  let body: {
+    repoUrl?: string;
+    username?: string;
+    password?: string;
+    force?: boolean;
+  };
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "请求格式错误"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
+
+  const repoUrl = body.repoUrl?.trim();
+  const force = body.force === true;
+  const bodyUsername = body.username?.trim();
+  const bodyPassword = body.password?.trim();
+
+  if (
+    !repoUrl ||
+    (!repoUrl.startsWith("https://") && !repoUrl.startsWith("http://"))
+  ) {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "repoUrl 必须以 http:// 或 https:// 开头"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
+  if (bodyUsername && !bodyPassword) {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "提供了用户名但缺少密码/Token"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
+  if (bodyPassword && !bodyUsername) {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "提供了密码/Token 但缺少用户名"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
+  if ((bodyUsername?.length ?? 0) > 255 || (bodyPassword?.length ?? 0) > 512) {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "凭证长度超出限制"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
 
   const encoder = new TextEncoder();
 
@@ -24,37 +83,63 @@ export async function GET(
     async start(controller) {
       function send(event: string, data: object) {
         controller.enqueue(
-          encoder.encode(
-            `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`,
-          ),
+          encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
         );
       }
 
       try {
-        // Validate
-        if (!repoUrl) {
-          send("error", { message: "缺少 repoUrl 参数" });
-          controller.close();
-          return;
-        }
-
         // Validate project exists
         const [project] = await db
           .select()
           .from(projects)
           .where(eq(projects.id, id));
         if (!project) {
-          send("error", { message: "项目不存在" });
+          send("error", {message: "项目不存在"});
           controller.close();
           return;
         }
 
-        // ── 1. Check cache ─────────────────────────────
-        send("progress", { step: "checking", message: "检查分析缓存..." });
+        // ── Resolve credentials ────────────────────────
+        let credentials: RepoCredentials | undefined;
 
-        let remoteSha: string | null = null;
-        if (!force) {
-          remoteSha = await getRemoteCommitSha(repoUrl);
+        if (bodyUsername && bodyPassword) {
+          // New credentials: save encrypted to project, then use
+          credentials = {username: bodyUsername, password: bodyPassword};
+          try {
+            await db
+              .update(projects)
+              .set({
+                repoUrl,
+                repoUsername: bodyUsername,
+                repoTokenEncrypted: encryptToken(bodyPassword),
+                updatedAt: new Date(),
+              })
+              .where(eq(projects.id, id));
+          } catch {
+            console.error("[repo-analysis/stream] failed to save credentials");
+          }
+        } else if (project.repoUsername && project.repoTokenEncrypted) {
+          // Use stored credentials
+          try {
+            const password = decryptToken(project.repoTokenEncrypted);
+            credentials = {username: project.repoUsername, password};
+          } catch {
+            send("error", {
+              message: "凭证解密失败，请重新输入用户名和 Token",
+            });
+            controller.close();
+            return;
+          }
+        }
+
+        const isGitHub = repoUrl.includes("github.com");
+
+        // ── 1. Check cache ─────────────────────────────
+        send("progress", {step: "checking", message: "检查分析缓存..."});
+
+        // GitHub: pre-fetch remote SHA without cloning
+        if (!force && isGitHub) {
+          const remoteSha = await getRemoteCommitSha(repoUrl);
           if (remoteSha) {
             const [cached] = await db
               .select()
@@ -69,7 +154,7 @@ export async function GET(
               .limit(1);
 
             if (cached) {
-              send("done", { report: cached.report, cached: true });
+              send("done", {report: cached.report, cached: true});
               controller.close();
               return;
             }
@@ -82,19 +167,22 @@ export async function GET(
           .values({
             projectId: id,
             repoUrl,
-            commitSha: remoteSha ?? "pending",
+            commitSha: "pending",
             status: "analyzing",
             isForced: force,
           })
           .returning();
 
         // ── 3. Clone / pull ────────────────────────────
-        send("progress", { step: "cloning", message: "正在克隆仓库..." });
+        send("progress", {
+          step: "cloning",
+          message: isGitHub ? "正在克隆仓库..." : "正在同步仓库（git pull）...",
+        });
 
         let repoDir: string;
         let commitSha: string;
         try {
-          const result = await cloneOrUpdate(repoUrl);
+          const result = await cloneOrUpdate(repoUrl, credentials);
           repoDir = result.repoDir;
           commitSha = result.commitSha;
         } catch (err) {
@@ -106,13 +194,53 @@ export async function GET(
               updatedAt: new Date(),
             })
             .where(eq(projectAnalyses.id, analysis.id));
-          send("error", { message: `克隆失败：${String(err)}` });
+          const msg = String(err);
+          const isAuthErr =
+            msg.includes("Authentication failed") ||
+            msg.includes("403") ||
+            msg.includes("401") ||
+            msg.includes("repository not found");
+          send("error", {
+            message: isAuthErr
+              ? "认证失败：请检查用户名和 Token 是否正确"
+              : `克隆失败：${msg}`,
+          });
           controller.close();
           return;
         }
 
+        // Non-GitHub: check cache AFTER pull (need real commit SHA)
+        if (!force && !isGitHub) {
+          const [cached] = await db
+            .select()
+            .from(projectAnalyses)
+            .where(
+              and(
+                eq(projectAnalyses.projectId, id),
+                eq(projectAnalyses.commitSha, commitSha),
+                eq(projectAnalyses.status, "done"),
+              ),
+            )
+            .limit(1);
+
+          if (cached) {
+            await db
+              .delete(projectAnalyses)
+              .where(eq(projectAnalyses.id, analysis.id));
+            send("done", {report: cached.report, cached: true});
+            controller.close();
+            return;
+          }
+        }
+
+        // Update analysis record with real SHA
+        await db
+          .update(projectAnalyses)
+          .set({commitSha, updatedAt: new Date()})
+          .where(eq(projectAnalyses.id, analysis.id));
+
         // ── 4. Index ───────────────────────────────────
-        send("progress", { step: "indexing", message: "扫描目录结构..." });
+        send("progress", {step: "indexing", message: "扫描目录结构..."});
         const index = await indexRepo(repoDir);
         send("progress", {
           step: "indexing",
@@ -145,13 +273,13 @@ export async function GET(
               updatedAt: new Date(),
             })
             .where(eq(projectAnalyses.id, analysis.id));
-          send("error", { message: `AI 分析失败：${String(err)}` });
+          send("error", {message: `AI 分析失败：${String(err)}`});
           controller.close();
           return;
         }
 
         // ── 6. Save & update project ───────────────────
-        send("progress", { step: "saving", message: "正在保存分析结果..." });
+        send("progress", {step: "saving", message: "正在保存分析结果..."});
 
         await db
           .update(projectAnalyses)
@@ -164,17 +292,15 @@ export async function GET(
           })
           .where(eq(projectAnalyses.id, analysis.id));
 
-        // Sync project fields with analysis result
-        const techStack = report.techStack.map((t) => t.name);
+        const techStack = report.techStack.map((t: {name: string}) => t.name);
         const fileTree = index.fileList.slice(0, 150).join("\n");
         await db
           .update(projects)
-          .set({ techStack, fileTree, updatedAt: new Date() })
+          .set({techStack, fileTree, updatedAt: new Date()})
           .where(eq(projects.id, id));
 
-        // Delete other old analyses for this project (keep only latest)
         const older = await db
-          .select({ id: projectAnalyses.id })
+          .select({id: projectAnalyses.id})
           .from(projectAnalyses)
           .where(
             and(
@@ -193,13 +319,13 @@ export async function GET(
           }
         }
 
-        send("done", { report, analysisId: analysis.id, cached: false });
+        send("done", {report, analysisId: analysis.id, cached: false});
       } catch (err) {
         console.error("[repo-analysis/stream]", err);
         try {
           controller.enqueue(
             encoder.encode(
-              `event: error\ndata: ${JSON.stringify({ message: String(err) })}\n\n`,
+              `event: error\ndata: ${JSON.stringify({message: String(err)})}\n\n`,
             ),
           );
         } catch {

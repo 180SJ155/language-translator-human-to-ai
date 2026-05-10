@@ -8,7 +8,7 @@ import {
   integer,
   boolean,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import {relations} from "drizzle-orm";
 
 // ── Enums ──────────────────────────────────────────────
 export const requirementStatusEnum = pgEnum("requirement_status", [
@@ -77,6 +77,10 @@ export const projects = pgTable("projects", {
   techStack: jsonb("tech_stack").$type<string[]>().default([]),
   fileTree: text("file_tree"),
   fileTreeParsed: jsonb("file_tree_parsed"),
+  // Repo credentials (token encrypted with AES-256-GCM via REPO_CREDENTIAL_SECRET)
+  repoUrl: text("repo_url"),
+  repoUsername: text("repo_username"),
+  repoTokenEncrypted: text("repo_token_encrypted"),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
@@ -198,7 +202,7 @@ export const projectAnalyses = pgTable("project_analyses", {
 
 // ── Relations ──────────────────────────────────────────
 
-export const usersRelations = relations(users, ({ one, many }) => ({
+export const usersRelations = relations(users, ({one, many}) => ({
   role: one(roles, {
     fields: [users.roleId],
     references: [roles.id],
@@ -206,15 +210,15 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   projects: many(userProjects),
 }));
 
-export const rolesRelations = relations(roles, ({ many }) => ({
+export const rolesRelations = relations(roles, ({many}) => ({
   users: many(users),
 }));
 
-export const projectsRelations = relations(projects, ({ many }) => ({
+export const projectsRelations = relations(projects, ({many}) => ({
   users: many(userProjects),
 }));
 
-export const userProjectsRelations = relations(userProjects, ({ one }) => ({
+export const userProjectsRelations = relations(userProjects, ({one}) => ({
   user: one(users, {
     fields: [userProjects.userId],
     references: [users.id],
