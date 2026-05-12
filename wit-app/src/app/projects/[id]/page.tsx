@@ -29,6 +29,7 @@ interface Project {
   fileTree: string | null;
   createdAt: string;
   repoUrl: string | null;
+  repoBranch: string | null;
   repoUsername: string | null;
   hasRepoToken: boolean;
 }
@@ -83,6 +84,7 @@ export default function ProjectDetailPage() {
   // ── Repo credentials (for private GitLab repos) ─────
   const [credUsername, setCredUsername] = useState("");
   const [credToken, setCredToken] = useState("");
+  const [credBranch, setCredBranch] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatus>("idle");
   const [progressItems, setProgressItems] = useState<ProgressItem[]>([]);
@@ -109,6 +111,7 @@ export default function ProjectDetailPage() {
       setProject(data);
       // Pre-fill repoUrl and username from saved project data
       if (data.repoUrl) setRepoUrl(data.repoUrl);
+      if (data.repoBranch) setCredBranch(data.repoBranch);
       if (data.repoUsername) setCredUsername(data.repoUsername);
     }
   }, [projectId]);
@@ -153,6 +156,10 @@ export default function ProjectDetailPage() {
       repoUrl: repoUrl.trim(),
       force,
     };
+    // Include branch if filled
+    if (credBranch.trim()) {
+      body.branch = credBranch.trim();
+    }
     // Include credentials only if both fields are filled
     if (credUsername.trim() && credToken.trim()) {
       body.username = credUsername.trim();
@@ -500,6 +507,18 @@ export default function ProjectDetailPage() {
                   <RefreshCw className="h-3.5 w-3.5" />
                 </Button>
               )}
+            </div>
+
+            {/* Branch input — always visible */}
+            <div className="mt-2 flex items-center gap-2">
+              <GitBranch className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              <input
+                className="w-48 rounded-lg border border-slate-200 px-3 py-1.5 text-[12px] outline-none focus:border-blue-600"
+                placeholder="分支（留空使用默认分支）"
+                value={credBranch}
+                onChange={(e) => setCredBranch(e.target.value)}
+                disabled={analysisStatus === "streaming"}
+              />
             </div>
 
             {/* Credentials panel — shown for non-GitHub repos */}

@@ -12,12 +12,16 @@ export interface RepoCredentials {
 
 /**
  * Derive a stable directory name from a repo URL (credentials-free).
+ * Branch is appended as a suffix so different branches use separate cache dirs.
  */
-function repoDirName(repoUrl: string): string {
-  return repoUrl
+function repoDirName(repoUrl: string, branch?: string): string {
+  const base = repoUrl
     .replace(/https?:\/\//i, "")
     .replace(/[^a-zA-Z0-9-_]/g, "_")
-    .slice(0, 80);
+    .slice(0, 60);
+  if (!branch) return base;
+  const branchSuffix = branch.replace(/[^a-zA-Z0-9-_]/g, "_").slice(0, 40);
+  return `${base}__${branchSuffix}`;
 }
 
 /**
@@ -34,18 +38,20 @@ function buildAuthUrl(repoUrl: string, credentials?: RepoCredentials): string {
 /**
  * Clone a repo (shallow, depth=1) or pull latest if already cloned.
  * Credentials are used only in-memory; never persisted to git config or logs.
+ * An optional branch selects a specific branch; omit to use the remote default.
  * Returns the local directory path and current HEAD commit SHA.
  */
 export async function cloneOrUpdate(
   repoUrl: string,
   credentials?: RepoCredentials,
+  branch?: string,
 ): Promise<{
   commitSha: string;
   repoDir: string;
 }> {
   await fs.mkdir(REPOS_BASE_DIR, {recursive: true});
 
-  const slug = repoDirName(repoUrl);
+  const slug = repoDirName(repoUrl, branch);
   const repoDir = path.join(REPOS_BASE_DIR, slug);
   const authUrl = buildAuthUrl(repoUrl, credentials);
 
@@ -64,9 +70,14 @@ export async function cloneOrUpdate(
       if (credentials) {
         await git.remote(["set-url", "origin", authUrl]);
       }
-      await git.pull(["--depth", "1"]);
+      if (branch) {
+        await git.fetch(["--depth", "1", "origin", branch]);
+        await git.checkout(branch);
+      } else {
+        await git.pull(["--depth", "1"]);
+      }
     } catch {
-      // Pull might fail for shallow repos; ignore and use current
+      // Pull/checkout might fail for shallow repos; ignore and use current
     } finally {
       // Always restore clean URL so credentials are never stored on disk
       if (credentials) {
@@ -80,7 +91,9 @@ export async function cloneOrUpdate(
   } else {
     // Fresh clone with auth URL
     const git = simpleGit();
-    await git.clone(authUrl, repoDir, ["--depth", "1"]);
+    const cloneArgs = ["--depth", "1"];
+    if (branch) cloneArgs.push("--branch", branch);
+    await git.clone(authUrl, repoDir, cloneArgs);
     // Immediately restore clean remote URL after clone
     if (credentials) {
       try {
@@ -102,9 +115,11 @@ export async function cloneOrUpdate(
 /**
  * Get the latest commit SHA from GitHub API (no clone needed).
  * Useful for cache checking before cloning.
+ * Pass branch to check a specific branch; omit for the default branch.
  */
 export async function getRemoteCommitSha(
   repoUrl: string,
+  branch?: string,
 ): Promise<string | null> {
   const match = repoUrl.match(
     /github\.com\/([^/]+)\/([^/]+?)(?:\.git)?(?:\/.*)?$/i,
@@ -120,9 +135,10 @@ export async function getRemoteCommitSha(
     headers.Authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
   }
 
+  const ref = branch || "HEAD";
   try {
     const res = await fetch(
-      `https://api.github.com/repos/${owner}/${repo}/commits/HEAD`,
+      `https://api.github.com/repos/${owner}/${repo}/commits/${ref}`,
       {headers},
     );
     if (!res.ok) return null;

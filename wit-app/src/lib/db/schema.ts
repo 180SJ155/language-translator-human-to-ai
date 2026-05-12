@@ -79,6 +79,7 @@ export const projects = pgTable("projects", {
   fileTreeParsed: jsonb("file_tree_parsed"),
   // Repo credentials (token encrypted with AES-256-GCM via REPO_CREDENTIAL_SECRET)
   repoUrl: text("repo_url"),
+  repoBranch: text("repo_branch"),
   repoUsername: text("repo_username"),
   repoTokenEncrypted: text("repo_token_encrypted"),
   createdAt: timestamp("created_at", {withTimezone: true})

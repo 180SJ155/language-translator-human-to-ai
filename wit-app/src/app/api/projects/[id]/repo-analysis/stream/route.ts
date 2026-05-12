@@ -33,6 +33,7 @@ export async function POST(
     repoUrl?: string;
     username?: string;
     password?: string;
+    branch?: string;
     force?: boolean;
   };
   try {
@@ -48,6 +49,7 @@ export async function POST(
   const force = body.force === true;
   const bodyUsername = body.username?.trim();
   const bodyPassword = body.password?.trim();
+  const bodyBranch = body.branch?.trim() || undefined;
 
   if (
     !repoUrl ||
@@ -73,6 +75,12 @@ export async function POST(
   if ((bodyUsername?.length ?? 0) > 255 || (bodyPassword?.length ?? 0) > 512) {
     return new Response(
       `event: error\ndata: ${JSON.stringify({message: "凭证长度超出限制"})}\n\n`,
+      {status: 400, headers: {"Content-Type": "text/event-stream"}},
+    );
+  }
+  if ((bodyBranch?.length ?? 0) > 255) {
+    return new Response(
+      `event: error\ndata: ${JSON.stringify({message: "分支名称长度超出限制"})}\n\n`,
       {status: 400, headers: {"Content-Type": "text/event-stream"}},
     );
   }
@@ -110,6 +118,7 @@ export async function POST(
               .update(projects)
               .set({
                 repoUrl,
+                repoBranch: bodyBranch ?? null,
                 repoUsername: bodyUsername,
                 repoTokenEncrypted: encryptToken(bodyPassword),
                 updatedAt: new Date(),
@@ -132,6 +141,28 @@ export async function POST(
           }
         }
 
+        // Save branch whenever it changes (even without credential update)
+        if (
+          bodyBranch !== undefined &&
+          bodyBranch !== (project.repoBranch ?? undefined)
+        ) {
+          try {
+            await db
+              .update(projects)
+              .set({
+                repoBranch: bodyBranch || null,
+                repoUrl,
+                updatedAt: new Date(),
+              })
+              .where(eq(projects.id, id));
+          } catch {
+            console.error("[repo-analysis/stream] failed to save branch");
+          }
+        }
+
+        // Resolve effective branch: body > stored project
+        const branch = bodyBranch || project.repoBranch || undefined;
+
         const isGitHub = repoUrl.includes("github.com");
 
         // ── 1. Check cache ─────────────────────────────
@@ -139,7 +170,7 @@ export async function POST(
 
         // GitHub: pre-fetch remote SHA without cloning
         if (!force && isGitHub) {
-          const remoteSha = await getRemoteCommitSha(repoUrl);
+          const remoteSha = await getRemoteCommitSha(repoUrl, branch);
           if (remoteSha) {
             const [cached] = await db
               .select()
@@ -182,7 +213,7 @@ export async function POST(
         let repoDir: string;
         let commitSha: string;
         try {
-          const result = await cloneOrUpdate(repoUrl, credentials);
+          const result = await cloneOrUpdate(repoUrl, credentials, branch);
           repoDir = result.repoDir;
           commitSha = result.commitSha;
         } catch (err) {
