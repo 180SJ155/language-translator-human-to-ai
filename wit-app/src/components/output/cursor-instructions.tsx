@@ -2,6 +2,7 @@
 
 import {useState} from "react";
 import {Copy, Check} from "lucide-react";
+import {copyToClipboard} from "@/lib/utils";
 
 export interface InstructionTask {
   id: string;
@@ -20,7 +21,7 @@ function CopyButton({text}: {text: string}) {
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(text);
+    await copyToClipboard(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -53,7 +54,7 @@ export function CursorInstructions({
 
   async function handleCopyAll() {
     const allText = tasks.map((t) => t.content).join("\n\n---\n\n");
-    await navigator.clipboard.writeText(allText);
+    await copyToClipboard(allText);
     setAllCopied(true);
     setTimeout(() => setAllCopied(false), 2000);
     onCopyAll?.();

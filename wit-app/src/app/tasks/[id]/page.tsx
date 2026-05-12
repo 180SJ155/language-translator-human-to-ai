@@ -15,7 +15,7 @@ import {
   CheckCircle,
   Square,
 } from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, copyToClipboard} from "@/lib/utils";
 
 interface AcceptanceItem {
   text: string;
@@ -105,7 +105,7 @@ export default function TaskDetailPage({
 
   async function handleCopy() {
     if (!task?.cursorInstruction) return;
-    await navigator.clipboard.writeText(task.cursorInstruction);
+    await copyToClipboard(task.cursorInstruction);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }

@@ -15,7 +15,7 @@ import {
   FolderOpen,
   ArrowRight,
 } from "lucide-react";
-import {cn} from "@/lib/utils";
+import {cn, copyToClipboard} from "@/lib/utils";
 
 interface Task {
   id: string;
@@ -95,7 +95,7 @@ function CopyButton({text}: {text: string | null}) {
   const [copied, setCopied] = useState(false);
   async function handleCopy() {
     if (!text) return;
-    await navigator.clipboard.writeText(text);
+    await copyToClipboard(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -215,7 +215,7 @@ function ListRow({
 
   async function handleCopy() {
     if (!task.cursorInstruction) return;
-    await navigator.clipboard.writeText(task.cursorInstruction);
+    await copyToClipboard(task.cursorInstruction);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
