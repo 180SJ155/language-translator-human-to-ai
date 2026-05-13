@@ -300,67 +300,79 @@ export default function ProjectDetailPage() {
 
           if (payload.type === "tool_call") {
             setChatMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last.role === "assistant") {
-                last.toolCalls = [
-                  ...(last.toolCalls ?? []),
-                  {
-                    name: payload.toolName ?? "",
-                    input: payload.toolInput ?? "",
-                  },
-                ];
-              }
-              return updated;
+              const lastIdx = prev.length - 1;
+              const last = prev[lastIdx];
+              if (last.role !== "assistant") return prev;
+              return [
+                ...prev.slice(0, lastIdx),
+                {
+                  ...last,
+                  toolCalls: [
+                    ...(last.toolCalls ?? []),
+                    {
+                      name: payload.toolName ?? "",
+                      input: payload.toolInput ?? "",
+                    },
+                  ],
+                },
+              ];
             });
           } else if (payload.type === "tool_result") {
             setChatMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last.role === "assistant" && last.toolCalls?.length) {
-                const tc = last.toolCalls[last.toolCalls.length - 1];
-                if (!tc.result) tc.result = payload.preview ?? "";
-              }
-              return updated;
+              const lastIdx = prev.length - 1;
+              const last = prev[lastIdx];
+              if (last.role !== "assistant" || !last.toolCalls?.length)
+                return prev;
+              const toolCalls = last.toolCalls.map((tc, i) =>
+                i === last.toolCalls!.length - 1 && !tc.result
+                  ? {...tc, result: payload.preview ?? ""}
+                  : tc,
+              );
+              return [...prev.slice(0, lastIdx), {...last, toolCalls}];
             });
           } else if (payload.type === "token") {
             setChatMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last.role === "assistant") {
-                last.content += payload.content ?? "";
-              }
-              return updated;
+              const lastIdx = prev.length - 1;
+              const last = prev[lastIdx];
+              if (last.role !== "assistant") return prev;
+              return [
+                ...prev.slice(0, lastIdx),
+                {...last, content: last.content + (payload.content ?? "")},
+              ];
             });
           } else if (payload.type === "done") {
             setChatMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last.role === "assistant") last.isLoading = false;
-              return updated;
+              const lastIdx = prev.length - 1;
+              const last = prev[lastIdx];
+              if (last.role !== "assistant") return prev;
+              return [...prev.slice(0, lastIdx), {...last, isLoading: false}];
             });
           } else if (payload.type === "error") {
             setChatMessages((prev) => {
-              const updated = [...prev];
-              const last = updated[updated.length - 1];
-              if (last.role === "assistant") {
-                last.content = `错误：${payload.message}`;
-                last.isLoading = false;
-              }
-              return updated;
+              const lastIdx = prev.length - 1;
+              const last = prev[lastIdx];
+              if (last.role !== "assistant") return prev;
+              return [
+                ...prev.slice(0, lastIdx),
+                {
+                  ...last,
+                  content: `错误：${payload.message}`,
+                  isLoading: false,
+                },
+              ];
             });
           }
         }
       }
     } catch (err) {
       setChatMessages((prev) => {
-        const updated = [...prev];
-        const last = updated[updated.length - 1];
-        if (last.role === "assistant") {
-          last.content = `请求失败：${String(err)}`;
-          last.isLoading = false;
-        }
-        return updated;
+        const lastIdx = prev.length - 1;
+        const last = prev[lastIdx];
+        if (last.role !== "assistant") return prev;
+        return [
+          ...prev.slice(0, lastIdx),
+          {...last, content: `请求失败：${String(err)}`, isLoading: false},
+        ];
       });
     } finally {
       setIsChatLoading(false);
