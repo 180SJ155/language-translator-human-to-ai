@@ -2,6 +2,7 @@ import path from "path";
 import fs from "fs/promises";
 import fg from "fast-glob";
 import OpenAI from "openai";
+import {getTextClient} from "@/lib/ai/providers";
 import type {AnalysisReport} from "./analyzer";
 
 const IGNORE_PATTERNS = [
@@ -217,12 +218,7 @@ export async function* runAgent(
   report: AnalysisReport,
   history: Array<{role: "user" | "assistant"; content: string}>,
 ): AsyncGenerator<AgentEvent> {
-  const client = new OpenAI({
-    apiKey: process.env.DEEPSEEK_API_KEY!,
-    baseURL: process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
-  });
-
-  const MODEL = process.env.DEEPSEEK_MODEL || "deepseek-chat";
+  const {client, model: MODEL} = getTextClient();
 
   const systemPrompt = `你是一个代码库分析助手，帮助用户理解项目源码。
 

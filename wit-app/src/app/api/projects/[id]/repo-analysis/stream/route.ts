@@ -7,7 +7,11 @@ import {
   type RepoCredentials,
 } from "@/lib/repo/cloner";
 import {indexRepo} from "@/lib/repo/indexer";
-import {analyzeRepo} from "@/lib/repo/analyzer";
+import {
+  analyzeRepo,
+  analyzeRepoPhased,
+  PHASED_THRESHOLD,
+} from "@/lib/repo/analyzer";
 import {encryptToken, decryptToken} from "@/lib/crypto";
 
 export const maxDuration = 300; // 5 minutes — analysis can take a while
@@ -284,17 +288,36 @@ export async function POST(
           message: `AI 正在阅读源码（${index.fileList.length} 个文件）...`,
         });
 
+        const usePhasedAnalysis =
+          index.keyFileContents.length > PHASED_THRESHOLD;
+
         let report;
         try {
-          report = await analyzeRepo(repoUrl, index, (step) => {
-            send("progress", {
-              step,
-              message:
-                step === "reading_files"
-                  ? "正在读取关键文件..."
-                  : "DeepSeek 分析中，请耐心等待...",
+          if (usePhasedAnalysis) {
+            report = await analyzeRepoPhased(repoUrl, index, (step, meta) => {
+              const phaseMessages: Record<string, string> = {
+                phase1_start: "阶段 1/3：分析项目结构...",
+                phase2_chunk: `阶段 2/3：分析核心模块（批次 ${meta?.chunkIndex ?? "?"}/${meta?.totalChunks ?? "?"}）...`,
+                phase3_start: "阶段 3/3：综合分析，生成报告...",
+                phase_done: "AI 分析完成",
+              };
+              send("progress", {
+                step,
+                message: phaseMessages[step] ?? step,
+                ...meta,
+              });
             });
-          });
+          } else {
+            report = await analyzeRepo(repoUrl, index, (step) => {
+              send("progress", {
+                step,
+                message:
+                  step === "reading_files"
+                    ? "正在读取关键文件..."
+                    : "DeepSeek 分析中，请耐心等待...",
+              });
+            });
+          }
         } catch (err) {
           await db
             .update(projectAnalyses)

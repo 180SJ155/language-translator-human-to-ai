@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import {getVisionClient} from "./providers";
 
 // ── 错误类型 ────────────────────────────────────────────
 
@@ -42,22 +43,6 @@ export class VisionError extends Error {
   }
 }
 
-// ── DashScope 客户端 ────────────────────────────────────
-
-function createDashScopeClient() {
-  const apiKey = process.env.DASHSCOPE_API_KEY;
-  if (!apiKey) {
-    throw new VisionError(
-      "config",
-      "DASHSCOPE_API_KEY 未配置，请在 .env 中设置该环境变量",
-    );
-  }
-  return new OpenAI({
-    apiKey,
-    baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-  });
-}
-
 // ── 核心分析函数 ────────────────────────────────────────
 
 export interface VisionAnalysisResult {
@@ -67,7 +52,10 @@ export interface VisionAnalysisResult {
 }
 
 /**
- * 调用 Qwen-VL-Max 对图片 URL 进行视觉分析。
+ * 调用视觉模型对图片 URL 进行分析。
+ * 当前激活的模型由 VISION_AI_PROVIDER 环境变量决定：
+ *   dashscope → qwen-vl-max（阿里云 DashScope）
+ *   ryc       → kimi-k2.6（RYC 统一网关）
  *
  * @param imageUrl  图片的公开访问 URL（Supabase Storage 公开链接）
  * @param context   可选的提示上下文，告知 AI 图片用途
@@ -78,11 +66,14 @@ export async function analyzeImage(
   context?: string,
 ): Promise<VisionAnalysisResult> {
   let client: OpenAI;
+  let model: string;
+  let provider: string;
+
   try {
-    client = createDashScopeClient();
+    ({client, model, provider} = getVisionClient());
   } catch (e) {
-    // re-throw config error directly
-    throw e;
+    const msg = e instanceof Error ? e.message : String(e);
+    throw new VisionError("config", msg);
   }
 
   const systemPrompt = `你是一个专业的 UI/UX 需求解析助手。
@@ -117,7 +108,7 @@ export async function analyzeImage(
 
   try {
     const response = await client.chat.completions.create({
-      model: "qwen-vl-max",
+      model,
       messages: [
         {role: "system", content: systemPrompt},
         {role: "user", content: userContent},
@@ -142,7 +133,6 @@ export async function analyzeImage(
         ? `${parsed.summary}\n\n**元素识别**：${(parsed.elements as string[])?.join("、") ?? ""}\n\n**布局描述**：${parsed.layoutDescription ?? ""}\n\n**关键信息**：${(parsed.keyInsights as string[])?.join("；") ?? ""}`
         : raw;
     } catch {
-      // JSON 解析失败时直接使用原始文本
       description = raw;
     }
 
@@ -150,47 +140,46 @@ export async function analyzeImage(
   } catch (err) {
     if (err instanceof VisionError) throw err;
 
-    // OpenAI SDK 抛出的 APIError
     if (err instanceof OpenAI.APIError) {
       const status = err.status;
       const rawMsg = err.message;
+      const providerName = provider === "ryc" ? "Kimi-k2.6 (RYC)" : "Qwen-VL";
 
       if (status === 401 || status === 403) {
         throw new VisionError(
           "config",
-          "Qwen-VL 鉴权失败：DASHSCOPE_API_KEY 无效或已过期，请检查配置",
+          `${providerName} 鉴权失败：API Key 无效或已过期，请检查配置`,
           {statusCode: status, rawMessage: rawMsg},
         );
       }
       if (status === 429) {
         throw new VisionError(
           "config",
-          "Qwen-VL 请求超出配额限制，请检查 DashScope 账户余额或调用频率",
+          `${providerName} 请求超出配额限制，请检查账户余额或调用频率`,
           {statusCode: status, rawMessage: rawMsg},
         );
       }
       if (status === 400) {
         throw new VisionError(
           "model",
-          `Qwen-VL 拒绝了请求参数（HTTP 400）：${rawMsg}`,
+          `${providerName} 拒绝了请求参数（HTTP 400）：${rawMsg}`,
           {statusCode: status, rawMessage: rawMsg},
         );
       }
       if (status != null && status >= 500) {
         throw new VisionError(
           "model",
-          `Qwen-VL 服务端错误（HTTP ${status}），请稍后重试`,
+          `${providerName} 服务端错误（HTTP ${status}），请稍后重试`,
           {statusCode: status, rawMessage: rawMsg},
         );
       }
-      // 网络层错误（无 status）
-      throw new VisionError("network", `调用 Qwen-VL 时网络错误：${rawMsg}`, {
-        rawMessage: rawMsg,
-        cause: err,
-      });
+      throw new VisionError(
+        "network",
+        `调用 ${providerName} 时网络错误：${rawMsg}`,
+        {rawMessage: rawMsg, cause: err},
+      );
     }
 
-    // 其他未知错误（代码 bug、类型错误等）
     const msg = err instanceof Error ? err.message : String(err);
     throw new VisionError("system", `视觉分析模块内部错误：${msg}`, {
       cause: err,

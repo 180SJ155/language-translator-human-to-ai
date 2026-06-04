@@ -62,13 +62,21 @@ const KEY_FILE_PATTERNS = [
   /^app\.py$/,
 ];
 
+export interface KeyFile {
+  path: string;
+  /** Already-truncated snippet, max 8 K chars */
+  content: string;
+}
+
 export interface IndexResult {
   /** Flat list of all repo files (relative paths, forward slashes) */
   fileList: string[];
   /** Human-readable tree string */
   tree: string;
-  /** Concatenated content of key files, capped at 50K chars */
+  /** Concatenated content of key files, capped at 50K chars (kept for backward compat) */
   keyFileContents: string;
+  /** Structured key-file entries for chunked / phased analysis */
+  keyFiles: KeyFile[];
 }
 
 export async function indexRepo(repoDir: string): Promise<IndexResult> {
@@ -97,6 +105,7 @@ export async function indexRepo(repoDir: string): Promise<IndexResult> {
   const MAX_PER_FILE = 8_000;
   let total = 0;
   const parts: string[] = [];
+  const keyFileEntries: KeyFile[] = [];
 
   for (const file of keyFiles) {
     if (total >= MAX_TOTAL) break;
@@ -108,13 +117,19 @@ export async function indexRepo(repoDir: string): Promise<IndexResult> {
           ? content + "\n... (truncated)"
           : content;
       parts.push(`### ${file}\n\`\`\`\n${snippet}\n\`\`\``);
+      keyFileEntries.push({ path: file, content: snippet });
       total += snippet.length;
     } catch {
       // skip unreadable files
     }
   }
 
-  return { fileList, tree, keyFileContents: parts.join("\n\n") };
+  return {
+    fileList,
+    tree,
+    keyFileContents: parts.join("\n\n"),
+    keyFiles: keyFileEntries,
+  };
 }
 
 function buildTree(files: string[]): string {
