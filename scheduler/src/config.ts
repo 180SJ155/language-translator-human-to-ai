@@ -1,5 +1,5 @@
 import path from "path";
-import { fileURLToPath } from "url";
+import {fileURLToPath} from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -14,14 +14,17 @@ export const config = {
 
   polling: {
     cron: process.env.POLL_CRON || "*/5 * * * *",
-    maxConcurrent: parseInt(process.env.MAX_CONCURRENT || "2", 10),
+    maxConcurrent: parseInt(process.env.MAX_CONCURRENT || "1", 10),
   },
 
   claude: {
     command: process.env.CLAUDE_COMMAND || "claude",
     maxTurns: parseInt(process.env.CLAUDE_MAX_TURNS || "20", 10),
     // Developer needs more turns for complex implementations; planner/reviewer use maxTurns
-    developerMaxTurns: parseInt(process.env.CLAUDE_DEVELOPER_MAX_TURNS || "40", 10),
+    developerMaxTurns: parseInt(
+      process.env.CLAUDE_DEVELOPER_MAX_TURNS || "40",
+      10,
+    ),
     // Skip interactive permission prompts — required for headless/CI execution
     skipPermissions: process.env.CLAUDE_SKIP_PERMISSIONS !== "false",
   },
@@ -34,7 +37,9 @@ export const config = {
   reflection: {
     enabled: process.env.REFLECTION_ENABLED !== "false",
     maxRetries: parseInt(process.env.REFLECTION_MAX_RETRIES || "3", 10),
-    passGrades: ["A", "B"],
+    passGrades: (process.env.PASS_GRADES || "A,B")
+      .split(",")
+      .map((g) => g.trim()),
   },
 
   notify: {

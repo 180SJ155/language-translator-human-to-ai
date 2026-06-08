@@ -1,6 +1,22 @@
 import simpleGit, { SimpleGit } from "simple-git";
 import path from "path";
+import fs from "fs";
 import { config } from "./config.js";
+
+export async function ensureRepo(
+  targetDir: string,
+  repoUrl?: string | null,
+): Promise<void> {
+  if (fs.existsSync(targetDir)) return;
+
+  if (!repoUrl) {
+    throw new Error(`目录不存在且无 repoUrl，无法自动克隆: ${targetDir}`);
+  }
+
+  console.log(`[git] 目录不存在，自动克隆: ${repoUrl} → ${targetDir}`);
+  await simpleGit().clone(repoUrl, targetDir);
+  console.log(`[git] 克隆完成`);
+}
 
 export async function checkoutNewBranch(
   repoDir: string,

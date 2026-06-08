@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
+    "serve": "tsx src/index.ts serve",
     "task-list": "tsx src/index.ts list",
     "dispatch": "tsx src/index.ts dispatch",
     "dispatch:all": "tsx src/index.ts dispatch-all",
+    "run-tonight": "tsx src/index.ts run-tonight",
     "install-agents": "pwsh scripts/install-agents.ps1"
   },
   "dependencies": {

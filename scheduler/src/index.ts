@@ -3,7 +3,8 @@ import cron from "node-cron";
 import express from "express";
 import { config } from "./config.js";
 import * as db from "./db.js";
-import { executeRequirement } from "./orchestrator.js";
+import { executeRequirement, type ExecutionResult } from "./orchestrator.js";
+import { sendBatchSummary, type BatchResult } from "./notifier.js";
 
 const app = express();
 app.use(express.json());
@@ -56,6 +57,43 @@ if (command === "dispatch-all") {
   for (const req of reqs.slice(0, config.polling.maxConcurrent)) {
     await executeRequirement(req);
   }
+
+  await db.sql.end();
+  process.exit(0);
+}
+
+if (command === "run-tonight") {
+  console.log("[scheduler] 夜间批量执行模式");
+  const startTime = new Date();
+  const reqs = await db.getCompiledRequirements();
+
+  if (reqs.length === 0) {
+    console.log("[scheduler] 没有待处理的需求");
+    await db.sql.end();
+    process.exit(0);
+  }
+
+  console.log(`[scheduler] 发现 ${reqs.length} 个待处理需求，开始串行执行...\n`);
+  for (const req of reqs) {
+    console.log(`  - ${req.title} (${req.id.slice(0, 8)})`);
+  }
+  console.log("");
+
+  const results: BatchResult[] = [];
+
+  for (const req of reqs) {
+    const result = await executeRequirement(req);
+    results.push(result);
+    console.log(`\n[scheduler] 进度: ${results.length}/${reqs.length} — ${result.title}: ${result.status}\n`);
+  }
+
+  // Send batch summary notification
+  console.log("\n[scheduler] 全部执行完毕，发送汇总通知...");
+  await sendBatchSummary(results, startTime);
+
+  const succeeded = results.filter((r) => r.status === "done").length;
+  const failed = results.filter((r) => r.status === "failed").length;
+  console.log(`\n[scheduler] 汇总: ${succeeded} 成功, ${failed} 失败 (共 ${results.length} 个)`);
 
   await db.sql.end();
   process.exit(0);

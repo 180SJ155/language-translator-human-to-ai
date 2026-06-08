@@ -6,7 +6,16 @@ import * as notifier from "./notifier.js";
 import * as db from "./db.js";
 import type { WitRequirement, ExecutionPlan, ReviewReport } from "./types.js";
 
-export async function executeRequirement(req: WitRequirement): Promise<void> {
+export interface ExecutionResult {
+  title: string;
+  branch: string;
+  status: "done" | "failed";
+  grade?: string;
+  summary?: string;
+  error?: string;
+}
+
+export async function executeRequirement(req: WitRequirement): Promise<ExecutionResult> {
   const projectName = req.project?.name;
   if (!projectName) {
     throw new Error(`需求 ${req.id} 没有关联项目`);
@@ -24,6 +33,9 @@ export async function executeRequirement(req: WitRequirement): Promise<void> {
   const job = await db.createJob(req.id, branchName);
 
   try {
+    // Step 0: 确保项目仓库存在
+    await gitManager.ensureRepo(targetDir, req.project?.repoUrl);
+
     // Step 1: 建分支
     await gitManager.checkoutNewBranch(targetDir, branchName);
 
@@ -98,10 +110,16 @@ export async function executeRequirement(req: WitRequirement): Promise<void> {
 
     // Step 4: 完成
     await db.markJobDone(job.id);
-    await db.markTasksCompleted(req.id);
 
     // Push（如果开启）
     await gitManager.pushBranch(targetDir, branchName);
+
+    // 回调 WIT
+    await db.notifyWitComplete(req.id, "done", {
+      branch: branchName,
+      grade: review?.grade,
+      summary: review?.summary,
+    });
 
     // 通知
     await notifier.send({
@@ -119,10 +137,24 @@ export async function executeRequirement(req: WitRequirement): Promise<void> {
     });
 
     console.log(`\n[orchestrator] 完成! 分支: ${branchName}, 评级: ${review?.grade}`);
+
+    return {
+      title: req.title,
+      branch: branchName,
+      status: "done",
+      grade: review?.grade,
+      summary: review?.summary,
+    };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[orchestrator] 失败:`, msg);
     await db.markJobFailed(job.id, msg);
+
+    // 回调 WIT
+    await db.notifyWitComplete(req.id, "failed", {
+      branch: branchName,
+      errorMessage: msg,
+    });
 
     // 失败也通知
     if (config.notify.enabled) {
@@ -134,6 +166,13 @@ export async function executeRequirement(req: WitRequirement): Promise<void> {
         attempt: 0,
       });
     }
+
+    return {
+      title: req.title,
+      branch: branchName,
+      status: "failed",
+      error: msg,
+    };
   }
 }
 
