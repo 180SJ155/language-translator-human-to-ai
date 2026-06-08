@@ -1,0 +1,29 @@
+{
+  "name": "wit-scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "task-list": "tsx src/index.ts list",
+    "dispatch": "tsx src/index.ts dispatch",
+    "dispatch:all": "tsx src/index.ts dispatch-all",
+    "install-agents": "pwsh scripts/install-agents.ps1"
+  },
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.1.0",
+    "jsonrepair": "^3.14.0",
+    "node-cron": "^3.0.3",
+    "postgres": "^3.4.9",
+    "simple-git": "^3.36.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/node-cron": "^3.0.11",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}

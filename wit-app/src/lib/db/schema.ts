@@ -201,6 +201,42 @@ export const projectAnalyses = pgTable("project_analyses", {
     .notNull(),
 });
 
+// ── Scheduler ─────────────────────────────────────────
+
+export const schedulerJobStatusEnum = pgEnum("scheduler_job_status", [
+  "pending",
+  "planning",
+  "executing",
+  "reviewing",
+  "done",
+  "failed",
+]);
+
+export const schedulerJobs = pgTable("scheduler_jobs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  requirementId: uuid("requirement_id")
+    .notNull()
+    .unique()
+    .references(() => requirements.id, {onDelete: "cascade"}),
+  status: schedulerJobStatusEnum("status").default("pending").notNull(),
+  branchName: text("branch_name"),
+  executionPlan: jsonb("execution_plan"),
+  reviewReport: text("review_report"),
+  reviewGrade: text("review_grade"),
+  resultSummary: text("result_summary"),
+  errorMessage: text("error_message"),
+  attemptCount: integer("attempt_count").default(0).notNull(),
+  pushedAt: timestamp("pushed_at", {withTimezone: true}),
+  startedAt: timestamp("started_at", {withTimezone: true}),
+  finishedAt: timestamp("finished_at", {withTimezone: true}),
+  createdAt: timestamp("created_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+});
+
 // ── Relations ──────────────────────────────────────────
 
 export const usersRelations = relations(users, ({one, many}) => ({
@@ -250,3 +286,5 @@ export type Task = typeof tasks.$inferSelect;
 export type NewTask = typeof tasks.$inferInsert;
 export type ProjectAnalysis = typeof projectAnalyses.$inferSelect;
 export type NewProjectAnalysis = typeof projectAnalyses.$inferInsert;
+export type SchedulerJob = typeof schedulerJobs.$inferSelect;
+export type NewSchedulerJob = typeof schedulerJobs.$inferInsert;
