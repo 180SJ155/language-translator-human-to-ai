@@ -10,7 +10,11 @@ RUN npm config set registry https://registry.npmmirror.com \
     && npm install -g pnpm
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+# --ignore-scripts skips post-install build scripts (esbuild/sharp/unrs-resolver)
+# to avoid ERR_PNPM_IGNORED_BUILDS in pnpm v10 headless environments.
+# Rebuild only the packages that actually need native compilation.
+RUN pnpm install --frozen-lockfile --ignore-scripts && \
+    pnpm rebuild esbuild sharp unrs-resolver
 
 # ── Stage 2: 构建 ───────────────────────────────────────
 FROM node:22-alpine AS builder

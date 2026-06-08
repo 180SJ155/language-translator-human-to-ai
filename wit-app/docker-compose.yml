@@ -67,10 +67,8 @@ services:
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       REPO_CREDENTIAL_SECRET: ${REPO_CREDENTIAL_SECRET}
       GIT_CREDENTIAL_SECRET: ${GIT_CREDENTIAL_SECRET}
-      # Supabase Storage（如不用附件上传可删除）
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY}
+      # 本地文件存储目录（附件上传保存路径）
+      UPLOADS_DIR: /app/uploads
     ports:
       - "3000:3000"
     depends_on:
@@ -79,6 +77,8 @@ services:
     volumes:
       # 临时克隆的仓库持久化到宿主机，避免重启后重新克隆
       - repo_cache:/tmp/wit-repos
+      # 附件上传文件持久化，避免容器重启后丢失
+      - uploads_data:/app/uploads
     # 内网域名映射（容器内 DNS 无法解析内网域名时使用）
     # 格式："域名:IP"，IP 从 .env 文件读取
     extra_hosts:
@@ -87,3 +87,4 @@ services:
 volumes:
   postgres_data:
   repo_cache:
+  uploads_data:

@@ -1,6 +1,4 @@
 import {NextResponse} from "next/server";
-import {createClient as createSupabaseAnon} from "@/lib/supabase/server";
-import {createClient as createSupabaseClient} from "@supabase/supabase-js";
 import {db} from "@/lib/db";
 import {requirementAttachments, requirements} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
@@ -9,8 +7,7 @@ import {
   extractDocumentText,
   isDocumentMimeType,
 } from "@/lib/ai/document-extract";
-
-const BUCKET = "requirement-attachments";
+import {saveFile, getPublicUrl} from "@/lib/storage/local";
 
 /** 图片类文件最大 20 MB */
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -128,76 +125,33 @@ export async function POST(request: Request) {
     );
   }
 
-  // ── 上传到 Supabase Storage ─────────────────────────
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceRoleKey) {
-    return NextResponse.json(
-      {error: "SUPABASE_SERVICE_ROLE_KEY 未配置，无法上传文件", kind: "config"},
-      {status: 500},
-    );
-  }
-  const supabase = createSupabaseClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    serviceRoleKey,
-  );
-  void createSupabaseAnon; // suppress unused import warning
-
+  // ── 保存到本地磁盘 ───────────────────────────────────
   const storagePath = `${requirementId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-
   const arrayBuffer = await file.arrayBuffer();
-  const {error: uploadError} = await supabase.storage
-    .from(BUCKET)
-    .upload(storagePath, arrayBuffer, {
-      contentType: file.type || "application/octet-stream",
-      upsert: false,
-    });
 
-  if (uploadError) {
-    const msg = uploadError.message ?? "";
-    const msgLower = msg.toLowerCase();
-
-    const isConfigError =
-      msgLower.includes("jwt") ||
-      msgLower.includes("unauthorized") ||
-      msgLower.includes("invalid api key") ||
-      msgLower.includes("bucket not found") ||
-      msgLower.includes("no such bucket") ||
-      msgLower.includes("row-level security") ||
-      msgLower.includes("violates row-level");
-
-    if (isConfigError) {
-      const hint = msgLower.includes("bucket")
-        ? `Supabase Storage Bucket "${BUCKET}" 不存在，请在 Supabase 控制台 → Storage 中创建该 Bucket 并设为公开`
-        : msgLower.includes("row-level security") ||
-            msgLower.includes("violates row-level")
-          ? `Supabase Storage RLS 策略拒绝写入，请在 Supabase 控制台 → Storage → Policies 中为 Bucket "${BUCKET}" 添加允许 service_role 上传的策略`
-          : "Supabase Storage 鉴权失败：请检查 SUPABASE_SERVICE_ROLE_KEY 配置";
-      return NextResponse.json(
-        {error: hint, kind: "config", detail: msg},
-        {status: 500},
-      );
-    }
+  try {
+    await saveFile(storagePath, arrayBuffer);
+  } catch (err) {
+    console.error("[upload] saveFile failed:", err);
     return NextResponse.json(
-      {error: `文件上传失败：${msg}`, kind: "system"},
+      {error: `文件保存失败：${String(err)}`, kind: "system"},
       {status: 500},
     );
   }
 
-  // 获取公开 URL
-  const {data: urlData} = supabase.storage
-    .from(BUCKET)
-    .getPublicUrl(storagePath);
-  const publicUrl = urlData.publicUrl;
+  const publicUrl = getPublicUrl(storagePath);
 
   // ── 内容解析（图片 → 视觉解析，文档 → 文本提取）────────
   let visionAnalysis: Record<string, unknown> | null = null;
   let visionWarning: ReturnType<VisionError["toJSON"]> | null = null;
 
   if (isImage) {
-    // 图片：Qwen-VL-Max 视觉解析（现有逻辑不变）
+    // 图片：转为 base64 data URL 传给视觉模型（内网环境下 AI 无法直接访问本地 URL）
+    const base64 = Buffer.from(arrayBuffer).toString("base64");
+    const dataUrl = `data:${file.type || "image/jpeg"};base64,${base64}`;
     try {
       const result = await analyzeImage(
-        publicUrl,
+        dataUrl,
         "这是一张产品需求相关的参考图片",
       );
       visionAnalysis = {description: result.description};
