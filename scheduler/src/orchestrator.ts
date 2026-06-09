@@ -268,6 +268,8 @@ async function spawnClaude(
 }
 
 // --- Prompt builders ---
+// NOTE: Output format constraints are defined in agents/*.md files.
+// These functions only provide task-specific context data.
 
 function buildPlannerPrompt(task: WitTask): string {
   const parts = [`# 任务: ${task.title}\n`];
@@ -284,18 +286,7 @@ function buildPlannerPrompt(task: WitTask): string {
     parts.push("");
   }
 
-  parts.push("请分析以上信息，输出 JSON 格式的执行计划。\n");
-  parts.push("**重要：你的回复必须只包含一个 JSON 对象，不要包含任何 markdown、解释文字或代码块标记。**\n");
-  parts.push("格式示例：\n");
-  parts.push(JSON.stringify({
-    title: "任务标题",
-    steps: [
-      {order: 1, action: "modify", file: "src/xxx.ts", description: "做什么", dependencies: [], acceptance: "验收标准"},
-    ],
-    risks: ["可能的风险"],
-    keyFiles: ["需要参考的文件"],
-    estimatedFiles: 3,
-  }, null, 2));
+  parts.push("请根据以上信息制定编码执行计划。严格按照你的输出格式要求输出 JSON。");
   return parts.join("\n");
 }
 
@@ -331,6 +322,8 @@ function buildReviewerPrompt(
   diff: string,
   plan: ExecutionPlan,
 ): string {
+  const acceptance = plan.steps.map((s) => ({ file: s.file, acceptance: s.acceptance }));
+
   return [
     `# 代码审核: ${task.title}\n`,
     "## Git Diff\n",
@@ -338,11 +331,8 @@ function buildReviewerPrompt(
     diff.slice(0, 30000),
     "```\n",
     "## 执行计划（验收标准参考）\n",
-    JSON.stringify(plan.steps.map((s) => ({ file: s.file, acceptance: s.acceptance })), null, 2),
-    "\n请审核以上代码变更，输出 JSON 格式的审核报告。",
-    "\n**重要：你的回复必须只包含一个 JSON 对象，不要包含任何 markdown、解释文字或代码块标记。**",
-    "\n格式示例：",
-    "\n" + JSON.stringify({grade: "A", issues: [{file: "src/xxx.ts", line: 10, severity: "info", description: "描述", suggestion: "建议"}], summary: "总结"}, null, 2),
+    JSON.stringify(acceptance, null, 2),
+    "\n请审核以上代码变更并严格按照你的输出格式要求输出 JSON。",
   ].join("\n");
 }
 
