@@ -4,7 +4,7 @@ import { config } from "./config.js";
 import * as gitManager from "./git-manager.js";
 import * as notifier from "./notifier.js";
 import * as db from "./db.js";
-import type { WitRequirement, ExecutionPlan, ReviewReport } from "./types.js";
+import type { WitTask, ExecutionPlan, ReviewReport } from "./types.js";
 
 export interface ExecutionResult {
   title: string;
@@ -15,26 +15,26 @@ export interface ExecutionResult {
   error?: string;
 }
 
-export async function executeRequirement(req: WitRequirement): Promise<ExecutionResult> {
-  const projectName = req.project?.name;
+export async function executeTask(task: WitTask): Promise<ExecutionResult> {
+  const projectName = task.project?.name;
   if (!projectName) {
-    throw new Error(`需求 ${req.id} 没有关联项目`);
+    throw new Error(`任务 ${task.id} 没有关联项目`);
   }
 
-  const targetDir = gitManager.resolveProjectDir(projectName, req.project?.repoUrl);
-  const branchName = `${config.git.branchPrefix}req-${req.id.slice(0, 8)}`;
+  const targetDir = gitManager.resolveProjectDir(projectName, task.project?.repoUrl);
+  const branchName = `${config.git.branchPrefix}task-${task.id.slice(0, 8)}`;
 
   console.log(`\n${"=".repeat(60)}`);
-  console.log(`[orchestrator] 开始执行需求: ${req.title}`);
+  console.log(`[orchestrator] 开始执行任务: ${task.title}`);
   console.log(`[orchestrator] 目标目录: ${targetDir}`);
   console.log(`[orchestrator] 分支: ${branchName}`);
   console.log(`${"=".repeat(60)}\n`);
 
-  const job = await db.createJob(req.id, branchName);
+  const job = await db.createJob(task.id, branchName);
 
   try {
     // Step 0: 确保项目仓库存在
-    await gitManager.ensureRepo(targetDir, req.project?.repoUrl);
+    await gitManager.ensureRepo(targetDir, task.project?.repoUrl);
 
     // Step 1: 建分支
     await gitManager.checkoutNewBranch(targetDir, branchName);
@@ -45,7 +45,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
 
     const planRaw = await spawnClaude(
       "planner",
-      buildPlannerPrompt(req),
+      buildPlannerPrompt(task),
       targetDir,
     );
 
@@ -70,7 +70,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
       await spawnClaude("developer", devPrompt, targetDir);
 
       // Git commit
-      const commitMsg = `feat(wit): ${req.title} [attempt ${attempt}]`;
+      const commitMsg = `feat(wit): ${task.title} [attempt ${attempt}]`;
       const commitHash = await gitManager.commitAll(targetDir, commitMsg);
 
       if (!commitHash && attempt === 1) {
@@ -84,7 +84,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
       const diff = await gitManager.getDiff(targetDir, branchName);
       const reviewRaw = await spawnClaude(
         "reviewer",
-        buildReviewerPrompt(req, diff, plan),
+        buildReviewerPrompt(task, diff, plan),
         targetDir,
       );
 
@@ -114,8 +114,8 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
     // Push（如果开启）
     await gitManager.pushBranch(targetDir, branchName);
 
-    // 回调 WIT
-    await db.notifyWitComplete(req.id, "done", {
+    // 回调 WIT — 更新任务状态为 ai_completed
+    await db.notifyWitComplete(task.id, "done", {
       branch: branchName,
       grade: review?.grade,
       summary: review?.summary,
@@ -123,7 +123,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
 
     // 通知
     await notifier.send({
-      title: req.title,
+      title: task.title,
       branch: branchName,
       grade: review?.grade || "?",
       summary: review?.summary || "执行完成",
@@ -139,7 +139,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
     console.log(`\n[orchestrator] 完成! 分支: ${branchName}, 评级: ${review?.grade}`);
 
     return {
-      title: req.title,
+      title: task.title,
       branch: branchName,
       status: "done",
       grade: review?.grade,
@@ -150,8 +150,8 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
     console.error(`[orchestrator] 失败:`, msg);
     await db.markJobFailed(job.id, msg);
 
-    // 回调 WIT
-    await db.notifyWitComplete(req.id, "failed", {
+    // 回调 WIT — 失败时重置任务为 pending
+    await db.notifyWitComplete(task.id, "failed", {
       branch: branchName,
       errorMessage: msg,
     });
@@ -159,7 +159,7 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
     // 失败也通知
     if (config.notify.enabled) {
       await notifier.send({
-        title: `[失败] ${req.title}`,
+        title: `[失败] ${task.title}`,
         branch: branchName,
         grade: "FAILED",
         summary: `执行失败: ${msg}`,
@@ -168,13 +168,16 @@ export async function executeRequirement(req: WitRequirement): Promise<Execution
     }
 
     return {
-      title: req.title,
+      title: task.title,
       branch: branchName,
       status: "failed",
       error: msg,
     };
   }
 }
+
+/** @deprecated Use executeTask instead */
+export const executeRequirement = executeTask;
 
 // --- Claude CLI spawn ---
 
@@ -250,18 +253,18 @@ async function spawnClaude(
 
 // --- Prompt builders ---
 
-function buildPlannerPrompt(req: WitRequirement): string {
-  const parts = [`# 需求: ${req.title}\n`];
+function buildPlannerPrompt(task: WitTask): string {
+  const parts = [`# 任务: ${task.title}\n`];
 
-  if (req.cursorInstructions) {
+  if (task.cursorInstruction) {
     parts.push("## WIT 编译指令\n");
-    parts.push(req.cursorInstructions);
+    parts.push(task.cursorInstruction);
     parts.push("");
   }
 
-  if (req.project?.fileTree) {
+  if (task.project?.fileTree) {
     parts.push("## 项目目录结构\n");
-    parts.push(req.project.fileTree.slice(0, 5000));
+    parts.push(task.project.fileTree.slice(0, 5000));
     parts.push("");
   }
 
@@ -296,12 +299,12 @@ function buildFixPrompt(plan: ExecutionPlan, review: ReviewReport): string {
 }
 
 function buildReviewerPrompt(
-  req: WitRequirement,
+  task: WitTask,
   diff: string,
   plan: ExecutionPlan,
 ): string {
   return [
-    `# 代码审核: ${req.title}\n`,
+    `# 代码审核: ${task.title}\n`,
     "## Git Diff\n",
     "```diff",
     diff.slice(0, 30000),

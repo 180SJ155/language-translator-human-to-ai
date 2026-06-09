@@ -1,9 +1,9 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {tasks, projects, outputs, requirements} from "@/lib/db/schema";
+import {tasks, projects, outputs, requirements, schedulerJobs} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 
-// GET /api/tasks/[id] — single task with full context
+// GET /api/tasks/[id] — single task with full context + scheduler job info
 export async function GET(
   _request: Request,
   {params}: {params: Promise<{id: string}>},
@@ -16,6 +16,7 @@ export async function GET(
       cursorInstruction: tasks.cursorInstruction,
       acceptanceCriteria: tasks.acceptanceCriteria,
       status: tasks.status,
+      branchName: tasks.branchName,
       orderIndex: tasks.orderIndex,
       projectId: tasks.projectId,
       projectName: projects.name,
@@ -32,23 +33,41 @@ export async function GET(
   if (!row) {
     return NextResponse.json({error: "not found"}, {status: 404});
   }
-  return NextResponse.json(row);
+
+  // Fetch associated scheduler job (if any)
+  const [job] = await db
+    .select({
+      id: schedulerJobs.id,
+      status: schedulerJobs.status,
+      branchName: schedulerJobs.branchName,
+      reviewGrade: schedulerJobs.reviewGrade,
+      resultSummary: schedulerJobs.resultSummary,
+      errorMessage: schedulerJobs.errorMessage,
+      attemptCount: schedulerJobs.attemptCount,
+      startedAt: schedulerJobs.startedAt,
+      finishedAt: schedulerJobs.finishedAt,
+    })
+    .from(schedulerJobs)
+    .where(eq(schedulerJobs.taskId, id));
+
+  return NextResponse.json({...row, schedulerJob: job ?? null});
 }
 
-// PATCH /api/tasks/[id] — update task status or acceptanceCriteria
+// PATCH /api/tasks/[id] — update task status, branchName, or acceptanceCriteria
 export async function PATCH(
   request: Request,
   {params}: {params: Promise<{id: string}>},
 ) {
   const {id} = await params;
   const body = await request.json();
-  const {status, orderIndex, acceptanceCriteria} = body;
+  const {status, orderIndex, acceptanceCriteria, branchName} = body;
 
   const updates: Record<string, unknown> = {};
   if (status !== undefined) updates.status = status;
   if (orderIndex !== undefined) updates.orderIndex = orderIndex;
   if (acceptanceCriteria !== undefined)
     updates.acceptanceCriteria = acceptanceCriteria;
+  if (branchName !== undefined) updates.branchName = branchName;
 
   const [row] = await db
     .update(tasks)

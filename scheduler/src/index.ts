@@ -3,7 +3,7 @@ import cron from "node-cron";
 import express from "express";
 import { config } from "./config.js";
 import * as db from "./db.js";
-import { executeRequirement, type ExecutionResult } from "./orchestrator.js";
+import { executeTask, type ExecutionResult } from "./orchestrator.js";
 import { sendBatchSummary, type BatchResult } from "./notifier.js";
 
 const app = express();
@@ -16,46 +16,46 @@ let runningCount = 0;
 const [, , command, ...args] = process.argv;
 
 if (command === "dispatch") {
-  const requirementId = args[0];
-  if (!requirementId) {
-    console.error("用法: tsx src/index.ts dispatch <requirementId>");
+  const taskId = args[0];
+  if (!taskId) {
+    console.error("用法: tsx src/index.ts dispatch <taskId>");
     process.exit(1);
   }
 
-  console.log(`[scheduler] 手动派发需求: ${requirementId}`);
-  const reqs = await db.getCompiledRequirements();
-  const req = reqs.find(
-    (r) => r.id === requirementId || r.id.startsWith(requirementId),
+  console.log(`[scheduler] 手动派发任务: ${taskId}`);
+  const tasks = await db.getPendingTasks();
+  const task = tasks.find(
+    (t) => t.id === taskId || t.id.startsWith(taskId),
   );
 
-  if (!req) {
-    console.error(`[scheduler] 未找到 compiled 状态的需求 (id: ${requirementId})`);
-    console.error("[scheduler] 可能原因: 需求不是 compiled 状态，或已在 scheduler_jobs 中");
+  if (!task) {
+    console.error(`[scheduler] 未找到待执行的任务 (id: ${taskId})`);
+    console.error("[scheduler] 可能原因: 任务不是 pending 状态，或已在 scheduler_jobs 中");
     process.exit(1);
   }
 
-  await executeRequirement(req);
+  await executeTask(task);
   await db.sql.end();
   process.exit(0);
 }
 
 if (command === "dispatch-all") {
-  console.log("[scheduler] 派发所有未处理的 compiled 需求");
-  const reqs = await db.getCompiledRequirements();
+  console.log("[scheduler] 派发所有待执行任务");
+  const tasks = await db.getPendingTasks();
 
-  if (reqs.length === 0) {
-    console.log("[scheduler] 没有待处理的需求");
+  if (tasks.length === 0) {
+    console.log("[scheduler] 没有待处理的任务");
     await db.sql.end();
     process.exit(0);
   }
 
-  console.log(`[scheduler] 发现 ${reqs.length} 个待处理需求`);
-  for (const req of reqs) {
-    console.log(`  - ${req.title} (${req.id.slice(0, 8)})`);
+  console.log(`[scheduler] 发现 ${tasks.length} 个待处理任务`);
+  for (const task of tasks) {
+    console.log(`  - ${task.title} (${task.id.slice(0, 8)})`);
   }
 
-  for (const req of reqs.slice(0, config.polling.maxConcurrent)) {
-    await executeRequirement(req);
+  for (const task of tasks.slice(0, config.polling.maxConcurrent)) {
+    await executeTask(task);
   }
 
   await db.sql.end();
@@ -65,29 +65,28 @@ if (command === "dispatch-all") {
 if (command === "run-tonight") {
   console.log("[scheduler] 夜间批量执行模式");
   const startTime = new Date();
-  const reqs = await db.getCompiledRequirements();
+  const tasks = await db.getPendingTasks();
 
-  if (reqs.length === 0) {
-    console.log("[scheduler] 没有待处理的需求");
+  if (tasks.length === 0) {
+    console.log("[scheduler] 没有待处理的任务");
     await db.sql.end();
     process.exit(0);
   }
 
-  console.log(`[scheduler] 发现 ${reqs.length} 个待处理需求，开始串行执行...\n`);
-  for (const req of reqs) {
-    console.log(`  - ${req.title} (${req.id.slice(0, 8)})`);
+  console.log(`[scheduler] 发现 ${tasks.length} 个待处理任务，开始串行执行...\n`);
+  for (const task of tasks) {
+    console.log(`  - ${task.title} (${task.id.slice(0, 8)})`);
   }
   console.log("");
 
   const results: BatchResult[] = [];
 
-  for (const req of reqs) {
-    const result = await executeRequirement(req);
+  for (const task of tasks) {
+    const result = await executeTask(task);
     results.push(result);
-    console.log(`\n[scheduler] 进度: ${results.length}/${reqs.length} — ${result.title}: ${result.status}\n`);
+    console.log(`\n[scheduler] 进度: ${results.length}/${tasks.length} — ${result.title}: ${result.status}\n`);
   }
 
-  // Send batch summary notification
   console.log("\n[scheduler] 全部执行完毕，发送汇总通知...");
   await sendBatchSummary(results, startTime);
 
@@ -100,10 +99,10 @@ if (command === "run-tonight") {
 }
 
 if (command === "list") {
-  const reqs = await db.getCompiledRequirements();
-  console.log(`\n待处理的 compiled 需求 (${reqs.length} 个):\n`);
-  for (const req of reqs) {
-    console.log(`  [${req.id.slice(0, 8)}] ${req.title} (项目: ${req.project?.name})`);
+  const tasks = await db.getPendingTasks();
+  console.log(`\n待处理的任务 (${tasks.length} 个):\n`);
+  for (const task of tasks) {
+    console.log(`  [${task.id.slice(0, 8)}] ${task.title} (项目: ${task.project?.name})`);
   }
   await db.sql.end();
   process.exit(0);
@@ -129,17 +128,17 @@ if (!command || command === "serve") {
     }
 
     try {
-      const reqs = await db.getCompiledRequirements();
-      if (reqs.length === 0) return;
+      const tasks = await db.getPendingTasks();
+      if (tasks.length === 0) return;
 
       const available = config.polling.maxConcurrent - runningCount;
-      const batch = reqs.slice(0, available);
+      const batch = tasks.slice(0, available);
 
-      console.log(`[cron] 发现 ${reqs.length} 个待处理需求，本轮处理 ${batch.length} 个`);
+      console.log(`[cron] 发现 ${tasks.length} 个待处理任务，本轮处理 ${batch.length} 个`);
 
-      for (const req of batch) {
+      for (const task of batch) {
         runningCount++;
-        executeRequirement(req)
+        executeTask(task)
           .catch((err) => console.error(`[cron] 执行失败:`, err))
           .finally(() => { runningCount--; });
       }
@@ -149,28 +148,28 @@ if (!command || command === "serve") {
   });
 
   // HTTP API for manual dispatch
-  app.post("/dispatch/:requirementId", async (req, res) => {
-    const { requirementId } = req.params;
+  app.post("/dispatch/:taskId", async (req, res) => {
+    const { taskId } = req.params;
 
     if (runningCount >= config.polling.maxConcurrent) {
       res.status(429).json({ error: "达到并发上限" });
       return;
     }
 
-    const reqs = await db.getCompiledRequirements();
-    const target = reqs.find((r) => r.id === requirementId);
+    const tasks = await db.getPendingTasks();
+    const target = tasks.find((t) => t.id === taskId);
 
     if (!target) {
-      res.status(404).json({ error: "未找到待处理需求" });
+      res.status(404).json({ error: "未找到待处理任务" });
       return;
     }
 
     runningCount++;
-    executeRequirement(target)
+    executeTask(target)
       .catch((err) => console.error(`[http] 执行失败:`, err))
       .finally(() => { runningCount--; });
 
-    res.json({ message: "已派发", requirementId, branch: `${config.git.branchPrefix}req-${requirementId.slice(0, 8)}` });
+    res.json({ message: "已派发", taskId, branch: `${config.git.branchPrefix}task-${taskId.slice(0, 8)}` });
   });
 
   app.get("/status", (_req, res) => {
@@ -185,7 +184,7 @@ if (!command || command === "serve") {
   const PORT = process.env.SCHEDULER_PORT || 3001;
   app.listen(PORT, () => {
     console.log(`[scheduler] HTTP 接口: http://localhost:${PORT}`);
-    console.log(`[scheduler] POST /dispatch/:id — 手动派发`);
+    console.log(`[scheduler] POST /dispatch/:taskId — 手动派发`);
     console.log(`[scheduler] GET /status — 查看状态`);
     console.log("");
   });

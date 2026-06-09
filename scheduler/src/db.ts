@@ -1,5 +1,5 @@
 import { config } from "./config.js";
-import type { SchedulerJob, JobStatus, WitRequirement } from "./types.js";
+import type { SchedulerJob, JobStatus, WitTask } from "./types.js";
 
 const witUrl = config.wit.baseUrl;
 
@@ -21,7 +21,7 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
 function mapJobRow(row: Record<string, unknown>): SchedulerJob {
   return {
     id: row.id as string,
-    requirementId: (row.requirementId ?? row.requirement_id) as string,
+    taskId: (row.taskId ?? row.task_id) as string,
     status: (row.status ?? "pending") as JobStatus,
     branchName: (row.branchName ?? row.branch_name) as string | null,
     executionPlan: (row.executionPlan ?? row.execution_plan) as SchedulerJob["executionPlan"],
@@ -39,11 +39,11 @@ function mapJobRow(row: Record<string, unknown>): SchedulerJob {
 }
 
 /**
- * Fetch pending compiled requirements from WIT.
+ * Fetch pending tasks from WIT.
  */
-export async function getCompiledRequirements(): Promise<WitRequirement[]> {
+export async function getPendingTasks(): Promise<WitTask[]> {
   const url = "/api/scheduler/pending";
-  console.log(`[db] 拉取需求: ${apiUrl(url)}`);
+  console.log(`[db] 拉取待执行任务: ${apiUrl(url)}`);
 
   const resp = await apiFetch(url);
   if (!resp.ok) {
@@ -51,14 +51,13 @@ export async function getCompiledRequirements(): Promise<WitRequirement[]> {
   }
 
   const data = await resp.json();
-  const rows = data.requirements || [];
+  const rows = data.tasks || [];
 
   return rows.map((row: Record<string, unknown>) => ({
     id: row.id as string,
-    projectId: (row.project as Record<string, unknown>)?.id as string || "",
     title: row.title as string,
     status: row.status as string,
-    cursorInstructions: row.cursorInstructions as string | null,
+    cursorInstruction: row.cursorInstruction as string | null,
     project: row.project
       ? {
           id: (row.project as Record<string, unknown>).id as string,
@@ -71,16 +70,19 @@ export async function getCompiledRequirements(): Promise<WitRequirement[]> {
   }));
 }
 
+/** @deprecated Use getPendingTasks instead */
+export const getCompiledRequirements = getPendingTasks;
+
 /**
  * Create a new scheduler job (or reset existing one).
  */
 export async function createJob(
-  requirementId: string,
+  taskId: string,
   branchName: string,
 ): Promise<SchedulerJob> {
   const resp = await apiFetch("/api/scheduler/jobs", {
     method: "POST",
-    body: JSON.stringify({ requirementId, branchName }),
+    body: JSON.stringify({ taskId, branchName }),
   });
 
   if (!resp.ok) {
@@ -168,17 +170,17 @@ export async function markJobFailed(
 }
 
 /**
- * Notify WIT that a requirement has been completed/failed.
+ * Notify WIT that a task has been completed/failed.
  */
 export async function notifyWitComplete(
-  requirementId: string,
+  taskId: string,
   status: "done" | "failed",
   extra: { branch?: string; grade?: string; summary?: string; errorMessage?: string } = {},
 ): Promise<void> {
   try {
     const resp = await apiFetch("/api/scheduler/complete", {
       method: "POST",
-      body: JSON.stringify({ requirementId, status, ...extra }),
+      body: JSON.stringify({ taskId, status, ...extra }),
     });
     if (!resp.ok) {
       console.warn(`[db] WIT complete 回调失败: ${resp.status}`);

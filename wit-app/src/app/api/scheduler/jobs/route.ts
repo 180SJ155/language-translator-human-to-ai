@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {schedulerJobs} from "@/lib/db/schema";
+import {schedulerJobs, tasks} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 
 /**
@@ -10,26 +10,32 @@ import {eq} from "drizzle-orm";
  */
 export async function POST(request: Request) {
   const body = await request.json();
-  const {requirementId, branchName} = body;
+  const {taskId, branchName} = body;
 
-  if (!requirementId || !branchName) {
+  if (!taskId || !branchName) {
     return NextResponse.json(
-      {error: "requirementId and branchName are required"},
+      {error: "taskId and branchName are required"},
       {status: 400},
     );
   }
 
+  // Mark task as in_progress
+  await db
+    .update(tasks)
+    .set({status: "in_progress"})
+    .where(eq(tasks.id, taskId));
+
   const [row] = await db
     .insert(schedulerJobs)
     .values({
-      requirementId,
+      taskId,
       branchName,
       status: "pending",
       startedAt: new Date(),
       attemptCount: 0,
     })
     .onConflictDoUpdate({
-      target: schedulerJobs.requirementId,
+      target: schedulerJobs.taskId,
       set: {
         status: "pending",
         branchName,
@@ -49,17 +55,17 @@ export async function POST(request: Request) {
 }
 
 /**
- * GET /api/scheduler/jobs?requirementId=xxx
+ * GET /api/scheduler/jobs?taskId=xxx
  *
- * List jobs, optionally filtered by requirementId.
+ * List jobs, optionally filtered by taskId.
  */
 export async function GET(request: Request) {
   const {searchParams} = new URL(request.url);
-  const requirementId = searchParams.get("requirementId");
+  const taskId = searchParams.get("taskId");
 
   const query = db.select().from(schedulerJobs).orderBy(schedulerJobs.createdAt);
-  const rows = requirementId
-    ? await query.where(eq(schedulerJobs.requirementId, requirementId))
+  const rows = taskId
+    ? await query.where(eq(schedulerJobs.taskId, taskId))
     : await query;
 
   return NextResponse.json(rows);

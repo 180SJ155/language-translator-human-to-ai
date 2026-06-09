@@ -14,6 +14,9 @@ import {
   Loader2,
   CheckCircle,
   Square,
+  GitBranch,
+  AlertCircle,
+  RotateCcw,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
 
@@ -22,18 +25,32 @@ interface AcceptanceItem {
   done: boolean;
 }
 
+interface SchedulerJob {
+  id: string;
+  status: string;
+  branchName: string | null;
+  reviewGrade: string | null;
+  resultSummary: string | null;
+  errorMessage: string | null;
+  attemptCount: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
 interface Task {
   id: string;
   title: string;
   cursorInstruction: string | null;
   acceptanceCriteria: AcceptanceItem[] | null;
-  status: "pending" | "in_progress" | "completed";
+  status: "pending" | "in_progress" | "ai_completed" | "completed";
+  branchName: string | null;
   orderIndex: number;
   projectId: string;
   projectName: string | null;
   requirementId: string | null;
   requirementTitle: string | null;
   createdAt: string;
+  schedulerJob: SchedulerJob | null;
 }
 
 const STATUS_CONFIG = {
@@ -45,11 +62,18 @@ const STATUS_CONFIG = {
     border: "border-slate-200",
   },
   in_progress: {
-    label: "进行中",
+    label: "AI执行中",
     icon: Loader2,
     color: "text-blue-600",
     bg: "bg-blue-50",
     border: "border-blue-200",
+  },
+  ai_completed: {
+    label: "AI已完成",
+    icon: AlertCircle,
+    color: "text-amber-600",
+    bg: "bg-amber-50",
+    border: "border-amber-200",
   },
   completed: {
     label: "已完成",
@@ -59,6 +83,13 @@ const STATUS_CONFIG = {
     border: "border-emerald-200",
   },
 } as const;
+
+const GRADE_STYLES: Record<string, string> = {
+  A: "bg-emerald-100 text-emerald-700 border-emerald-200",
+  B: "bg-blue-100 text-blue-700 border-blue-200",
+  C: "bg-amber-100 text-amber-700 border-amber-200",
+  D: "bg-red-100 text-red-700 border-red-200",
+};
 
 export default function TaskDetailPage({
   params,
@@ -70,6 +101,7 @@ export default function TaskDetailPage({
   const [task, setTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
+  const [branchCopied, setBranchCopied] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [updatingCriteria, setUpdatingCriteria] = useState(false);
@@ -108,6 +140,13 @@ export default function TaskDetailPage({
     await copyToClipboard(task.cursorInstruction);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  }
+
+  async function handleBranchCopy() {
+    if (!task?.branchName) return;
+    await copyToClipboard(`git checkout ${task.branchName}`);
+    setBranchCopied(true);
+    setTimeout(() => setBranchCopied(false), 2000);
   }
 
   async function handleCriteriaToggle(index: number) {
@@ -156,6 +195,7 @@ export default function TaskDetailPage({
   const StatusIcon = statusCfg.icon;
   const criteria = task.acceptanceCriteria ?? [];
   const doneCnt = criteria.filter((c) => c.done).length;
+  const job = task.schedulerJob;
 
   return (
     <div className="flex flex-col" style={{height: "calc(100vh - 88px)"}}>
@@ -261,9 +301,77 @@ export default function TaskDetailPage({
 
         {/* Sidebar */}
         <div className="flex w-64 min-h-0 shrink-0 flex-col gap-3">
+          {/* Branch info — only shown when ai_completed or has branch */}
+          {task.branchName && (
+            <div className="shrink-0 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <h3 className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-amber-700">
+                <GitBranch className="h-3.5 w-3.5" />
+                分支信息
+              </h3>
+              <button
+                onClick={handleBranchCopy}
+                className="flex w-full items-center gap-2 rounded-lg border border-amber-200 bg-white px-3 py-2 text-left transition-colors hover:bg-amber-50"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-amber-800">
+                  {task.branchName}
+                </span>
+                {branchCopied ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                )}
+              </button>
+              <p className="mt-2 text-[10px] text-amber-600">
+                点击复制 git checkout 命令
+              </p>
+            </div>
+          )}
+
+          {/* Scheduler job info */}
+          {job && (
+            <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
+                AI 执行信息
+              </h3>
+              <div className="flex flex-col gap-2 text-[12px]">
+                {job.reviewGrade && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">评级</span>
+                    <span
+                      className={cn(
+                        "rounded-full border px-2 py-0.5 text-[11px] font-bold",
+                        GRADE_STYLES[job.reviewGrade] ??
+                          "bg-slate-100 text-slate-600 border-slate-200",
+                      )}
+                    >
+                      {job.reviewGrade}
+                    </span>
+                  </div>
+                )}
+                {job.attemptCount > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">迭代次数</span>
+                    <span className="font-medium text-slate-700">
+                      {job.attemptCount}
+                    </span>
+                  </div>
+                )}
+                {job.resultSummary && (
+                  <div className="mt-1 rounded-lg bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
+                    {job.resultSummary}
+                  </div>
+                )}
+                {job.errorMessage && (
+                  <div className="mt-1 rounded-lg bg-red-50 p-2.5 text-[11px] leading-relaxed text-red-600">
+                    {job.errorMessage}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Acceptance Checklist — flex-1, content scrolls inside */}
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-4">
-            {/* Header — fixed */}
             <div className="mb-3 flex shrink-0 items-center justify-between">
               <h3 className="text-[13px] font-semibold text-slate-700">
                 验收清单
@@ -279,7 +387,6 @@ export default function TaskDetailPage({
               <p className="text-[12px] text-slate-400">暂无验收清单</p>
             ) : (
               <>
-                {/* Progress bar — fixed */}
                 <div className="mb-3 h-1.5 w-full shrink-0 overflow-hidden rounded-full bg-slate-100">
                   <div
                     className="h-full rounded-full bg-emerald-500 transition-all duration-300"
@@ -288,7 +395,6 @@ export default function TaskDetailPage({
                     }}
                   />
                 </div>
-                {/* Items list — scrollable */}
                 <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
                   {criteria.map((item, idx) => (
                     <button
@@ -337,32 +443,64 @@ export default function TaskDetailPage({
             <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
               状态切换
             </h3>
-            <div className="flex flex-col gap-2">
-              {(
-                ["pending", "in_progress", "completed"] as Task["status"][]
-              ).map((s) => {
-                const cfg = STATUS_CONFIG[s];
-                const Icon = cfg.icon;
-                const isActive = task.status === s;
-                return (
-                  <button
-                    key={s}
-                    disabled={updatingStatus || isActive}
-                    onClick={() => handleStatusChange(s)}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition-all",
-                      isActive
-                        ? cn(cfg.bg, cfg.border, cfg.color)
-                        : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50",
-                      updatingStatus && "cursor-not-allowed opacity-60",
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {cfg.label}
-                  </button>
-                );
-              })}
-            </div>
+            {task.status === "ai_completed" ? (
+              <div className="flex flex-col gap-2">
+                <button
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusChange("completed")}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-medium text-emerald-700 transition-all hover:bg-emerald-100",
+                    updatingStatus && "cursor-not-allowed opacity-60",
+                  )}
+                >
+                  <CheckCircle className="h-3.5 w-3.5" />
+                  审核通过
+                </button>
+                <button
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusChange("pending")}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-medium text-slate-600 transition-all hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700",
+                    updatingStatus && "cursor-not-allowed opacity-60",
+                  )}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  驳回重做
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                {(
+                  [
+                    "pending",
+                    "in_progress",
+                    "ai_completed",
+                    "completed",
+                  ] as Task["status"][]
+                ).map((s) => {
+                  const cfg = STATUS_CONFIG[s];
+                  const Icon = cfg.icon;
+                  const isActive = task.status === s;
+                  return (
+                    <button
+                      key={s}
+                      disabled={updatingStatus || isActive}
+                      onClick={() => handleStatusChange(s)}
+                      className={cn(
+                        "flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition-all",
+                        isActive
+                          ? cn(cfg.bg, cfg.border, cfg.color)
+                          : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50",
+                        updatingStatus && "cursor-not-allowed opacity-60",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      {cfg.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </div>

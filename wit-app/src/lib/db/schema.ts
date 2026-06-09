@@ -34,6 +34,7 @@ export const conversationRoleEnum = pgEnum("conversation_role", [
 export const taskStatusEnum = pgEnum("task_status", [
   "pending",
   "in_progress",
+  "ai_completed",
   "completed",
 ]);
 
@@ -174,6 +175,7 @@ export const tasks = pgTable("tasks", {
     .$type<{text: string; done: boolean}[]>()
     .default([]),
   status: taskStatusEnum("status").default("pending").notNull(),
+  branchName: text("branch_name"),
   orderIndex: integer("order_index").default(0).notNull(),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
@@ -214,10 +216,10 @@ export const schedulerJobStatusEnum = pgEnum("scheduler_job_status", [
 
 export const schedulerJobs = pgTable("scheduler_jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
-  requirementId: uuid("requirement_id")
+  taskId: uuid("task_id")
     .notNull()
     .unique()
-    .references(() => requirements.id, {onDelete: "cascade"}),
+    .references(() => tasks.id, {onDelete: "cascade"}),
   status: schedulerJobStatusEnum("status").default("pending").notNull(),
   branchName: text("branch_name"),
   executionPlan: jsonb("execution_plan"),

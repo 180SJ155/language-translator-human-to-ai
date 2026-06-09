@@ -6,14 +6,16 @@ export interface WitProject {
   fileTree: string | null;
 }
 
-export interface WitRequirement {
+export interface WitTask {
   id: string;
-  projectId: string;
   title: string;
   status: string;
-  cursorInstructions: string | null;
+  cursorInstruction: string | null;
   project?: WitProject;
 }
+
+/** @deprecated Use WitTask instead — kept for backward compatibility */
+export type WitRequirement = WitTask;
 
 export interface ExecutionPlan {
   title: string;
@@ -56,7 +58,7 @@ export type JobStatus =
 
 export interface SchedulerJob {
   id: string;
-  requirementId: string;
+  taskId: string;
   status: JobStatus;
   branchName: string | null;
   executionPlan: ExecutionPlan | null;

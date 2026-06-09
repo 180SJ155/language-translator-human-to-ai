@@ -14,6 +14,7 @@ import {
   ChevronRight,
   FolderOpen,
   ArrowRight,
+  GitBranch,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
 
@@ -21,7 +22,8 @@ interface Task {
   id: string;
   title: string;
   cursorInstruction: string | null;
-  status: "pending" | "in_progress" | "completed";
+  status: "pending" | "in_progress" | "ai_completed" | "completed";
+  branchName: string | null;
   orderIndex: number;
   projectId: string;
   projectName: string | null;
@@ -51,7 +53,7 @@ const COLUMNS = [
   },
   {
     key: "in_progress" as const,
-    label: "进行中",
+    label: "AI执行中",
     icon: (
       <svg
         width="14"
@@ -67,6 +69,26 @@ const COLUMNS = [
     ),
     countCls: "bg-blue-100 text-blue-700",
     labelCls: "text-blue-600",
+  },
+  {
+    key: "ai_completed" as const,
+    label: "AI已完成",
+    icon: (
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="#F59E0B"
+        strokeWidth="2"
+      >
+        <circle cx="12" cy="12" r="10" />
+        <polyline points="16 12 12 8 8 12" />
+        <line x1="12" y1="16" x2="12" y2="8" />
+      </svg>
+    ),
+    countCls: "bg-amber-100 text-amber-700",
+    labelCls: "text-amber-600",
   },
   {
     key: "completed" as const,
@@ -117,6 +139,32 @@ function CopyButton({text}: {text: string | null}) {
   );
 }
 
+function BranchBadge({branch}: {branch: string}) {
+  const [copied, setCopied] = useState(false);
+  async function handleCopy() {
+    await copyToClipboard(`git checkout ${branch}`);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  return (
+    <button
+      onClick={handleCopy}
+      className="mb-3 flex w-full items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-left transition-colors hover:bg-amber-100"
+      title="点击复制 git checkout 命令"
+    >
+      <GitBranch className="h-3 w-3 shrink-0 text-amber-600" />
+      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-amber-700">
+        {branch}
+      </span>
+      {copied ? (
+        <Check className="h-3 w-3 shrink-0 text-emerald-600" />
+      ) : (
+        <Copy className="h-3 w-3 shrink-0 text-amber-500" />
+      )}
+    </button>
+  );
+}
+
 function KanbanCard({
   task,
   onStatusChange,
@@ -128,6 +176,7 @@ function KanbanCard({
 }) {
   const isCompleted = task.status === "completed";
   const isInProgress = task.status === "in_progress";
+  const isAiCompleted = task.status === "ai_completed";
 
   return (
     <div
@@ -135,7 +184,9 @@ function KanbanCard({
         "group rounded-xl border bg-white px-4 py-3.5 transition-all hover:shadow-md",
         isInProgress
           ? "border-l-[3px] border-l-blue-500 border-t-slate-200 border-r-slate-200 border-b-slate-200"
-          : "border-slate-200",
+          : isAiCompleted
+            ? "border-l-[3px] border-l-amber-500 border-t-slate-200 border-r-slate-200 border-b-slate-200"
+            : "border-slate-200",
         isCompleted && "opacity-75",
       )}
     >
@@ -163,7 +214,11 @@ function KanbanCard({
         </div>
       )}
 
-      {task.cursorInstruction && !isCompleted && (
+      {task.branchName && isAiCompleted && (
+        <BranchBadge branch={task.branchName} />
+      )}
+
+      {task.cursorInstruction && !isCompleted && !isAiCompleted && (
         <div className="mb-3 max-h-14 overflow-hidden rounded-md bg-slate-50 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-slate-400 line-clamp-3">
           {task.cursorInstruction}
         </div>
@@ -176,10 +231,10 @@ function KanbanCard({
           onChange={(e) => onStatusChange(task.id, e.target.value)}
         >
           <option value="pending">待执行</option>
-          <option value="in_progress">进行中</option>
+          <option value="in_progress">AI执行中</option>
+          <option value="ai_completed">AI已完成</option>
           <option value="completed">已完成</option>
         </select>
-        {/* Actions: consistent with list view */}
         <div className="flex items-center gap-1.5">
           <CopyButton text={task.cursorInstruction} />
           <Link
@@ -198,7 +253,8 @@ function KanbanCard({
 
 const STATUS_BADGE: Record<string, {label: string; cls: string}> = {
   pending: {label: "待执行", cls: "bg-slate-100 text-slate-600"},
-  in_progress: {label: "进行中", cls: "bg-blue-100 text-blue-700"},
+  in_progress: {label: "AI执行中", cls: "bg-blue-100 text-blue-700"},
+  ai_completed: {label: "AI已完成", cls: "bg-amber-100 text-amber-700"},
   completed: {label: "已完成", cls: "bg-emerald-100 text-emerald-700"},
 };
 
@@ -499,7 +555,8 @@ function TasksInner() {
             >
               <option value="">全部状态</option>
               <option value="pending">待执行</option>
-              <option value="in_progress">进行中</option>
+              <option value="in_progress">AI执行中</option>
+              <option value="ai_completed">AI已完成</option>
               <option value="completed">已完成</option>
             </select>
           )}
@@ -518,7 +575,7 @@ function TasksInner() {
       {/* ── KANBAN VIEW ── */}
       {view === "kanban" && (
         // Task 4: overflow-hidden on grid container + each column flex-col overflow-hidden
-        <div className="grid min-h-0 flex-1 grid-cols-3 gap-4 overflow-hidden">
+        <div className="grid min-h-0 flex-1 grid-cols-4 gap-3 overflow-hidden">
           {COLUMNS.map((col) => {
             const colTasks = filteredTasks
               .filter((t) => t.status === col.key)

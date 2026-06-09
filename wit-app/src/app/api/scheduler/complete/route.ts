@@ -1,10 +1,10 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {requirements, schedulerJobs} from "@/lib/db/schema";
+import {tasks, schedulerJobs} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 
 interface CompleteBody {
-  requirementId: string;
+  taskId: string;
   status: "done" | "failed";
   branch?: string;
   grade?: string;
@@ -15,9 +15,9 @@ interface CompleteBody {
 /**
  * POST /api/scheduler/complete
  *
- * Called by the scheduler after a requirement has been processed.
- * Updates or creates the scheduler_jobs record and optionally
- * updates the requirement status.
+ * Called by the scheduler after a task has been processed.
+ * Updates or creates the scheduler_jobs record and updates
+ * the task status / branch info accordingly.
  */
 export async function POST(request: Request) {
   let body: CompleteBody;
@@ -27,11 +27,11 @@ export async function POST(request: Request) {
     return NextResponse.json({error: "Invalid JSON"}, {status: 400});
   }
 
-  const {requirementId, status, branch, grade, summary, errorMessage} = body;
+  const {taskId, status, branch, grade, summary, errorMessage} = body;
 
-  if (!requirementId || !status) {
+  if (!taskId || !status) {
     return NextResponse.json(
-      {error: "requirementId and status are required"},
+      {error: "taskId and status are required"},
       {status: 400},
     );
   }
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
   await db
     .insert(schedulerJobs)
     .values({
-      requirementId,
+      taskId,
       status,
       branchName: branch ?? null,
       reviewGrade: grade ?? null,
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       finishedAt: new Date(),
     })
     .onConflictDoUpdate({
-      target: schedulerJobs.requirementId,
+      target: schedulerJobs.taskId,
       set: {
         status,
         branchName: branch ?? null,
@@ -68,8 +68,22 @@ export async function POST(request: Request) {
       },
     });
 
-  // If done, optionally mark the requirement status (keep as "compiled" — don't change)
-  // The user will manually verify and update status after reviewing the branch
+  // Update task status and branch
+  if (status === "done") {
+    await db
+      .update(tasks)
+      .set({
+        status: "ai_completed",
+        branchName: branch ?? null,
+      })
+      .where(eq(tasks.id, taskId));
+  } else {
+    // On failure, reset to pending so it can be retried
+    await db
+      .update(tasks)
+      .set({status: "pending"})
+      .where(eq(tasks.id, taskId));
+  }
 
-  return NextResponse.json({ok: true, requirementId, status});
+  return NextResponse.json({ok: true, taskId, status});
 }

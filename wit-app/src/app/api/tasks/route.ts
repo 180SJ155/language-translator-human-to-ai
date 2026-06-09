@@ -5,7 +5,7 @@ import {db} from "@/lib/db";
 import {tasks, projects, outputs, requirements, userProjects} from "@/lib/db/schema";
 import {eq, asc, inArray} from "drizzle-orm";
 
-// GET /api/tasks — list all tasks with project name and requirementId/title
+// GET /api/tasks — list all tasks with project name, requirementId/title, and branch
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
@@ -33,6 +33,7 @@ export async function GET() {
       title: tasks.title,
       cursorInstruction: tasks.cursorInstruction,
       status: tasks.status,
+      branchName: tasks.branchName,
       orderIndex: tasks.orderIndex,
       projectId: tasks.projectId,
       projectName: projects.name,
