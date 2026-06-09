@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Settings,
   Users,
+  Activity,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 
@@ -29,7 +30,10 @@ const navSections = [
   },
   {
     title: "执行",
-    items: [{label: "任务看板", href: "/tasks", icon: LayoutGrid}],
+    items: [
+      {label: "任务看板", href: "/tasks", icon: LayoutGrid},
+      {label: "调度中心", href: "/scheduler", icon: Activity},
+    ],
   },
   {
     title: "系统设置",

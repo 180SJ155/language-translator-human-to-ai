@@ -93,7 +93,8 @@ EXTRACTED_PATH="$TMP_EXTRACT/$EXTRACTED"
 
 # 保留现有的 .env.production，不被新文件覆盖
 mkdir -p "$DEPLOY_DIR"
-rsync -a \
+# --delete 确保删除目标目录中在新版本里已不存在的旧文件（如 middleware.ts → proxy.ts 改名）
+rsync -a --delete \
     --exclude=".env.production" \
     "$EXTRACTED_PATH/" "$DEPLOY_DIR/"
 

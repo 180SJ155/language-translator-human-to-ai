@@ -1,7 +1,7 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {tasks, schedulerJobs} from "@/lib/db/schema";
-import {eq} from "drizzle-orm";
+import {eq, desc} from "drizzle-orm";
 
 interface CompleteBody {
   taskId: string;
@@ -16,8 +16,7 @@ interface CompleteBody {
  * POST /api/scheduler/complete
  *
  * Called by the scheduler after a task has been processed.
- * Updates or creates the scheduler_jobs record and updates
- * the task status / branch info accordingly.
+ * Finds the latest scheduler_job for the task and updates it.
  */
 export async function POST(request: Request) {
   let body: CompleteBody;
@@ -43,21 +42,18 @@ export async function POST(request: Request) {
     );
   }
 
-  // Upsert scheduler_jobs
-  await db
-    .insert(schedulerJobs)
-    .values({
-      taskId,
-      status,
-      branchName: branch ?? null,
-      reviewGrade: grade ?? null,
-      resultSummary: summary ?? null,
-      errorMessage: errorMessage ?? null,
-      finishedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: schedulerJobs.taskId,
-      set: {
+  // Find the latest scheduler_job for this task
+  const [latestJob] = await db
+    .select({id: schedulerJobs.id})
+    .from(schedulerJobs)
+    .where(eq(schedulerJobs.taskId, taskId))
+    .orderBy(desc(schedulerJobs.createdAt))
+    .limit(1);
+
+  if (latestJob) {
+    await db
+      .update(schedulerJobs)
+      .set({
         status,
         branchName: branch ?? null,
         reviewGrade: grade ?? null,
@@ -65,8 +61,9 @@ export async function POST(request: Request) {
         errorMessage: errorMessage ?? null,
         finishedAt: new Date(),
         updatedAt: new Date(),
-      },
-    });
+      })
+      .where(eq(schedulerJobs.id, latestJob.id));
+  }
 
   // Update task status and branch
   if (status === "done") {

@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 调度中心</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 10; }
+    .main { margin-left: 240px; flex: 1; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; position: sticky; top: 0; z-index: 5; }
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .breadcrumb a { color: #64748B; text-decoration: none; }
+    .breadcrumb .current { color: #1E293B; font-weight: 500; }
+    .breadcrumb .sep { color: #CBD5E1; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+    /* Sidebar */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-logo span { font-size: 16px; font-weight: 600; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section { margin-bottom: 24px; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 1px; padding: 0 12px; margin-bottom: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; transition: all 0.15s; font-size: 14px; }
+    .nav-item:hover { background: #334155; color: #fff; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .sidebar-footer { padding: 16px; border-top: 1px solid #334155; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-avatar { width: 32px; height: 32px; background: #475569; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    /* Common */
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-secondary { background: #fff; color: #1E293B; border: 1px solid #E2E8F0; }
+    .btn-secondary:hover { background: #F8FAFC; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .badge-yellow { background: #FEF3C7; color: #92400E; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    .badge-gray { background: #F1F5F9; color: #475569; }
+    .badge-amber { background: #FEF3C7; color: #92400E; }
+
+    /* Grade badges */
+    .grade-wrap { position: relative; display: inline-flex; align-items: center; }
+    .grade { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: help; }
+    .grade-a { background: #D1FAE5; color: #065F46; border: 1px solid #A7F3D0; }
+    .grade-b { background: #DBEAFE; color: #1D4ED8; border: 1px solid #93C5FD; }
+    .grade-c { background: #FEF3C7; color: #92400E; border: 1px solid #FDE68A; }
+    .grade-d { background: #FEE2E2; color: #991B1B; border: 1px solid #FECACA; }
+
+    /* Grade tooltip */
+    .grade-tooltip { display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); background: #1E293B; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; white-space: nowrap; z-index: 20; pointer-events: none; line-height: 1.6; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+    .grade-tooltip::after { content: ''; position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #1E293B; }
+    .grade-tooltip-title { font-weight: 600; margin-bottom: 4px; }
+    .grade-tooltip-desc { color: #CBD5E1; font-weight: 400; }
+    .grade-wrap:hover .grade-tooltip { display: block; }
+
+    /* Stats cards */
+    .stats-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); padding: 20px 24px; display: flex; align-items: center; gap: 16px; }
+    .stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .stat-icon svg { width: 24px; height: 24px; }
+    .stat-icon.slate { background: #F1F5F9; color: #475569; }
+    .stat-icon.blue { background: #DBEAFE; color: #2563EB; }
+    .stat-icon.emerald { background: #D1FAE5; color: #10B981; }
+    .stat-icon.red { background: #FEE2E2; color: #EF4444; }
+    .stat-number { font-size: 28px; font-weight: 700; line-height: 1; }
+    .stat-label { font-size: 13px; color: #64748B; margin-top: 4px; }
+
+    /* Table */
+    .table-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); overflow: hidden; }
+    .table-toolbar { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #F1F5F9; }
+    .filter-select { padding: 7px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; color: #64748B; background: #fff; cursor: pointer; }
+    .filter-select:focus { border-color: #2563EB; outline: none; }
+    .search-input { display: flex; align-items: center; gap: 6px; border: 1px solid #E2E8F0; border-radius: 8px; padding: 7px 12px; background: #fff; }
+    .search-input svg { width: 14px; height: 14px; color: #94A3B8; flex-shrink: 0; }
+    .search-input input { border: none; outline: none; font-size: 13px; width: 200px; color: #1E293B; }
+    .search-input input::placeholder { color: #94A3B8; }
+
+    /* Task table */
+    .task-table { width: 100%; border-collapse: collapse; }
+    .task-table thead th { padding: 12px 20px; text-align: left; font-size: 12px; font-weight: 500; color: #64748B; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; white-space: nowrap; }
+    .task-table thead th:first-child { padding-left: 20px; }
+    .task-table tbody tr { border-bottom: 1px solid #F1F5F9; transition: background 0.15s; }
+    .task-table tbody tr:hover { background: #F8FAFC; }
+    .task-table tbody tr:last-child { border-bottom: none; }
+    .task-table td { padding: 14px 20px; vertical-align: top; }
+    .task-table td:first-child { padding-left: 20px; }
+
+    .task-name { font-size: 13px; font-weight: 500; line-height: 1.5; color: #1E293B; }
+    .task-sub { font-size: 12px; color: #94A3B8; margin-top: 4px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .task-sub-item { display: flex; align-items: center; gap: 4px; }
+    .task-project { font-size: 13px; color: #64748B; }
+    .task-status-cell { display: flex; align-items: center; }
+    .schedule-status { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+    .schedule-status svg { width: 16px; height: 16px; flex-shrink: 0; }
+    .schedule-status.slate { color: #64748B; }
+    .schedule-status.blue { color: #2563EB; }
+    .schedule-status.red { color: #EF4444; }
+    .schedule-status.emerald { color: #10B981; }
+    .task-error { font-size: 12px; color: #EF4444; margin-top: 4px; background: #FEF2F2; padding: 4px 8px; border-radius: 4px; display: inline-block; font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; }
+    .row-actions { display: flex; align-items: center; gap: 6px; }
+
+    .detail-link { font-size: 13px; color: #2563EB; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .detail-link:hover { text-decoration: underline; }
+
+    /* Expanded detail panel */
+    .expanded-detail { background: #F8FAFC; border-top: 1px solid #E2E8F0; }
+    .expanded-detail-inner { padding: 20px 24px; }
+    .detail-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+    .detail-title { font-size: 15px; font-weight: 600; color: #1E293B; }
+    .detail-close { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #64748B; transition: all 0.15s; }
+    .detail-close:hover { background: #F1F5F9; color: #1E293B; }
+
+    .history-card { background: #fff; border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px 20px; margin-bottom: 10px; }
+    .history-card:last-child { margin-bottom: 0; }
+    .history-card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+    .history-index { font-size: 13px; font-weight: 700; color: #334155; }
+    .history-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .history-dot.red { background: #EF4444; }
+    .history-dot.emerald { background: #10B981; }
+    .history-status { font-size: 13px; font-weight: 500; }
+    .history-status.red { color: #EF4444; }
+    .history-status.emerald { color: #10B981; }
+    .history-time { font-size: 12px; color: #94A3B8; display: flex; align-items: center; gap: 6px; }
+    .history-duration { font-size: 12px; color: #64748B; background: #F1F5F9; padding: 2px 8px; border-radius: 4px; }
+    .history-body { font-size: 13px; color: #64748B; margin-top: 6px; }
+    .history-error { color: #EF4444; font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 12px; background: #FEF2F2; padding: 6px 10px; border-radius: 6px; margin-top: 6px; }
+    .history-summary { color: #475569; line-height: 1.6; }
+    .history-links { display: flex; gap: 16px; margin-top: 8px; }
+    .history-link { font-size: 12px; color: #2563EB; text-decoration: none; cursor: pointer; }
+    .history-link:hover { text-decoration: underline; }
+
+    /* Pagination */
+    .pagination { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-top: 1px solid #E2E8F0; }
+    .pagination-info { font-size: 13px; color: #64748B; }
+    .pagination-pages { display: flex; align-items: center; gap: 4px; }
+    .page-btn { width: 32px; height: 32px; border-radius: 6px; border: 1px solid #E2E8F0; background: #fff; font-size: 13px; color: #64748B; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.15s; }
+    .page-btn:hover { border-color: #93C5FD; color: #2563EB; }
+    .page-btn.active { background: #2563EB; color: #fff; border-color: #2563EB; }
+
+    /* Spin animation */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .icon-spin { animation: spin 1s linear infinite; }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">W</div>
+        <span>WIT 翻译器</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">工作台</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            首页概览
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">项目管理</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+            全部项目
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">需求</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            需求列表
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">执行</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            任务看板
+          </a>
+          <a class="nav-item active" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            调度中心
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">系统设置</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+            用户管理
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">PM</div>
+          <div>
+            <div style="font-size:13px;font-weight:500;">产品经理</div>
+            <div style="font-size:11px;color:#94A3B8;">PM@company.com</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main -->
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">
+          <a href="#">WIT</a>
+          <span class="sep">/</span>
+          <a href="#">执行</a>
+          <span class="sep">/</span>
+          <span class="current">调度中心</span>
+        </div>
+        <div class="topbar-actions">
+        </div>
+      </div>
+
+      <div style="padding: 24px;">
+        <h1 style="font-size: 24px; font-weight: 700; margin-bottom: 4px;">调度中心</h1>
+        <p style="font-size: 14px; color: #64748B; margin-bottom: 24px;">管理任务调度与执行状态，追踪 AI 代码生成进度</p>
+
+        <!-- Stats Cards -->
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-icon slate">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div>
+              <div class="stat-number">5</div>
+              <div class="stat-label">待调度</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon blue">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+            </div>
+            <div>
+              <div class="stat-number">3</div>
+              <div class="stat-label">执行中</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon emerald">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            </div>
+            <div>
+              <div class="stat-number">8</div>
+              <div class="stat-label">已完成</div>
+            </div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+            </div>
+            <div>
+              <div class="stat-number">4</div>
+              <div class="stat-label">执行失败</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Task Table -->
+        <div class="table-card">
+          <div class="table-toolbar">
+            <select class="filter-select">
+              <option>全部项目</option>
+              <option>智慧水乡新城</option>
+              <option>后台管理系统</option>
+              <option>数据平台</option>
+            </select>
+            <select class="filter-select">
+              <option>全部状态</option>
+              <option>待执行</option>
+              <option>AI执行中</option>
+              <option>AI已完成</option>
+              <option>已完成</option>
+              <option>执行失败</option>
+            </select>
+            <div class="search-input">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input placeholder="搜索任务名称..." />
+            </div>
+            <div style="flex:1;"></div>
+          </div>
+          <table class="task-table">
+            <thead>
+              <tr>
+                <th style="min-width:320px;">任务名称</th>
+                <th style="min-width:120px;">项目</th>
+                <th style="min-width:100px;">任务状态</th>
+                <th style="min-width:120px;">调度状态</th>
+                <th style="min-width:100px;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- Row 1 -->
+              <tr>
+                <td>
+                  <div class="task-name">修复告警视频列表"查看视频"按钮点击后视频无法播放的问题</div>
+                  <div class="task-sub">
+                    <span class="task-sub-item">评级: &mdash;</span>
+                    <span class="task-sub-item">迭代: 0次</span>
+                  </div>
+                </td>
+                <td><span class="task-project">智慧水乡新城</span></td>
+                <td>
+                  <div class="task-status-cell"><span class="badge badge-gray">待执行</span></div>
+                </td>
+                <td>
+                  <div class="schedule-status slate">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    等待调度
+                  </div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="detail-link">详情 &rarr;</a>
+                  </div>
+                </td>
+              </tr>
+              <!-- Row 2 -->
+              <tr>
+                <td>
+                  <div class="task-name">用户登录模块安全加固</div>
+                  <div class="task-sub">
+                    <span class="task-sub-item">评级: &mdash;</span>
+                    <span class="task-sub-item">迭代: 2次</span>
+                    <span class="task-sub-item">开始: 10:30</span>
+                  </div>
+                </td>
+                <td><span class="task-project">后台管理系统</span></td>
+                <td>
+                  <div class="task-status-cell"><span class="badge badge-blue">AI执行中</span></div>
+                </td>
+                <td>
+                  <div class="schedule-status blue">
+                    <svg class="icon-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 11-6.219-8.56"/></svg>
+                    执行中
+                  </div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="detail-link">详情 &rarr;</a>
+                  </div>
+                </td>
+              </tr>
+              <!-- Row 3 (failed, with error) -->
+              <tr>
+                <td>
+                  <div class="task-name">数据导出功能优化</div>
+                  <div class="task-sub">
+                    <span class="task-sub-item">评级: <span class="grade-wrap"><span class="grade grade-c">C</span><span class="grade-tooltip"><div class="grade-tooltip-title">C — 代码质量一般</div><div class="grade-tooltip-desc">存在较多问题，需要较多修改</div></span></span></span>
+                    <span class="task-sub-item">迭代: 3次</span>
+                    <span class="task-sub-item">历史: 2次</span>
+                  </div>
+                  <div class="task-error">Compilation error in module 'utils/export.ts'</div>
+                </td>
+                <td><span class="task-project">数据平台</span></td>
+                <td>
+                  <div class="task-status-cell"><span class="badge badge-gray">待执行</span></div>
+                </td>
+                <td>
+                  <div class="schedule-status red">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    执行失败
+                  </div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="detail-link">详情 &rarr;</a>
+                    <button class="btn btn-primary btn-sm">重新执行</button>
+                  </div>
+                </td>
+              </tr>
+              <!-- Expanded Detail (Row 3) -->
+              <tr>
+                <td colspan="5" style="padding:0;">
+                  <div class="expanded-detail">
+                    <div class="expanded-detail-inner">
+                      <div class="detail-header">
+                        <div class="detail-title">执行历史 (3次)</div>
+                        <button class="detail-close">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                      </div>
+
+                      <!-- History #3 (latest, failed) -->
+                      <div class="history-card">
+                        <div class="history-card-header">
+                          <span class="history-index">#3</span>
+                          <span class="history-dot red"></span>
+                          <span class="history-status red">执行失败</span>
+                          <span class="history-time">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            2026-06-09 14:30 &rarr; 14:35
+                          </span>
+                          <span class="history-duration">耗时: 5分12秒</span>
+                        </div>
+                        <div class="history-body">
+                          <div class="history-error">错误: Compilation error in module 'utils/export.ts'</div>
+                          <div class="history-links">
+                            <a class="history-link">计划: [展开查看]</a>
+                            <a class="history-link">评审报告: [展开查看]</a>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- History #2 (failed) -->
+                      <div class="history-card">
+                        <div class="history-card-header">
+                          <span class="history-index">#2</span>
+                          <span class="history-dot red"></span>
+                          <span class="history-status red">执行失败</span>
+                          <span class="history-time">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            2026-06-08 10:00 &rarr; 10:08
+                          </span>
+                          <span class="history-duration">耗时: 8分30秒</span>
+                        </div>
+                        <div class="history-body">
+                          <div class="history-error">错误: Test suite failed: 3 of 12 tests failed</div>
+                        </div>
+                      </div>
+
+                      <!-- History #1 (done) -->
+                      <div class="history-card">
+                        <div class="history-card-header">
+                          <span class="history-index">#1</span>
+                          <span class="history-dot emerald"></span>
+                          <span class="history-status emerald">评审通过(A)</span>
+                          <span class="history-time">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            2026-06-07 16:00 &rarr; 16:25
+                          </span>
+                          <span class="history-duration">耗时: 25分</span>
+                        </div>
+                        <div class="history-body">
+                          <div class="history-summary">摘要: 实现了数据导出功能，支持 CSV/Excel 格式导出，包含数据筛选和分页导出...</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+              <!-- Row 4 -->
+              <tr>
+                <td>
+                  <div class="task-name">权限管理模块重构</div>
+                  <div class="task-sub">
+                    <span class="task-sub-item">评级: <span class="grade-wrap"><span class="grade grade-a">A</span><span class="grade-tooltip"><div class="grade-tooltip-title">A — 代码质量优秀</div><div class="grade-tooltip-desc">无需修改，可直接合并</div></span></span></span>
+                    <span class="task-sub-item">分支: feat/permission-refactor</span>
+                  </div>
+                </td>
+                <td><span class="task-project">后台管理系统</span></td>
+                <td>
+                  <div class="task-status-cell"><span class="badge badge-amber">AI已完成</span></div>
+                </td>
+                <td>
+                  <div class="schedule-status emerald">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    评审通过
+                  </div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="detail-link">详情 &rarr;</a>
+                  </div>
+                </td>
+              </tr>
+              <!-- Row 5 -->
+              <tr>
+                <td>
+                  <div class="task-name">消息通知系统开发</div>
+                  <div class="task-sub">
+                    <span class="task-sub-item">评级: <span class="grade-wrap"><span class="grade grade-b">B</span><span class="grade-tooltip"><div class="grade-tooltip-title">B — 代码质量良好</div><div class="grade-tooltip-desc">少量改进建议，基本可合并</div></span></span></span>
+                    <span class="task-sub-item">耗时: 18分30秒</span>
+                  </div>
+                </td>
+                <td><span class="task-project">智慧水乡新城</span></td>
+                <td>
+                  <div class="task-status-cell"><span class="badge badge-green">已完成</span></div>
+                </td>
+                <td>
+                  <div class="schedule-status emerald">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    评审通过
+                  </div>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <a class="detail-link">详情 &rarr;</a>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <!-- Pagination -->
+          <div class="pagination">
+            <div class="pagination-info">共 20 条</div>
+            <div class="pagination-pages">
+              <button class="page-btn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+              </button>
+              <button class="page-btn active">1</button>
+              <button class="page-btn">2</button>
+              <button class="page-btn">3</button>
+              <button class="page-btn">4</button>
+              <button class="page-btn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

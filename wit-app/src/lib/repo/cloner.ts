@@ -64,12 +64,7 @@ export async function cloneOrUpdate(
   }
 
   if (isExisting) {
-    // Pass credential.helper= to prevent Windows Credential Manager / macOS Keychain
-    // from caching the token. Without this, git may store the read-only web token and
-    // override the developer's local credentials for the same host.
-    const git = credentials
-      ? simpleGit({baseDir: repoDir, config: ["credential.helper="]})
-      : simpleGit(repoDir);
+    const git = simpleGit(repoDir);
     try {
       // Temporarily set auth URL, pull, then restore clean URL
       if (credentials) {
@@ -94,20 +89,15 @@ export async function cloneOrUpdate(
       }
     }
   } else {
-    // Fresh clone with auth URL. Disable credential helper for the same reason.
-    const git = credentials
-      ? simpleGit({config: ["credential.helper="]})
-      : simpleGit();
+    // Fresh clone with auth URL (credentials embedded in URL, no helper needed)
+    const git = simpleGit();
     const cloneArgs = ["--depth", "1"];
     if (branch) cloneArgs.push("--branch", branch);
     await git.clone(authUrl, repoDir, cloneArgs);
     // Immediately restore clean remote URL after clone
     if (credentials) {
       try {
-        const clonedGit = simpleGit({
-          baseDir: repoDir,
-          config: ["credential.helper="],
-        });
+        const clonedGit = simpleGit(repoDir);
         await clonedGit.remote(["set-url", "origin", repoUrl]);
       } catch {
         // ignore

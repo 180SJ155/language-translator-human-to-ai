@@ -31,15 +31,21 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
   console.log(`${"=".repeat(60)}\n`);
 
   const job = await db.createJob(task.id, branchName);
+  let phase = "init";
+  let currentAgent = "";
 
   try {
     // Step 0: 确保项目仓库存在
+    phase = "repo-setup";
     await gitManager.ensureRepo(targetDir, task.project?.repoUrl);
 
     // Step 1: 建分支
+    phase = "branch-setup";
     await gitManager.checkoutNewBranch(targetDir, branchName);
 
     // Step 2: Planner
+    phase = "planning";
+    currentAgent = "planner";
     console.log("[orchestrator] Phase: PLANNING");
     await db.updateJobStatus(job.id, "planning");
 
@@ -49,7 +55,7 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
       targetDir,
     );
 
-    const plan = parseJson<ExecutionPlan>(planRaw);
+    const plan = normalizePlan(parseJson<ExecutionPlan>(planRaw));
     await db.updateJobPlan(job.id, plan);
     console.log(`[orchestrator] 执行计划: ${plan.steps.length} 个步骤`);
 
@@ -59,6 +65,8 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
 
     while (attempt < config.reflection.maxRetries) {
       attempt++;
+      phase = "executing";
+      currentAgent = "developer";
       console.log(`\n[orchestrator] Phase: EXECUTING (attempt ${attempt})`);
       await db.updateJobStatus(job.id, "executing");
 
@@ -70,14 +78,17 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
       await spawnClaude("developer", devPrompt, targetDir);
 
       // Git commit
+      phase = "commit";
       const commitMsg = `feat(wit): ${task.title} [attempt ${attempt}]`;
       const commitHash = await gitManager.commitAll(targetDir, commitMsg);
 
       if (!commitHash && attempt === 1) {
-        throw new Error("Developer 未产生任何文件变更");
+        throw new Error(`[Phase: ${phase}] Developer 未产生任何文件变更`);
       }
 
       // Reviewer
+      phase = "reviewing";
+      currentAgent = "reviewer";
       console.log("[orchestrator] Phase: REVIEWING");
       await db.updateJobStatus(job.id, "reviewing");
 
@@ -88,7 +99,7 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
         targetDir,
       );
 
-      review = parseJson<ReviewReport>(reviewRaw);
+      review = normalizeReview(parseJson<ReviewReport>(reviewRaw));
       await db.updateJobReview(
         job.id,
         review.grade,
@@ -109,6 +120,7 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
     }
 
     // Step 4: 完成
+    phase = "finalizing";
     await db.markJobDone(job.id);
 
     // Push（如果开启）
@@ -146,7 +158,8 @@ export async function executeTask(task: WitTask): Promise<ExecutionResult> {
       summary: review?.summary,
     };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const msg = `[Phase: ${phase}]${currentAgent ? ` [Agent: ${currentAgent}]` : ""} ${rawMsg}`;
     console.error(`[orchestrator] 失败:`, msg);
     await db.markJobFailed(job.id, msg);
 
@@ -282,7 +295,8 @@ function buildDeveloperPrompt(plan: ExecutionPlan): string {
 }
 
 function buildFixPrompt(plan: ExecutionPlan, review: ReviewReport): string {
-  const issueList = review.issues
+  const issues = review.issues ?? [];
+  const issueList = issues
     .filter((i) => i.severity !== "info")
     .map((i) => `- ${i.file}:${i.line} [${i.severity}] ${i.description}\n  建议: ${i.suggestion}`)
     .join("\n");
@@ -316,6 +330,24 @@ function buildReviewerPrompt(
 }
 
 // --- Helpers ---
+
+function normalizeReview(raw: ReviewReport): ReviewReport {
+  return {
+    grade: raw.grade ?? "D",
+    issues: Array.isArray(raw.issues) ? raw.issues : [],
+    summary: raw.summary ?? "",
+  };
+}
+
+function normalizePlan(raw: ExecutionPlan): ExecutionPlan {
+  return {
+    title: raw.title ?? "",
+    steps: Array.isArray(raw.steps) ? raw.steps : [],
+    risks: Array.isArray(raw.risks) ? raw.risks : [],
+    keyFiles: Array.isArray(raw.keyFiles) ? raw.keyFiles : [],
+    estimatedFiles: raw.estimatedFiles ?? 0,
+  };
+}
 
 function parseJson<T>(raw: string): T {
   // Strip markdown code fences if present

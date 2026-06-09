@@ -1,12 +1,13 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {schedulerJobs, tasks} from "@/lib/db/schema";
-import {eq} from "drizzle-orm";
+import {eq, desc} from "drizzle-orm";
 
 /**
  * POST /api/scheduler/jobs
  *
- * Create a new scheduler job (or reset an existing one).
+ * Create a new scheduler job for a task.
+ * Each call creates a fresh record (1:N model).
  */
 export async function POST(request: Request) {
   const body = await request.json();
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
     .set({status: "in_progress"})
     .where(eq(tasks.id, taskId));
 
+  // Pure INSERT — always creates a new record
   const [row] = await db
     .insert(schedulerJobs)
     .values({
@@ -33,21 +35,6 @@ export async function POST(request: Request) {
       status: "pending",
       startedAt: new Date(),
       attemptCount: 0,
-    })
-    .onConflictDoUpdate({
-      target: schedulerJobs.taskId,
-      set: {
-        status: "pending",
-        branchName,
-        startedAt: new Date(),
-        finishedAt: null,
-        attemptCount: 0,
-        errorMessage: null,
-        reviewGrade: null,
-        reviewReport: null,
-        resultSummary: null,
-        updatedAt: new Date(),
-      },
     })
     .returning();
 
@@ -63,7 +50,7 @@ export async function GET(request: Request) {
   const {searchParams} = new URL(request.url);
   const taskId = searchParams.get("taskId");
 
-  const query = db.select().from(schedulerJobs).orderBy(schedulerJobs.createdAt);
+  const query = db.select().from(schedulerJobs).orderBy(desc(schedulerJobs.createdAt));
   const rows = taskId
     ? await query.where(eq(schedulerJobs.taskId, taskId))
     : await query;

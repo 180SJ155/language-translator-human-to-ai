@@ -218,7 +218,6 @@ export const schedulerJobs = pgTable("scheduler_jobs", {
   id: uuid("id").primaryKey().defaultRandom(),
   taskId: uuid("task_id")
     .notNull()
-    .unique()
     .references(() => tasks.id, {onDelete: "cascade"}),
   status: schedulerJobStatusEnum("status").default("pending").notNull(),
   branchName: text("branch_name"),
