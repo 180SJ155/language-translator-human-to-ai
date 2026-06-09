@@ -11,7 +11,7 @@
     "dispatch": "tsx src/index.ts dispatch",
     "dispatch:all": "tsx src/index.ts dispatch-all",
     "run-tonight": "tsx src/index.ts run-tonight",
-    "install-agents": "pwsh scripts/install-agents.ps1"
+    "install-agents": "tsx src/index.ts install-agents"
   },
   "dependencies": {
     "dotenv": "^17.4.2",

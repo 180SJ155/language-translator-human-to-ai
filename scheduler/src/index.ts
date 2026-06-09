@@ -1,4 +1,7 @@
 import "dotenv/config";
+import { existsSync, mkdirSync, copyFileSync, readdirSync } from "fs";
+import { join, resolve } from "path";
+import { homedir } from "os";
 import cron from "node-cron";
 import express from "express";
 import { config } from "./config.js";
@@ -105,6 +108,29 @@ if (command === "list") {
     console.log(`  [${task.id.slice(0, 8)}] ${task.title} (项目: ${task.project?.name})`);
   }
   await db.sql.end();
+  process.exit(0);
+}
+
+if (command === "install-agents") {
+  const agentsDir = resolve(import.meta.dirname, "..", "agents");
+  const targetDir = join(homedir(), ".claude", "agents");
+
+  if (!existsSync(agentsDir)) {
+    console.error(`[agents] 源目录不存在: ${agentsDir}`);
+    process.exit(1);
+  }
+
+  if (!existsSync(targetDir)) {
+    mkdirSync(targetDir, { recursive: true });
+  }
+
+  const files = readdirSync(agentsDir).filter((f) => f.endsWith(".md"));
+  for (const file of files) {
+    copyFileSync(join(agentsDir, file), join(targetDir, file));
+    console.log(`  ✓ ${file}`);
+  }
+
+  console.log(`\n[agents] 已安装 ${files.length} 个 agent 到 ${targetDir}`);
   process.exit(0);
 }
 
