@@ -1,6 +1,6 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {schedulerJobs, tasks} from "@/lib/db/schema";
+import {schedulerJobs} from "@/lib/db/schema";
 import {eq, desc} from "drizzle-orm";
 
 /**
@@ -8,6 +8,9 @@ import {eq, desc} from "drizzle-orm";
  *
  * Create a new scheduler job for a task.
  * Each call creates a fresh record (1:N model).
+ *
+ * Note: Does NOT change task status — the scheduler/orchestrator
+ * will update task to "in_progress" when it actually picks up the job.
  */
 export async function POST(request: Request) {
   const body = await request.json();
@@ -20,13 +23,6 @@ export async function POST(request: Request) {
     );
   }
 
-  // Mark task as in_progress
-  await db
-    .update(tasks)
-    .set({status: "in_progress"})
-    .where(eq(tasks.id, taskId));
-
-  // Pure INSERT — always creates a new record
   const [row] = await db
     .insert(schedulerJobs)
     .values({

@@ -74,12 +74,27 @@ export async function getPendingTasks(): Promise<WitTask[]> {
 export const getCompiledRequirements = getPendingTasks;
 
 /**
- * Create a new scheduler job (or reset existing one).
+ * Create a new scheduler job, or reuse an existing "pending" one.
+ *
+ * When the UI "重新执行" button creates a pending job, the scheduler
+ * should reuse it instead of creating a duplicate.
  */
 export async function createJob(
   taskId: string,
   branchName: string,
 ): Promise<SchedulerJob> {
+  // Check for an existing pending job (created by UI "重新执行")
+  const listResp = await apiFetch(`/api/scheduler/jobs?taskId=${taskId}`);
+  if (listResp.ok) {
+    const jobs: Array<Record<string, unknown>> = await listResp.json();
+    const pendingJob = jobs.find((j) => j.status === "pending");
+    if (pendingJob) {
+      console.log(`[db] 复用已有的 pending job: ${pendingJob.id}`);
+      return mapJobRow(pendingJob);
+    }
+  }
+
+  // No pending job — create a new one
   const resp = await apiFetch("/api/scheduler/jobs", {
     method: "POST",
     body: JSON.stringify({ taskId, branchName }),
@@ -167,6 +182,17 @@ export async function markJobFailed(
   errorMessage: string,
 ): Promise<void> {
   await updateJobStatus(jobId, "failed", { errorMessage });
+}
+
+/**
+ * Set a task's status to "in_progress".
+ * Called by the orchestrator when it actually starts executing.
+ */
+export async function setTaskInProgress(taskId: string): Promise<void> {
+  await apiFetch(`/api/tasks/${taskId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status: "in_progress" }),
+  });
 }
 
 /**

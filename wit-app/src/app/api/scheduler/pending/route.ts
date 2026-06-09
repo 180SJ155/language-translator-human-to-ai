@@ -6,12 +6,13 @@ import {eq, and, isNotNull, desc} from "drizzle-orm";
 /**
  * GET /api/scheduler/pending
  *
- * Returns all tasks eligible for scheduling:
- * - Tasks with no scheduler_job at all
- * - Tasks whose latest scheduler_job status is "failed"
+ * Returns tasks eligible for scheduling:
+ * 1. Tasks with no scheduler_job (never executed)
+ * 2. Tasks whose latest scheduler_job is "pending" (queued via UI "重新执行")
+ *
+ * Failed tasks are NOT automatically re-queued.
  */
 export async function GET() {
-  // 1. Get all pending tasks with cursorInstruction
   const rows = await db
     .select({
       id: tasks.id,
@@ -37,7 +38,6 @@ export async function GET() {
     return NextResponse.json({tasks: []});
   }
 
-  // 2. Get the latest job for each task
   const taskIds = rows.map((r) => r.id);
   const allJobs = await db
     .select({
@@ -47,7 +47,7 @@ export async function GET() {
     .from(schedulerJobs)
     .orderBy(desc(schedulerJobs.createdAt));
 
-  // Build a map of latest job status per task
+  // Build map: taskId → latest job status
   const latestJobStatus = new Map<string, string>();
   for (const job of allJobs) {
     if (taskIds.includes(job.taskId) && !latestJobStatus.has(job.taskId)) {
@@ -55,10 +55,10 @@ export async function GET() {
     }
   }
 
-  // 3. Filter: no job OR latest job is "failed"
+  // Eligible: no job at all, OR latest job is "pending" (queued by UI)
   const eligible = rows.filter((row) => {
     const jobStatus = latestJobStatus.get(row.id);
-    return !jobStatus || jobStatus === "failed";
+    return !jobStatus || jobStatus === "pending";
   });
 
   const result = eligible.map((row) => ({

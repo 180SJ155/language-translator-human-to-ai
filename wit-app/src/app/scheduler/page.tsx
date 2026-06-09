@@ -166,6 +166,7 @@ function SchedulerInner() {
   const [historyJobs, setHistoryJobs] = useState<HistoryJob[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [retrying, setRetrying] = useState<string | null>(null);
+  const [stopping, setStopping] = useState<string | null>(null);
 
   // Filters
   const [filterProject, setFilterProject] = useState("all");
@@ -223,6 +224,21 @@ function SchedulerInner() {
       await fetchData();
     } finally {
       setRetrying(null);
+    }
+  };
+
+  // Stop a running task
+  const handleStop = async (taskId: string) => {
+    setStopping(taskId);
+    try {
+      await fetch("/api/scheduler/stop", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({taskId}),
+      });
+      await fetchData();
+    } finally {
+      setStopping(null);
     }
   };
 
@@ -352,8 +368,10 @@ function SchedulerInner() {
                 historyJobs={expandedTaskId === task.taskId ? historyJobs : []}
                 historyLoading={expandedTaskId === task.taskId && historyLoading}
                 retrying={retrying === task.taskId}
+                stopping={stopping === task.taskId}
                 onToggle={() => toggleExpand(task.taskId)}
                 onRetry={() => handleRetry(task.taskId)}
+                onStop={() => handleStop(task.taskId)}
               />
             ))}
             {pagedTasks.length === 0 && (
@@ -431,19 +449,24 @@ function TaskRow({
   historyJobs,
   historyLoading,
   retrying,
+  stopping,
   onToggle,
   onRetry,
+  onStop,
 }: {
   task: DashboardTask;
   expanded: boolean;
   historyJobs: HistoryJob[];
   historyLoading: boolean;
   retrying: boolean;
+  stopping: boolean;
   onToggle: () => void;
   onRetry: () => void;
+  onStop: () => void;
 }) {
   const job = task.latestJob;
   const isFailed = job?.status === "failed";
+  const isActive = job?.status && ["pending", "planning", "executing", "reviewing"].includes(job.status);
 
   return (
     <>
@@ -479,6 +502,22 @@ function TaskRow({
             <button onClick={onToggle} className="whitespace-nowrap text-[13px] text-blue-600 hover:underline">
               详情 →
             </button>
+            {isActive && (
+              <button
+                onClick={onStop}
+                disabled={stopping}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-medium text-white transition-colors",
+                  stopping ? "bg-slate-400" : "bg-slate-600 hover:bg-slate-700",
+                )}
+              >
+                {stopping ? (
+                  <><Loader2 className="h-3 w-3 animate-spin" /> 停止中...</>
+                ) : (
+                  "停止"
+                )}
+              </button>
+            )}
             {isFailed && (
               <button
                 onClick={onRetry}
