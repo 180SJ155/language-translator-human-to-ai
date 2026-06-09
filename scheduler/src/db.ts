@@ -1,21 +1,51 @@
-import postgres from "postgres";
 import { config } from "./config.js";
 import type { SchedulerJob, JobStatus, WitRequirement } from "./types.js";
 
-const sql = postgres(config.db.url);
+const witUrl = config.wit.baseUrl;
+
+function apiUrl(path: string): string {
+  return `${witUrl}${path}`;
+}
+
+async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const resp = await fetch(apiUrl(path), {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+  });
+  return resp;
+}
+
+function mapJobRow(row: Record<string, unknown>): SchedulerJob {
+  return {
+    id: row.id as string,
+    requirementId: (row.requirementId ?? row.requirement_id) as string,
+    status: (row.status ?? "pending") as JobStatus,
+    branchName: (row.branchName ?? row.branch_name) as string | null,
+    executionPlan: (row.executionPlan ?? row.execution_plan) as SchedulerJob["executionPlan"],
+    reviewReport: (row.reviewReport ?? row.review_report) as string | null,
+    reviewGrade: (row.reviewGrade ?? row.review_grade) as string | null,
+    resultSummary: (row.resultSummary ?? row.result_summary) as string | null,
+    errorMessage: (row.errorMessage ?? row.error_message) as string | null,
+    attemptCount: ((row.attemptCount ?? row.attempt_count) as number) || 0,
+    pushedAt: (row.pushedAt ?? row.pushed_at) as Date | null,
+    startedAt: (row.startedAt ?? row.started_at) as Date | null,
+    finishedAt: (row.finishedAt ?? row.finished_at) as Date | null,
+    createdAt: (row.createdAt ?? row.created_at) as Date,
+    updatedAt: (row.updatedAt ?? row.updated_at) as Date,
+  };
+}
 
 /**
- * Fetch pending compiled requirements from WIT via HTTP API.
- * Falls back to direct DB query if WIT_BASE_URL is localhost (local dev).
+ * Fetch pending compiled requirements from WIT.
  */
 export async function getCompiledRequirements(): Promise<WitRequirement[]> {
-  const witUrl = config.wit.baseUrl;
+  const url = "/api/scheduler/pending";
+  console.log(`[db] 拉取需求: ${apiUrl(url)}`);
 
-  // Use HTTP API to fetch from remote WIT
-  const url = `${witUrl}/api/scheduler/pending`;
-  console.log(`[db] 拉取需求: ${url}`);
-
-  const resp = await fetch(url);
+  const resp = await apiFetch(url);
   if (!resp.ok) {
     throw new Error(`WIT API 错误: ${resp.status} ${resp.statusText}`);
   }
@@ -42,84 +72,66 @@ export async function getCompiledRequirements(): Promise<WitRequirement[]> {
 }
 
 /**
- * Notify WIT that a requirement has been completed/failed.
+ * Create a new scheduler job (or reset existing one).
  */
-export async function notifyWitComplete(
-  requirementId: string,
-  status: "done" | "failed",
-  extra: { branch?: string; grade?: string; summary?: string; errorMessage?: string } = {},
-): Promise<void> {
-  try {
-    const url = `${config.wit.baseUrl}/api/scheduler/complete`;
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requirementId, status, ...extra }),
-    });
-    if (!resp.ok) {
-      console.warn(`[db] WIT complete 回调失败: ${resp.status}`);
-    }
-  } catch (err) {
-    console.warn(`[db] WIT complete 回调异常:`, err);
-  }
-}
-
 export async function createJob(
   requirementId: string,
   branchName: string,
 ): Promise<SchedulerJob> {
-  const [row] = await sql`
-    INSERT INTO scheduler_jobs (requirement_id, branch_name, status, started_at, attempt_count, error_message, review_grade, review_report, result_summary)
-    VALUES (${requirementId}, ${branchName}, 'pending', NOW(), 0, NULL, NULL, NULL, NULL)
-    ON CONFLICT (requirement_id) DO UPDATE SET
-      status       = 'pending',
-      branch_name  = ${branchName},
-      started_at   = NOW(),
-      finished_at  = NULL,
-      attempt_count = 0,
-      error_message = NULL,
-      review_grade  = NULL,
-      review_report = NULL,
-      result_summary = NULL,
-      updated_at   = NOW()
-    RETURNING *
-  `;
-  return mapRow(row);
+  const resp = await apiFetch("/api/scheduler/jobs", {
+    method: "POST",
+    body: JSON.stringify({ requirementId, branchName }),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`创建 Job 失败: ${resp.status} ${text}`);
+  }
+
+  const row = await resp.json();
+  return mapJobRow(row);
 }
 
+/**
+ * Update job status and other fields.
+ */
 export async function updateJobStatus(
   jobId: string,
   status: JobStatus,
   extra: Record<string, unknown> = {},
 ): Promise<void> {
-  const updates: Record<string, unknown> = {
-    status,
-    updated_at: new Date(),
-    ...extra,
-  };
+  const resp = await apiFetch(`/api/scheduler/jobs/${jobId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ status, ...extra }),
+  });
 
-  if (status === "done" || status === "failed") {
-    updates.finished_at = new Date();
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`更新 Job 状态失败: ${resp.status} ${text}`);
   }
-
-  await sql`
-    UPDATE scheduler_jobs
-    SET ${sql(updates as Record<string, postgres.SerializableParameter>)}
-    WHERE id = ${jobId}
-  `;
 }
 
+/**
+ * Update job execution plan.
+ */
 export async function updateJobPlan(
   jobId: string,
   plan: unknown,
 ): Promise<void> {
-  await sql`
-    UPDATE scheduler_jobs
-    SET execution_plan = ${JSON.stringify(plan)}, status = 'planning', updated_at = NOW()
-    WHERE id = ${jobId}
-  `;
+  const resp = await apiFetch(`/api/scheduler/jobs/${jobId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ executionPlan: plan, status: "planning" }),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`更新 Job Plan 失败: ${resp.status} ${text}`);
+  }
 }
 
+/**
+ * Update job review results.
+ */
 export async function updateJobReview(
   jobId: string,
   grade: string,
@@ -127,16 +139,21 @@ export async function updateJobReview(
   summary: string,
   attemptCount: number,
 ): Promise<void> {
-  await sql`
-    UPDATE scheduler_jobs
-    SET review_grade = ${grade},
-        review_report = ${report},
-        result_summary = ${summary},
-        attempt_count = ${attemptCount},
-        status = 'reviewing',
-        updated_at = NOW()
-    WHERE id = ${jobId}
-  `;
+  const resp = await apiFetch(`/api/scheduler/jobs/${jobId}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      reviewGrade: grade,
+      reviewReport: report,
+      resultSummary: summary,
+      attemptCount,
+      status: "reviewing",
+    }),
+  });
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`更新 Job Review 失败: ${resp.status} ${text}`);
+  }
 }
 
 export async function markJobDone(jobId: string): Promise<void> {
@@ -147,28 +164,29 @@ export async function markJobFailed(
   jobId: string,
   errorMessage: string,
 ): Promise<void> {
-  await updateJobStatus(jobId, "failed", { error_message: errorMessage });
+  await updateJobStatus(jobId, "failed", { errorMessage });
 }
 
-
-function mapRow(row: Record<string, unknown>): SchedulerJob {
-  return {
-    id: row.id as string,
-    requirementId: row.requirement_id as string,
-    status: row.status as JobStatus,
-    branchName: row.branch_name as string | null,
-    executionPlan: row.execution_plan as SchedulerJob["executionPlan"],
-    reviewReport: row.review_report as string | null,
-    reviewGrade: row.review_grade as string | null,
-    resultSummary: row.result_summary as string | null,
-    errorMessage: row.error_message as string | null,
-    attemptCount: (row.attempt_count as number) || 0,
-    pushedAt: row.pushed_at as Date | null,
-    startedAt: row.started_at as Date | null,
-    finishedAt: row.finished_at as Date | null,
-    createdAt: row.created_at as Date,
-    updatedAt: row.updated_at as Date,
-  };
+/**
+ * Notify WIT that a requirement has been completed/failed.
+ */
+export async function notifyWitComplete(
+  requirementId: string,
+  status: "done" | "failed",
+  extra: { branch?: string; grade?: string; summary?: string; errorMessage?: string } = {},
+): Promise<void> {
+  try {
+    const resp = await apiFetch("/api/scheduler/complete", {
+      method: "POST",
+      body: JSON.stringify({ requirementId, status, ...extra }),
+    });
+    if (!resp.ok) {
+      console.warn(`[db] WIT complete 回调失败: ${resp.status}`);
+    }
+  } catch (err) {
+    console.warn(`[db] WIT complete 回调异常:`, err);
+  }
 }
 
-export { sql };
+// No-op for compatibility — no direct DB connection to close.
+export const sql = { end: async () => {} };
