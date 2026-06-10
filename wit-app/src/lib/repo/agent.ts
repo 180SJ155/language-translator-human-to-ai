@@ -4,6 +4,7 @@ import fg from "fast-glob";
 import OpenAI from "openai";
 import {getTextClient} from "@/lib/ai/providers";
 import type {AnalysisReport} from "./analyzer";
+import {retrieveCodeContext} from "./code-context";
 
 const IGNORE_PATTERNS = [
   "**/node_modules/**",
@@ -172,8 +173,8 @@ async function executeTool(
     const results: string[] = [];
     let matchCount = 0;
 
-    for (const file of files.slice(0, 60)) {
-      if (matchCount >= 15) break;
+    for (const file of files.slice(0, 150)) {
+      if (matchCount >= 30) break;
       try {
         const content = await fs.readFile(path.join(repoDir, file), "utf-8");
         const lines = content.split("\n");
@@ -187,7 +188,7 @@ async function executeTool(
             }
             results.push(block.join("\n"));
             matchCount++;
-            if (matchCount >= 15) break;
+            if (matchCount >= 30) break;
           }
         }
       } catch {
@@ -220,18 +221,38 @@ export async function* runAgent(
 ): AsyncGenerator<AgentEvent> {
   const {client, model: MODEL} = getTextClient();
 
-  const systemPrompt = `你是一个代码库分析助手，帮助用户理解项目源码。
+  // Pre-search: retrieve relevant code context based on the question
+  let preSearchContext = "";
+  try {
+    const result = await retrieveCodeContext(question, repoDir, {
+      maxFiles: 5,
+      maxTotalChars: 6_000,
+    });
+    if (result.formattedContext) {
+      preSearchContext = `\n## 预检索结果（与问题可能相关的代码片段）\n${result.formattedContext}`;
+    }
+  } catch {
+    // pre-search failure is non-fatal
+  }
 
-## 回答策略（按优先级）
-1. **直接回答**：如果问题根据下方"项目概述"和"核心模块"已经可以回答，直接给出答案，不要调用工具。
-2. **grep 优先**：需要查找代码时，先用 grep_search 定位文件和行号。grep 结果已含上下文，通常无需再读整个文件。
-3. **精准读取**：只有 grep 上下文不足时，才用 read_file，并通过 startLine/endLine 只读取相关片段（30-80 行即可）。
-4. **及时收敛**：找到关键代码后立即回答，每次回答最多使用 3 次工具调用，不要过度探索。
+  const coreModulesText = report.coreModules
+    .slice(0, 20)
+    .map((m) => `- ${m.name} → ${m.path}：${m.responsibility}`)
+    .join("\n");
 
-## 工具说明
-- grep_search：搜索关键词，返回匹配行及前后 3 行上下文，**首选工具**
-- read_file(filePath, startLine?, endLine?)：读取文件片段，配合 grep 返回的行号使用
-- list_directory：仅在完全不知道项目结构时使用
+  const systemPrompt = `你是一个代码库分析助手，帮助用户理解项目源码。你必须高效、准确地回答问题。
+
+## 回答策略（严格按优先级执行）
+1. **直接回答**：如果问题根据「项目概述」「核心模块」或「预检索结果」已经可以回答，直接给出答案，不要调用任何工具。
+2. **grep 精准搜索**：如果预检索结果不够，用 grep_search 搜索具体关键词（函数名、变量名、路由路径等），不要搜模糊词。
+3. **精准读取**：grep 返回行号后，用 read_file + startLine/endLine 只读取 30-80 行的相关片段。
+4. **及时收敛**：找到关键代码后立即组织回答，不要继续探索。
+
+## 工具使用策略
+- **grep_search**：首选工具。搜索具体的标识符（如函数名 handleLogin、路由 /api/users），不要搜泛泛的词（如"功能"、"实现"）。
+- **read_file**：配合 grep 返回的行号使用，用 startLine/endLine 只读需要的部分，不要读整个文件。
+- **list_directory**：仅在你完全不知道文件位置时才用。
+- 每次回答最多 3 次工具调用。如果 3 次还没找到答案，基于已有信息给出最佳回答。
 
 ## 项目概述
 ${report.overview}
@@ -239,8 +260,9 @@ ${report.overview}
 ## 技术栈
 ${report.techStack.map((t) => `- ${t.name}: ${t.role}`).join("\n")}
 
-## 核心模块（含路径，可直接定位文件）
-${report.coreModules.map((m) => `- ${m.name} → ${m.path}：${m.responsibility}`).join("\n")}`;
+## 核心模块（含路径，定位文件时优先参考）
+${coreModulesText}
+${preSearchContext}`;
 
   const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     {role: "system", content: systemPrompt},
@@ -248,8 +270,8 @@ ${report.coreModules.map((m) => `- ${m.name} → ${m.path}：${m.responsibility}
     {role: "user", content: question},
   ];
 
-  // ReAct loop with streaming: max 5 tool-call rounds
-  for (let round = 0; round < 5; round++) {
+  // ReAct loop with streaming: max 8 tool-call rounds
+  for (let round = 0; round < 8; round++) {
     let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
     try {
       stream = await client.chat.completions.create({
@@ -352,7 +374,8 @@ ${report.coreModules.map((m) => `- ${m.name} → ${m.path}：${m.responsibility}
 
   yield {
     type: "token",
-    content: "已达最大推理步数，请尝试更具体的问题。",
+    content:
+      "\n\n> 推理步数已达上限。如果问题尚未完全解答，请尝试：\n> 1. 提供更具体的关键词（如函数名、文件名、路由路径）\n> 2. 缩小问题范围，一次只问一个具体问题\n> 3. 参考上方已检索到的代码片段，提出更精准的追问",
   };
   yield {type: "done"};
 }

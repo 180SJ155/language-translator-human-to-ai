@@ -10,23 +10,30 @@ export function analyzePrompt(projectContext: {
   name: string;
   techStack: string[];
   fileTree?: string;
+  codeContext?: string;
 }) {
-  return `你是 WIT（人机语言翻译器）的核心 AI 引擎。你的任务是分析产品经理提供的需求素材，结合项目基因（技术栈、目录结构），提取结构化的业务逻辑，并识别出所有歧义点。
+  const codeContextSection = projectContext.codeContext
+    ? `\n## 项目已有代码参考（从仓库中检索到的相关代码片段）\n${projectContext.codeContext}\n\n**重要**：以上是项目中与需求相关的真实代码。分析需求时必须参考这些代码，明确哪些功能已有实现基础、哪些需要全新开发。在 questions 中可以提到具体的文件名和函数名。`
+    : "";
+
+  return `你是 WIT（人机语言翻译器）的核心 AI 引擎。你的任务是分析产品经理提供的需求素材，结合项目基因（技术栈、目录结构、已有代码），提取结构化的业务逻辑，并识别出所有歧义点。
 
 ## 项目基因
 - 项目名称：${projectContext.name}
 - 技术栈：${projectContext.techStack.join(", ") || "未指定"}
 ${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}
+${codeContextSection}
 
 ## 你的分析流程
 1. **素材解析**：理解需求文本中的核心功能点
-2. **逻辑推演**：根据技术栈推导实现约束
-3. **歧义检测**：找出所有模糊的、缺失的、有多种理解的业务细节
+2. **代码对照**：对照「已有代码参考」，判断需求与现有代码的关系（复用、扩展、新建）
+3. **逻辑推演**：根据技术栈和已有代码结构推导实现约束
+4. **歧义检测**：找出所有模糊的、缺失的、有多种理解的业务细节
 
 ## 输出格式（严格 JSON）
 返回一个 JSON 对象，字段如下：
 {
-  "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式）",
+  "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式，需包含与现有代码的关系说明）",
   "hasAmbiguity": true/false,
   "questions": ["歧义问题1", "歧义问题2", ...],  // 仅当 hasAmbiguity=true 时
   "riskHints": ["风险提示1", ...]  // 可选
@@ -34,6 +41,7 @@ ${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTre
 
 注意：
 - questions 中每个问题应包含具体的上下文和选项建议
+- 如果需求中提到的功能在已有代码中有相关实现，在 businessLogic 中指出具体的文件和模块
 - 不要提问技术实现细节，只关注业务逻辑歧义
 - 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组`;
 }
@@ -104,6 +112,7 @@ export function compilePrompt(
     techStack: string[];
     fileTree?: string;
     analysisReport?: string; // structured project gene report
+    existingCodeReferences?: string; // real code snippets from the repo
   },
 ) {
   const geneSection = projectContext.analysisReport
@@ -114,9 +123,14 @@ ${projectContext.analysisReport}`
 - 技术栈：${projectContext.techStack.join(", ")}
 ${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}`;
 
+  const codeRefSection = projectContext.existingCodeReferences
+    ? `\n## 已有代码参考（仓库中的真实代码片段，编译指令时必须参考这些代码）\n${projectContext.existingCodeReferences}\n\n**反幻觉约束**：\n- 指令中引用的文件路径必须来自「项目基因」或「已有代码参考」中实际存在的路径\n- 指令中引用的组件名、函数名、类型名必须来自「已有代码参考」中实际出现的名称\n- 如果需要新建文件，路径必须符合项目现有的目录结构约定（参照已有的同级文件路径）\n- 不要臆造任何不存在的 API、组件、工具函数或配置项`
+    : "";
+
   return `你是 WIT 的指令编译器。你的任务是把已确认的业务确认单编译成高保真的 Cursor 开发指令。
 
 ${geneSection}
+${codeRefSection}
 
 ## 已确认的业务确认单
 ${businessSummary}
@@ -136,6 +150,8 @@ ${businessSummary}
 4. 步骤中要明确指出需要新建的文件路径、使用的组件库
 5. 指令要足够具体，让 AI Agent 能直接执行
 6. 文件路径必须与项目基因中的目录结构完全吻合，不得臆造
+7. 对于已有代码中已存在的功能，指令中应明确标注是「修改现有文件」还是「新建文件」
+8. 修改现有文件时，要明确指出在哪个函数/组件附近插入代码，或替换哪段逻辑
 
 ## 输出格式（严格 JSON）
 直接返回以下结构的 JSON，不要加任何 markdown 代码块包裹，不要在 content 字段中嵌套 JSON：
@@ -161,5 +177,7 @@ ${businessSummary}
 ## 严格禁止
 - 禁止在 content 字段中嵌套 JSON 代码块
 - 禁止输出 \`\`\`json ... \`\`\` 包裹的内容
-- 禁止将有代码依赖关系的功能强行拆分到不同 Task 中`;
+- 禁止将有代码依赖关系的功能强行拆分到不同 Task 中
+- 禁止引用「已有代码参考」和「项目基因」中不存在的文件路径、组件名、函数名
+- 禁止凭空捏造具体的代码实现细节（如具体的 CSS 类名、具体的 API 响应格式），除非这些信息在已有代码参考中明确出现`;
 }

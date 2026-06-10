@@ -10,6 +10,7 @@ import {eq, desc, and} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {compilePrompt} from "@/lib/ai/prompts";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
+import {retrieveCodeContext} from "@/lib/repo/code-context";
 
 // Allow up to 5 minutes for AI compilation
 export const maxDuration = 300;
@@ -53,6 +54,7 @@ export async function POST(
 
   // Fetch latest done analysis for this project (if any)
   let analysisReportText: string | undefined;
+  let repoDir: string | undefined;
   if (project) {
     const [analysis] = await db
       .select()
@@ -76,6 +78,21 @@ export async function POST(
         `- 数据流：${r.dataFlow}`,
         `- 目录结构：${r.directoryStructure}`,
       ].join("\n");
+      repoDir = analysis.repoDir || undefined;
+    }
+  }
+
+  // Retrieve code context for grounding (anti-hallucination)
+  let existingCodeReferences: string | undefined;
+  if (repoDir && output.businessSummary) {
+    try {
+      const result = await retrieveCodeContext(output.businessSummary, repoDir, {
+        maxFiles: 12,
+        maxTotalChars: 15_000,
+      });
+      existingCodeReferences = result.formattedContext || undefined;
+    } catch (err) {
+      console.warn("[compile] code context retrieval failed:", err);
     }
   }
 
@@ -85,6 +102,7 @@ export async function POST(
     techStack: (project?.techStack as string[]) || [],
     fileTree: project?.fileTree || undefined,
     analysisReport: analysisReportText,
+    existingCodeReferences,
   });
 
   let aiResponse: string;

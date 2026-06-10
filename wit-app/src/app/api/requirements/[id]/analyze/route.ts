@@ -4,11 +4,13 @@ import {
   requirements,
   conversations,
   projects,
+  projectAnalyses,
   requirementAttachments,
 } from "@/lib/db/schema";
-import {eq} from "drizzle-orm";
+import {eq, desc, and} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {analyzePrompt} from "@/lib/ai/prompts";
+import {retrieveCodeContext} from "@/lib/repo/code-context";
 
 // POST /api/requirements/[id]/analyze — initial AI analysis
 export async function POST(
@@ -43,11 +45,36 @@ export async function POST(
     .set({status: "analyzing", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
+  // Retrieve code context from cloned repo (if project analysis exists)
+  let codeContext: string | undefined;
+  try {
+    const [analysis] = await db
+      .select()
+      .from(projectAnalyses)
+      .where(
+        and(
+          eq(projectAnalyses.projectId, project.id),
+          eq(projectAnalyses.status, "done"),
+        ),
+      )
+      .orderBy(desc(projectAnalyses.createdAt))
+      .limit(1);
+
+    if (analysis?.repoDir) {
+      const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
+      const result = await retrieveCodeContext(requirementText, analysis.repoDir);
+      codeContext = result.formattedContext || undefined;
+    }
+  } catch (err) {
+    console.warn("[analyze] code context retrieval failed:", err);
+  }
+
   // Build prompt and call AI
   const systemPrompt = analyzePrompt({
     name: project.name,
     techStack: (project.techStack as string[]) || [],
     fileTree: project.fileTree || undefined,
+    codeContext,
   });
 
   // Load attachments and append vision analysis to user content
