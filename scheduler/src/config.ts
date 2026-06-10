@@ -27,6 +27,18 @@ export const config = {
     ),
     // Skip interactive permission prompts — required for headless/CI execution
     skipPermissions: process.env.CLAUDE_SKIP_PERMISSIONS !== "false",
+    // Idle timeout: kill the agent if it produces no stdout for this many
+    // minutes (the real signal of a hung subprocess, e.g. a blocking tool call
+    // like `npm run dev`). Detects "stuck" without killing agents that are
+    // just slow but still actively producing output.
+    idleTimeoutMin: parseInt(process.env.CLAUDE_IDLE_TIMEOUT_MIN || "10", 10),
+    // Hard wall-clock cap per agent, as a backstop. Developer gets more since
+    // complex implementations legitimately take 30-45 min.
+    developerMaxTimeoutMin: parseInt(
+      process.env.CLAUDE_DEVELOPER_MAX_TIMEOUT_MIN || "60",
+      10,
+    ),
+    maxTimeoutMin: parseInt(process.env.CLAUDE_MAX_TIMEOUT_MIN || "30", 10),
   },
 
   git: {

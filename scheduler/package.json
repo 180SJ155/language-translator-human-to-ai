@@ -11,7 +11,10 @@
     "dispatch": "tsx src/index.ts dispatch",
     "dispatch:all": "tsx src/index.ts dispatch-all",
     "run-tonight": "tsx src/index.ts run-tonight",
-    "install-agents": "tsx src/index.ts install-agents"
+    "install-agents": "tsx src/index.ts install-agents",
+    "restart": "pwsh scripts/restart-scheduler.ps1",
+    "stop": "pwsh scripts/restart-scheduler.ps1 -NoStart",
+    "test-agent": "pwsh scripts/test-agent.ps1"
   },
   "dependencies": {
     "dotenv": "^17.4.2",

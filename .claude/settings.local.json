@@ -1,7 +1,19 @@
 {
   "permissions": {
     "allow": [
-      "WebSearch"
+      "WebSearch",
+      "Bash(node --import tsx src/index.ts serve)",
+      "Bash(Start-Sleep -Seconds 3)",
+      "Bash(Get-Content \"C:\\\\Users\\\\LIANYA~1\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\d--code-language-translator-human-to-ai\\\\0f5cfd6a-56e5-49bd-a2d4-9f27045c9e82\\\\tasks\\\\bxsyfatbn.output\")",
+      "Bash(tasklist)",
+      "Bash(npx tsc *)",
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Write-Host \"node -v:\" -ForegroundColor Cyan; node -v; Write-Host \"npm -v:\" -ForegroundColor Cyan; npm -v)",
+      "PowerShell(Write-Host \"=== profile 内容 ===\" -ForegroundColor Cyan; Get-Content \"C:\\\\Users\\\\lianyanqi\\\\Documents\\\\PowerShell\\\\Microsoft.PowerShell_profile.ps1\"; Write-Host \"`n=== 模拟新终端加载 profile 后 ===\" -ForegroundColor Cyan; pwsh -NoLogo -Command \". 'C:\\\\Users\\\\lianyanqi\\\\Documents\\\\PowerShell\\\\Microsoft.PowerShell_profile.ps1'; node -v; npm -v\")",
+      "PowerShell(Write-Host \"=== scheduler node 进程 ===\" -ForegroundColor Cyan; Get-CimInstance Win32_Process -Filter \"Name = 'node.exe'\" | Where-Object { $_.CommandLine -and $_.CommandLine -match 'scheduler' -and $_.CommandLine -match 'index' } | Select-Object ProcessId, CreationDate, CommandLine | Format-List; Write-Host \"`n=== claude.exe 进程（含完整命令行） ===\" -ForegroundColor Cyan; Get-CimInstance Win32_Process -Filter \"Name = 'claude.exe'\" | Select-Object ProcessId, ParentProcessId, CreationDate, CommandLine | Format-List)",
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; npx tsc --noEmit 2>&1)",
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm stop)",
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm install-agents)",
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm test-agent)"
     ]
   }
 }

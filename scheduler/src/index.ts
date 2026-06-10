@@ -146,33 +146,6 @@ if (!command || command === "serve") {
   console.log(`[scheduler] Reflection: ${config.reflection.enabled} (max ${config.reflection.maxRetries})`);
   console.log("");
 
-  // Cron job
-  cron.schedule(config.polling.cron, async () => {
-    if (runningCount >= config.polling.maxConcurrent) {
-      console.log("[cron] 达到并发上限，跳过本轮");
-      return;
-    }
-
-    try {
-      const tasks = await db.getPendingTasks();
-      if (tasks.length === 0) return;
-
-      const available = config.polling.maxConcurrent - runningCount;
-      const batch = tasks.slice(0, available);
-
-      console.log(`[cron] 发现 ${tasks.length} 个待处理任务，本轮处理 ${batch.length} 个`);
-
-      for (const task of batch) {
-        runningCount++;
-        executeTask(task)
-          .catch((err) => console.error(`[cron] 执行失败:`, err))
-          .finally(() => { runningCount--; });
-      }
-    } catch (err) {
-      console.error("[cron] 轮询出错:", err);
-    }
-  });
-
   // HTTP API for manual dispatch
   app.post("/dispatch/:taskId", async (req, res) => {
     const { taskId } = req.params;
@@ -208,10 +181,53 @@ if (!command || command === "serve") {
   });
 
   const PORT = process.env.SCHEDULER_PORT || 3001;
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`[scheduler] HTTP 接口: http://localhost:${PORT}`);
     console.log(`[scheduler] POST /dispatch/:taskId — 手动派发`);
     console.log(`[scheduler] GET /status — 查看状态`);
     console.log("");
+
+    // Single-instance enforcement: only register the cron AFTER we successfully
+    // bind the port. If another scheduler already holds this port, we exit in
+    // the 'error' handler below and never schedule a cron — preventing two
+    // instances from racing on the same task and spawning duplicate agents
+    // in the same repo (which caused git-lock contention and apparent hangs).
+    cron.schedule(config.polling.cron, async () => {
+      if (runningCount >= config.polling.maxConcurrent) {
+        console.log("[cron] 达到并发上限，跳过本轮");
+        return;
+      }
+
+      try {
+        const tasks = await db.getPendingTasks();
+        if (tasks.length === 0) return;
+
+        const available = config.polling.maxConcurrent - runningCount;
+        const batch = tasks.slice(0, available);
+
+        console.log(`[cron] 发现 ${tasks.length} 个待处理任务，本轮处理 ${batch.length} 个`);
+
+        for (const task of batch) {
+          runningCount++;
+          executeTask(task)
+            .catch((err) => console.error(`[cron] 执行失败:`, err))
+            .finally(() => { runningCount--; });
+        }
+      } catch (err) {
+        console.error("[cron] 轮询出错:", err);
+      }
+    });
+
+    console.log("[scheduler] 调度已启动（单实例模式）");
+  });
+
+  server.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EADDRINUSE") {
+      console.error(`[scheduler] 端口 ${PORT} 已被占用，另一个 scheduler 实例正在运行。`);
+      console.error("[scheduler] 本进程退出，避免重复调度。如需重启请先: pnpm stop");
+      process.exit(1);
+    }
+    console.error("[scheduler] HTTP 服务启动失败:", err);
+    process.exit(1);
   });
 }

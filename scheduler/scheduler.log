@@ -1,0 +1,15 @@
+$ tsx src/index.ts serve
+[scheduler] WIT Scheduler 启动
+[scheduler] WIT 地址: http://172.16.24.54:3000
+[scheduler] 工作区: D:\code
+[scheduler] 轮询: */5 * * * *
+[scheduler] 并发上限: 1
+[scheduler] autoPush: false
+[scheduler] Reflection: true (max 3)
+
+[scheduler] HTTP 接口: http://localhost:3001
+[scheduler] POST /dispatch/:taskId — 手动派发
+[scheduler] GET /status — 查看状态
+
+[scheduler] 调度已启动（单实例模式）
+[ELIFECYCLE] Command failed with exit code 4294967295.
