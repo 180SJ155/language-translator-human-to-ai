@@ -8,6 +8,7 @@ import {
   isDocumentMimeType,
 } from "@/lib/ai/document-extract";
 import {saveFile, getPublicUrl} from "@/lib/storage/local";
+import {indexFromDocument} from "@/lib/knowledge/auto-indexer";
 
 /** 图片类文件最大 20 MB */
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -204,6 +205,28 @@ export async function POST(request: Request) {
       visionAnalysis: visionAnalysis ?? undefined,
     })
     .returning();
+
+  // ── 异步向量化写入知识库（不阻塞上传响应）─────────────
+  const extractedText = visionAnalysis?.description as string | undefined;
+  if (extractedText) {
+    // Resolve projectId from the requirement
+    const [req] = await db
+      .select({projectId: requirements.projectId})
+      .from(requirements)
+      .where(eq(requirements.id, requirementId));
+
+    if (req?.projectId) {
+      indexFromDocument(
+        req.projectId,
+        file.name,
+        extractedText,
+        file.type || "application/octet-stream",
+        publicUrl,
+      ).catch((err) =>
+        console.warn("[upload] knowledge indexing failed (non-blocking):", err),
+      );
+    }
+  }
 
   return NextResponse.json(
     {

@@ -4,10 +4,15 @@ import {
   requirements,
   conversations,
   requirementAttachments,
+  projects,
+  projectAnalyses,
 } from "@/lib/db/schema";
-import {eq, asc, inArray} from "drizzle-orm";
+import {eq, asc, desc, and, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {clarifyPrompt} from "@/lib/ai/prompts";
+import type {PromptProjectContext} from "@/lib/ai/prompts";
+import {retrieveCodeContext} from "@/lib/repo/code-context";
+import {searchKnowledge} from "@/lib/knowledge/retriever";
 
 // GET /api/requirements/[id]/chat — fetch existing conversation history
 export async function GET(
@@ -164,8 +169,56 @@ export async function POST(
     .map((m) => `[${m.role === "assistant" ? "AI" : "用户"}]: ${m.content}`)
     .join("\n\n");
 
+  // Fetch project context + code context for grounded clarification
+  let projectContext: PromptProjectContext | undefined;
+  try {
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, requirement.projectId));
+
+    if (project) {
+      projectContext = {
+        name: project.name,
+        techStack: (project.techStack as string[]) || [],
+        fileTree: project.fileTree || undefined,
+      };
+
+      // Retrieve code context from cloned repo
+      const [analysis] = await db
+        .select()
+        .from(projectAnalyses)
+        .where(
+          and(
+            eq(projectAnalyses.projectId, project.id),
+            eq(projectAnalyses.status, "done"),
+          ),
+        )
+        .orderBy(desc(projectAnalyses.createdAt))
+        .limit(1);
+
+      if (analysis?.repoDir) {
+        const searchText = `${requirement.title}\n${message}`;
+        const result = await retrieveCodeContext(searchText, analysis.repoDir);
+        projectContext.codeContext = result.formattedContext || undefined;
+      }
+
+      // Retrieve knowledge base context
+      try {
+        const searchText = `${requirement.title}\n${message}`;
+        const kbResult = await searchKnowledge(searchText, project.id);
+        projectContext.knowledgeContext =
+          kbResult.formattedContext || undefined;
+      } catch (kbErr) {
+        console.warn("[chat] knowledge retrieval failed:", kbErr);
+      }
+    }
+  } catch (err) {
+    console.warn("[chat] project context retrieval failed:", err);
+  }
+
   // Call AI
-  const systemPrompt = clarifyPrompt(conversationHistory);
+  const systemPrompt = clarifyPrompt(conversationHistory, projectContext);
   let aiResponse: string;
   try {
     aiResponse = await chat([

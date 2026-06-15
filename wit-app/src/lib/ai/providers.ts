@@ -87,6 +87,41 @@ export function getTextClient(): TextClientConfig {
   };
 }
 
+// ── Embedding 客户端 ─────────────────────────────────
+
+export interface EmbeddingClientConfig {
+  client: OpenAI;
+  model: string;
+}
+
+/**
+ * 根据 EMBEDDING_PROVIDER 环境变量返回 embedding 模型配置。
+ * 默认使用 DashScope text-embedding-v3（1024 维，中文效果好，成本极低）。
+ */
+export function getEmbeddingClient(): EmbeddingClientConfig {
+  const provider = process.env.EMBEDDING_PROVIDER ?? "dashscope";
+
+  if (provider === "ryc") {
+    return {
+      client: getRycClient(),
+      model: process.env.EMBEDDING_MODEL || "text-embedding-v3",
+    };
+  }
+
+  if (provider === "deepseek") {
+    return {
+      client: getDeepSeekClient(),
+      model: process.env.EMBEDDING_MODEL || "text-embedding-v3",
+    };
+  }
+
+  // dashscope (default)
+  return {
+    client: getDashScopeClient(),
+    model: process.env.EMBEDDING_MODEL || "text-embedding-v3",
+  };
+}
+
 /**
  * 根据 VISION_AI_PROVIDER 环境变量返回当前激活的视觉模型配置。
  * 默认值：dashscope

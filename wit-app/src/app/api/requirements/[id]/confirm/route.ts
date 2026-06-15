@@ -4,6 +4,7 @@ import {requirements, outputs, projects, conversations} from "@/lib/db/schema";
 import {eq, asc} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {summaryPrompt} from "@/lib/ai/prompts";
+import {indexFromConfirmedRequirement} from "@/lib/knowledge/auto-indexer";
 
 // POST /api/requirements/[id]/confirm — generate business summary
 export async function POST(
@@ -101,6 +102,18 @@ export async function POST(
     .update(requirements)
     .set({status: "confirmed", updatedAt: new Date()})
     .where(eq(requirements.id, id));
+
+  // Async: store confirmed business logic in knowledge base for future reference
+  if (project && businessLogic) {
+    indexFromConfirmedRequirement(
+      project.id,
+      id,
+      requirement.title,
+      businessLogic,
+    ).catch((err) =>
+      console.warn("[confirm] knowledge indexing failed (non-blocking):", err),
+    );
+  }
 
   return NextResponse.json({success: true});
 }

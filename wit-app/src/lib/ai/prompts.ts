@@ -3,37 +3,69 @@
  * Each function returns a system prompt string.
  */
 
-/**
- * Step 1: Analyze raw requirement text + project context → identify business logic & ambiguities.
- */
-export function analyzePrompt(projectContext: {
+// Shared type for project context used across prompts
+export interface PromptProjectContext {
   name: string;
   techStack: string[];
   fileTree?: string;
   codeContext?: string;
-}) {
-  const codeContextSection = projectContext.codeContext
-    ? `\n## 项目已有代码参考（从仓库中检索到的相关代码片段）\n${projectContext.codeContext}\n\n**重要**：以上是项目中与需求相关的真实代码。分析需求时必须参考这些代码，明确哪些功能已有实现基础、哪些需要全新开发。在 questions 中可以提到具体的文件名和函数名。`
-    : "";
+  knowledgeContext?: string;
+}
 
+const ANTI_HALLUCINATION_RULES = `
+## 反幻觉约束（必须严格遵守）
+
+1. **溯源标注**：在 businessLogic 中，对每条业务结论必须用行内标注标记其来源：
+   - \`[代码依据]\` — 结论来自「已有代码参考」中的真实代码
+   - \`[用户原话]\` — 结论直接来自用户的需求描述或对话回答
+   - \`[知识库]\` — 结论来自「知识库参考」中的已有知识
+   - \`[AI推断]\` — 结论是 AI 根据上下文推理得出的，无直接证据
+2. **优先使用用户原话**：如果某个业务细节无法从「已有代码参考」或「知识库参考」中找到依据，必须使用用户的原始措辞来描述，不得自行发挥
+3. **禁止臆造**：不得编造不存在的文件路径、API 接口、组件名称、数据库表名
+4. **标记不确定项**：对标注为 \`[AI推断]\` 的内容，应优先作为歧义问题向用户确认`;
+
+function buildProjectGeneSection(ctx: PromptProjectContext): string {
+  const parts: string[] = [
+    `## 项目基因`,
+    `- 项目名称：${ctx.name}`,
+    `- 技术栈：${ctx.techStack.join(", ") || "未指定"}`,
+  ];
+  if (ctx.fileTree) {
+    parts.push(`- 目录结构：\n\`\`\`\n${ctx.fileTree}\n\`\`\``);
+  }
+  if (ctx.codeContext) {
+    parts.push(
+      `\n## 项目已有代码参考（从仓库中检索到的相关代码片段）\n${ctx.codeContext}\n\n**重要**：以上是项目中与需求相关的真实代码。分析需求时必须参考这些代码，明确哪些功能已有实现基础、哪些需要全新开发。`,
+    );
+  }
+  if (ctx.knowledgeContext) {
+    parts.push(
+      `\n## 知识库参考（项目已有的文档、业务规则、历史决策等）\n${ctx.knowledgeContext}\n\n**重要**：以上是从项目知识库中检索到的相关知识。分析需求时请参考这些已有知识，避免与已有业务规则矛盾。`,
+    );
+  }
+  return parts.join("\n");
+}
+
+/**
+ * Step 1: Analyze raw requirement text + project context → identify business logic & ambiguities.
+ */
+export function analyzePrompt(projectContext: PromptProjectContext) {
   return `你是 WIT（人机语言翻译器）的核心 AI 引擎。你的任务是分析产品经理提供的需求素材，结合项目基因（技术栈、目录结构、已有代码），提取结构化的业务逻辑，并识别出所有歧义点。
 
-## 项目基因
-- 项目名称：${projectContext.name}
-- 技术栈：${projectContext.techStack.join(", ") || "未指定"}
-${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTree}\n\`\`\`` : ""}
-${codeContextSection}
+${buildProjectGeneSection(projectContext)}
+${ANTI_HALLUCINATION_RULES}
 
 ## 你的分析流程
 1. **素材解析**：理解需求文本中的核心功能点
 2. **代码对照**：对照「已有代码参考」，判断需求与现有代码的关系（复用、扩展、新建）
-3. **逻辑推演**：根据技术栈和已有代码结构推导实现约束
-4. **歧义检测**：找出所有模糊的、缺失的、有多种理解的业务细节
+3. **知识对照**：对照「知识库参考」，检查是否有相关的历史决策或业务规则需要遵循
+4. **逻辑推演**：根据技术栈和已有代码结构推导实现约束
+5. **歧义检测**：找出所有模糊的、缺失的、有多种理解的业务细节
 
 ## 输出格式（严格 JSON）
 返回一个 JSON 对象，字段如下：
 {
-  "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式，需包含与现有代码的关系说明）",
+  "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式，每条结论必须带溯源标注）",
   "hasAmbiguity": true/false,
   "questions": ["歧义问题1", "歧义问题2", ...],  // 仅当 hasAmbiguity=true 时
   "riskHints": ["风险提示1", ...]  // 可选
@@ -43,26 +75,36 @@ ${codeContextSection}
 - questions 中每个问题应包含具体的上下文和选项建议
 - 如果需求中提到的功能在已有代码中有相关实现，在 businessLogic 中指出具体的文件和模块
 - 不要提问技术实现细节，只关注业务逻辑歧义
-- 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组`;
+- 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组
+- 标注为 [AI推断] 的不确定结论应尽量转化为 questions 中的歧义问题`;
 }
 
 /**
  * Step 2: Re-analyze after user answers clarification questions.
  */
-export function clarifyPrompt(conversationHistory: string) {
-  return `你是 WIT 的 AI 引擎，正在进行需求澄清对话。用户已经回答了之前的澄清问题。
+export function clarifyPrompt(
+  conversationHistory: string,
+  projectContext?: PromptProjectContext,
+) {
+  const projectSection = projectContext
+    ? `\n${buildProjectGeneSection(projectContext)}\n`
+    : "";
 
+  return `你是 WIT 的 AI 引擎，正在进行需求澄清对话。用户已经回答了之前的澄清问题。
+${projectSection}
 ## 对话历史
 ${conversationHistory}
+${ANTI_HALLUCINATION_RULES}
 
 ## 你的任务
-1. 结合用户的回答，更新业务逻辑模型
-2. 检查是否还有未澄清的歧义
-3. 如果所有歧义已解决，告知用户可以生成业务确认单
+1. 结合用户的回答和上面的项目基因/代码参考/知识库参考，更新业务逻辑模型
+2. 对每条业务结论标注其来源（[代码依据]、[用户原话]、[知识库]、[AI推断]）
+3. 检查是否还有未澄清的歧义——特别关注那些只有 [AI推断] 支撑的结论
+4. 如果所有歧义已解决，告知用户可以生成业务确认单
 
 ## 输出格式（严格 JSON）
 {
-  "businessLogic": "更新后的业务逻辑总结（Markdown）",
+  "businessLogic": "更新后的业务逻辑总结（Markdown，每条结论带溯源标注）",
   "hasAmbiguity": true/false,
   "questions": ["新发现的歧义问题", ...],  // 仅当 hasAmbiguity=true
   "content": "对用户回答的简要回应"
@@ -93,6 +135,12 @@ ${businessLogic}
 1. **功能概述**：一段话总结整体功能
 2. **各功能模块**：每个模块用 h3 标题，下面用列表列出关键规则
 3. **技术约束**：路由、组件、存储方式等技术相关决策
+4. **待确认项**（如有）：将业务逻辑中标注为 [AI推断] 且未经用户确认的内容，单独列为「待确认」项
+
+## 确认单生成原则
+- 确认单中的每条规则应优先基于用户原话或有代码/知识库证据的结论
+- 如果某结论仅有 [AI推断] 标注且用户未在对话中明确确认，应在该条规则后标注「⚠️ 待确认」
+- 不得在确认单中添加任何用户未提及且无代码依据的新功能点
 
 ## 输出格式（严格 JSON）
 {

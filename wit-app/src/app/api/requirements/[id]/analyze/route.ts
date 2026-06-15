@@ -11,6 +11,7 @@ import {eq, desc, and} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {analyzePrompt} from "@/lib/ai/prompts";
 import {retrieveCodeContext} from "@/lib/repo/code-context";
+import {searchKnowledge} from "@/lib/knowledge/retriever";
 
 // POST /api/requirements/[id]/analyze — initial AI analysis
 export async function POST(
@@ -69,12 +70,23 @@ export async function POST(
     console.warn("[analyze] code context retrieval failed:", err);
   }
 
+  // Retrieve knowledge base context
+  let knowledgeContext: string | undefined;
+  try {
+    const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
+    const kbResult = await searchKnowledge(requirementText, project.id);
+    knowledgeContext = kbResult.formattedContext || undefined;
+  } catch (err) {
+    console.warn("[analyze] knowledge retrieval failed:", err);
+  }
+
   // Build prompt and call AI
   const systemPrompt = analyzePrompt({
     name: project.name,
     techStack: (project.techStack as string[]) || [],
     fileTree: project.fileTree || undefined,
     codeContext,
+    knowledgeContext,
   });
 
   // Load attachments and append vision analysis to user content

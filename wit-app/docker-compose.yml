@@ -1,7 +1,7 @@
 services:
   # ── PostgreSQL 数据库 ──────────────────────────────
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: wit-postgres
     restart: unless-stopped
     environment:
@@ -65,6 +65,8 @@ services:
       RYC_VISION_MODEL: ${RYC_VISION_MODEL:-kimi-k2.6}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dashscope}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-v3}
       REPO_CREDENTIAL_SECRET: ${REPO_CREDENTIAL_SECRET}
       GIT_CREDENTIAL_SECRET: ${GIT_CREDENTIAL_SECRET}
       # 本地文件存储目录（附件上传保存路径）

@@ -7,8 +7,27 @@ import {
   pgEnum,
   integer,
   boolean,
+  index,
+  customType,
 } from "drizzle-orm/pg-core";
-import {relations} from "drizzle-orm";
+import {relations, sql} from "drizzle-orm";
+
+// pgvector custom type for embedding columns
+const vector = customType<{data: number[]; driverData: string}>({
+  dataType(config) {
+    const dimension = (config as {dimension?: number})?.dimension ?? 1024;
+    return `vector(${dimension})`;
+  },
+  fromDriver(value: string): number[] {
+    return value
+      .slice(1, -1)
+      .split(",")
+      .map(Number);
+  },
+  toDriver(value: number[]): string {
+    return `[${value.join(",")}]`;
+  },
+});
 
 // ── Enums ──────────────────────────────────────────────
 export const requirementStatusEnum = pgEnum("requirement_status", [
@@ -203,6 +222,66 @@ export const projectAnalyses = pgTable("project_analyses", {
     .notNull(),
 });
 
+// ── Knowledge Base ────────────────────────────────────
+
+export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
+  "code_pattern",
+  "business_rule",
+  "api_doc",
+  "decision",
+  "requirement_doc",
+  "prototype",
+  "design_spec",
+  "manual",
+]);
+
+export const embeddingStatusEnum = pgEnum("embedding_status", [
+  "pending",
+  "done",
+  "error",
+]);
+
+export const knowledgeEntries = pgTable("knowledge_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id")
+    .notNull()
+    .references(() => projects.id, {onDelete: "cascade"}),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  sourceType: knowledgeSourceTypeEnum("source_type").notNull(),
+  sourceRef: text("source_ref"),
+  metadata: jsonb("metadata").default({}),
+  embeddingStatus: embeddingStatusEnum("embedding_status")
+    .default("pending")
+    .notNull(),
+  createdAt: timestamp("created_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", {withTimezone: true})
+    .defaultNow()
+    .notNull(),
+});
+
+export const knowledgeEmbeddings = pgTable(
+  "knowledge_embeddings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => knowledgeEntries.id, {onDelete: "cascade"}),
+    chunkIndex: integer("chunk_index").default(0).notNull(),
+    chunkText: text("chunk_text").notNull(),
+    embedding: vector("embedding", {dimension: 1024} as never),
+    modelVersion: text("model_version").default("text-embedding-v3").notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("ke_entry_id_idx").on(table.entryId),
+  ],
+);
+
 // ── Scheduler ─────────────────────────────────────────
 
 export const schedulerJobStatusEnum = pgEnum("scheduler_job_status", [
@@ -289,3 +368,7 @@ export type ProjectAnalysis = typeof projectAnalyses.$inferSelect;
 export type NewProjectAnalysis = typeof projectAnalyses.$inferInsert;
 export type SchedulerJob = typeof schedulerJobs.$inferSelect;
 export type NewSchedulerJob = typeof schedulerJobs.$inferInsert;
+export type KnowledgeEntry = typeof knowledgeEntries.$inferSelect;
+export type NewKnowledgeEntry = typeof knowledgeEntries.$inferInsert;
+export type KnowledgeEmbedding = typeof knowledgeEmbeddings.$inferSelect;
+export type NewKnowledgeEmbedding = typeof knowledgeEmbeddings.$inferInsert;
