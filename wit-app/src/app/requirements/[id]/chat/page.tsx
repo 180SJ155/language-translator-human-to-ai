@@ -2,7 +2,7 @@
 
 import {useState, useCallback, useEffect} from "react";
 import {useParams, useRouter} from "next/navigation";
-import {ArrowLeft, Eye} from "lucide-react";
+import {ArrowLeft, Eye, Code2, MessageCircle, BookOpen, Sparkles} from "lucide-react";
 import Link from "next/link";
 import {ChatContainer} from "@/components/chat/chat-container";
 import {Button} from "@/components/ui/button";
@@ -230,8 +230,55 @@ export default function ChatPage() {
               </Link>
             )}
 
+            {/* Source tag legend */}
+            <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="text-[13px] font-semibold text-slate-700 mb-2">
+                溯源标注说明
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {[
+                  {
+                    icon: Code2,
+                    label: "代码依据",
+                    desc: "来自已有代码",
+                    className: "bg-violet-100 text-violet-700",
+                  },
+                  {
+                    icon: MessageCircle,
+                    label: "用户原话",
+                    desc: "来自用户描述",
+                    className: "bg-blue-100 text-blue-700",
+                  },
+                  {
+                    icon: BookOpen,
+                    label: "知识库",
+                    desc: "来自项目知识",
+                    className: "bg-emerald-100 text-emerald-700",
+                  },
+                  {
+                    icon: Sparkles,
+                    label: "AI推断",
+                    desc: "AI 推理结论",
+                    className: "bg-amber-100 text-amber-700",
+                  },
+                ].map((tag) => (
+                  <div key={tag.label} className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${tag.className}`}
+                    >
+                      <tag.icon className="h-2.5 w-2.5" />
+                      {tag.label}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {tag.desc}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             {/* Status timeline */}
-            <div className="mt-6 flex flex-col gap-0">
+            <div className="mt-5 border-t border-slate-100 pt-4 flex flex-col gap-0">
               {[
                 {
                   label: "素材解析",

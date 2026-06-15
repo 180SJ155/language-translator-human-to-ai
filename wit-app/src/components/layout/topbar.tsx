@@ -9,6 +9,7 @@ const routeLabels: Record<string, string> = {
   "/projects/gene": "基因配置",
   "/requirements": "需求列表",
   "/tasks": "任务看板",
+  "/knowledge": "知识库管理",
 };
 
 function getBreadcrumbs(pathname: string) {

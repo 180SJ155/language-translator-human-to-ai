@@ -12,6 +12,7 @@ import {
   Settings,
   Users,
   Activity,
+  BookOpen,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 
@@ -27,6 +28,10 @@ const navSections = [
   {
     title: "需求",
     items: [{label: "需求列表", href: "/requirements", icon: FileText}],
+  },
+  {
+    title: "知识库",
+    items: [{label: "知识管理", href: "/knowledge", icon: BookOpen}],
   },
   {
     title: "执行",
