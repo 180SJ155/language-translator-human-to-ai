@@ -607,7 +607,7 @@ function UploadDocumentDialog({
                 点击或拖拽文件到此处
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                支持 PDF、Word、Markdown、文本、图片等
+                支持 PDF、Word、PPT、Markdown、文本、图片等
               </p>
             </>
           )}
@@ -615,7 +615,7 @@ function UploadDocumentDialog({
             ref={fileInputRef}
             type="file"
             className="hidden"
-            accept=".pdf,.doc,.docx,.md,.txt,.png,.jpg,.jpeg,.webp"
+            accept=".pdf,.docx,.pptx,.xlsx,.md,.txt,.html,.png,.jpg,.jpeg,.webp"
             onChange={(e) => {
               const selected = e.target.files?.[0];
               if (selected) setFile(selected);

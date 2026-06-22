@@ -51,7 +51,7 @@ if ($LASTEXITCODE -ne 0) {
         -e POSTGRES_USER=$DB_USER `
         -e POSTGRES_PASSWORD=$DB_PASSWORD `
         -p "${DB_PORT}:5432" `
-        postgres:16-alpine | Out-Null
+        pgvector/pgvector:pg16 | Out-Null
     if ($LASTEXITCODE -ne 0) {
         Write-Host ""
         Write-Host "  ❌ 容器创建失败，请检查 Docker 是否正常、5432 端口是否被占用。"

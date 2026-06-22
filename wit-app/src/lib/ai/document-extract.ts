@@ -10,6 +10,7 @@
  *   - Word   .docx  → mammoth
  *   - PDF    .pdf   → pdf-parse
  *   - Excel  .xlsx/.xls → xlsx (SheetJS)，每 Sheet 截取前 100 行
+ *   - PowerPoint .pptx → jszip 解压后提取 ppt/slides/slideN.xml 的 <a:t> 文本节点
  *   - HTML   .html/.htm → node-html-parser，剥离标签取纯文本
  *   - Markdown .md  → 直接读取原始文本（已是纯文本）
  */
@@ -18,6 +19,7 @@ import mammoth from "mammoth";
 import {PDFParse as pdfParse} from "pdf-parse";
 import * as XLSX from "xlsx";
 import {parse as parseHtml} from "node-html-parser";
+import JSZip from "jszip";
 
 // ── 类型判断 ─────────────────────────────────────────────
 
@@ -27,6 +29,7 @@ const DOCUMENT_EXTENSIONS = new Set([
   "pdf",
   "xlsx",
   "xls",
+  "pptx",
   "html",
   "htm",
   "md",
@@ -43,6 +46,8 @@ const DOCUMENT_MIME_TYPES = new Set([
   // Excel
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-excel",
+  // PowerPoint
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   // HTML
   "text/html",
   // Markdown（浏览器常报 text/plain 或 text/markdown）
@@ -112,6 +117,40 @@ function extractExcel(buffer: Buffer): string {
   return parts.join("\n\n");
 }
 
+/** 解码 XML 实体 */
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+/** PowerPoint .pptx 提取：解压后读 ppt/slides/slideN.xml 的 <a:t> 文本节点 */
+async function extractPptx(buffer: Buffer): Promise<string> {
+  const zip = await JSZip.loadAsync(buffer);
+  const slideNames = Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml/i)![1], 10);
+      const nb = parseInt(b.match(/slide(\d+)\.xml/i)![1], 10);
+      return na - nb;
+    });
+
+  const parts: string[] = [];
+  for (const name of slideNames) {
+    const xml = await zip.files[name].async("string");
+    const matches = xml.match(/<a:t>([^<]*)<\/a:t>/g) ?? [];
+    const slideText = matches
+      .map((m) => decodeXmlEntities(m.replace(/<\/?a:t>/g, "")))
+      .join("");
+    if (slideText.trim()) parts.push(slideText);
+  }
+
+  return parts.join("\n\n").trim();
+}
+
 /** HTML 提取：剥离标签，保留文本结构 */
 function extractHtml(buffer: Buffer): string {
   const html = buffer.toString("utf-8");
@@ -169,6 +208,15 @@ export async function extractDocumentText(
     ext === "xls"
   ) {
     return extractExcel(buffer);
+  }
+
+  // PowerPoint
+  if (
+    mime ===
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+    ext === "pptx"
+  ) {
+    return extractPptx(buffer);
   }
 
   // HTML
