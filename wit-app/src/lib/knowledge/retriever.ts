@@ -211,7 +211,7 @@ async function vectorSearch(
       LIMIT ${limit}
     `);
 
-    return (rows.rows as Record<string, unknown>[]).map((row) => ({
+    return (rows as readonly Record<string, unknown>[]).map((row) => ({
       entryId: row.entry_id as string,
       title: row.title as string,
       chunkText: row.chunk_text as string,
