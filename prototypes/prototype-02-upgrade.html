@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 平台升级原型</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; }
+
+    /* === Layout === */
+    .layout { display: flex; min-height: 100vh; }
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 10; }
+    .main { margin-left: 240px; flex: 1; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; position: sticky; top: 0; z-index: 5; }
+
+    /* === Sidebar === */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-logo span { font-size: 16px; font-weight: 600; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section { margin-bottom: 24px; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; letter-spacing: 1px; padding: 0 12px; margin-bottom: 8px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; transition: all 0.15s; font-size: 14px; }
+    .nav-item:hover { background: #334155; color: #fff; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; }
+    .sidebar-footer { padding: 16px; border-top: 1px solid #334155; }
+    .user-info { display: flex; align-items: center; gap: 10px; }
+    .user-avatar { width: 32px; height: 32px; background: #475569; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; }
+
+    /* === Topbar === */
+    .breadcrumb { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .breadcrumb a { color: #64748B; text-decoration: none; }
+    .breadcrumb a:hover { color: #2563EB; }
+    .breadcrumb .current { color: #1E293B; font-weight: 500; }
+    .breadcrumb .sep { color: #CBD5E1; }
+    .topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+    /* === Common === */
+    .page-header { display: flex; align-items: center; justify-content: space-between; padding: 24px; }
+    .page-title { font-size: 20px; font-weight: 600; }
+    .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s; text-decoration: none; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-primary:hover { background: #1D4ED8; }
+    .btn-secondary { background: #fff; color: #1E293B; border: 1px solid #E2E8F0; }
+    .btn-secondary:hover { background: #F8FAFC; }
+    .btn-sm { padding: 6px 12px; font-size: 13px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; }
+    .badge-blue { background: #DBEAFE; color: #1D4ED8; }
+    .badge-green { background: #D1FAE5; color: #065F46; }
+    .badge-yellow { background: #FEF3C7; color: #92400E; }
+    .badge-red { background: #FEE2E2; color: #991B1B; }
+    .badge-gray { background: #F1F5F9; color: #475569; }
+
+    /* === Prototype Section === */
+    .prototype-section { padding: 0 24px 32px; margin-bottom: 32px; }
+    .section-label { font-size: 16px; font-weight: 600; color: #1E293B; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 2px solid #2563EB; display: inline-block; }
+    .screen-card { background: #fff; border-radius: 12px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px; }
+    .screen-card-header { padding: 12px 16px; background: #F8FAFC; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: space-between; }
+    .screen-card-title { font-size: 13px; font-weight: 600; color: #334155; }
+    .screen-card-body { padding: 20px; }
+
+    /* ===== Screen 1: Project Dashboard ===== */
+    .dashboard-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+    .dash-panel { border: 1px solid #E2E8F0; border-radius: 10px; padding: 16px; }
+    .dash-panel-title { font-size: 14px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+    
+    .progress-wrap { margin-bottom: 20px; }
+    .progress-header { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px; }
+    .progress-bg { height: 8px; background: #E2E8F0; border-radius: 4px; overflow: hidden; }
+    .progress-bar { height: 100%; background: #2563EB; }
+    
+    .role-progress-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .role-stat { background: #F8FAFC; padding: 12px; border-radius: 8px; border: 1px solid #E2E8F0; }
+    .role-stat.warning { background: #FEF3C7; border-color: #FDE68A; }
+    .role-stat-label { font-size: 12px; color: #64748B; margin-bottom: 4px; }
+    .role-stat.warning .role-stat-label { color: #92400E; }
+    .role-stat-value { font-size: 18px; font-weight: 700; color: #1E293B; }
+    .role-stat.warning .role-stat-value { color: #B45309; }
+
+    .risk-item { display: flex; gap: 12px; padding: 12px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; margin-bottom: 12px; }
+    .risk-icon { font-size: 16px; }
+    .risk-title { font-weight: 600; font-size: 13px; color: #991B1B; }
+    .risk-desc { font-size: 12px; color: #B91C1C; margin-top: 4px; line-height: 1.4; }
+
+    .insight-item { display: flex; gap: 12px; padding: 12px; background: #EFF6FF; border-radius: 8px; margin-bottom: 12px; }
+    .insight-title { font-weight: 600; font-size: 13px; color: #1D4ED8; }
+    .insight-desc { font-size: 12px; color: #2563EB; margin-top: 4px; line-height: 1.4; }
+
+    /* ===== Screen 2: Task Workflow / Decompose ===== */
+    .workflow-container { padding: 20px; background: #F8FAFC; border-radius: 10px; border: 1px solid #E2E8F0; overflow-x: auto; }
+    .workflow-track { display: flex; align-items: center; gap: 16px; min-width: 800px; }
+    
+    .wf-node { background: #fff; border: 1px solid #E2E8F0; border-radius: 8px; width: 220px; flex-shrink: 0; box-shadow: 0 1px 2px rgba(0,0,0,0.05); position: relative; }
+    .wf-node.active { border-color: #2563EB; box-shadow: 0 0 0 2px rgba(37,99,235,0.1); }
+    .wf-node.done { border-color: #10B981; }
+    
+    .wf-node-header { padding: 10px 12px; border-bottom: 1px solid #F1F5F9; display: flex; justify-content: space-between; align-items: center; }
+    .wf-node-role { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .wf-node.active .wf-node-role { color: #2563EB; }
+    .wf-node.done .wf-node-role { color: #10B981; }
+    
+    .wf-node-body { padding: 12px; }
+    .wf-task-title { font-size: 13px; font-weight: 500; margin-bottom: 8px; line-height: 1.4; }
+    .wf-meta { display: flex; justify-content: space-between; font-size: 11px; color: #64748B; }
+    
+    .wf-connector { flex: 1; height: 2px; background: #E2E8F0; position: relative; min-width: 40px; }
+    .wf-connector::after { content: ''; position: absolute; right: -2px; top: -4px; border-left: 6px solid #E2E8F0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+    .wf-connector.active { background: #2563EB; }
+    .wf-connector.active::after { border-left-color: #2563EB; }
+    .wf-connector.done { background: #10B981; }
+    .wf-connector.done::after { border-left-color: #10B981; }
+
+    /* Table for decompose list */
+    .task-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+    .task-table th { text-align: left; padding: 12px; border-bottom: 2px solid #E2E8F0; color: #64748B; font-weight: 600; font-size: 13px; }
+    .task-table td { padding: 12px; border-bottom: 1px solid #E2E8F0; font-size: 13px; vertical-align: middle; }
+    .task-table tr:hover td { background: #F8FAFC; }
+    .form-select { padding: 6px 10px; border: 1px solid #E2E8F0; border-radius: 6px; font-size: 13px; outline: none; background: #fff; width: 100%; }
+    .form-select:focus { border-color: #2563EB; }
+
+    /* ===== Screen 3: Settings ===== */
+    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .settings-panel { border: 1px solid #E2E8F0; border-radius: 10px; padding: 20px; }
+    .settings-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+    .settings-desc { font-size: 13px; color: #64748B; margin-bottom: 20px; line-height: 1.5; }
+    
+    .form-group { margin-bottom: 16px; }
+    .form-label { display: block; font-size: 13px; font-weight: 500; color: #334155; margin-bottom: 6px; }
+    .form-input { width: 100%; padding: 9px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; outline: none; transition: border-color 0.15s; }
+    .form-input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,0.1); }
+    .form-hint { font-size: 11px; color: #94A3B8; margin-top: 4px; }
+    
+    .pat-box { background: #1E293B; color: #10B981; padding: 12px 16px; border-radius: 8px; font-family: monospace; font-size: 14px; display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+    .pat-box button { background: transparent; border: 1px solid #475569; color: #fff; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+    .pat-box button:hover { background: #334155; }
+
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <!-- ===== Sidebar ===== -->
+    <aside class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">W</div>
+        <span>WIT 翻译器</span>
+      </div>
+      <nav class="sidebar-nav">
+        <div class="nav-section">
+          <div class="nav-section-title">工作台</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            首页概览
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">项目管理</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/></svg>
+            全部项目
+          </a>
+          <a class="nav-item active" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>
+            项目大盘 (新增)
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">需求</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            需求列表
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">执行</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            任务分配与流转 (升级)
+          </a>
+        </div>
+        <div class="nav-section">
+          <div class="nav-section-title">系统</div>
+          <a class="nav-item" href="#">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            个人设置 (新增)
+          </a>
+        </div>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <div class="user-avatar">王</div>
+          <div>
+            <div style="font-size:13px;font-weight:500;">王小明</div>
+            <div style="font-size:11px;color:#94A3B8;">PM@company.com</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ===== Main Content ===== -->
+    <main class="main">
+      <div class="topbar">
+        <div class="breadcrumb">
+          <a href="#">WIT</a>
+          <span class="sep">/</span>
+          <a href="#">项目管理</a>
+          <span class="sep">/</span>
+          <span class="current">电商平台 v2.0 - 大盘</span>
+        </div>
+      </div>
+
+      <div style="padding: 24px;">
+        <h1 style="font-size: 24px; font-weight: 700; margin-bottom: 4px;">平台升级改造原型</h1>
+        <p style="font-size: 14px; color: #64748B; margin-bottom: 24px;">基于原有风格，新增全局大盘、工作流节点流转与个人凭证配置</p>
+      </div>
+
+      <!-- ===== Screen 1: Dashboard ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 1：项目大盘 Dashboard</div>
+        <div class="screen-card">
+          <div class="screen-card-header">
+            <span class="screen-card-title">电商平台 v2.0 - 迭代进度</span>
+            <span class="badge badge-blue">V2.3.2</span>
+          </div>
+          <div class="screen-card-body">
+            <div class="dashboard-grid">
+              <!-- Left: Progress -->
+              <div class="dash-panel">
+                <div class="dash-panel-title">🚀 整体开发进度</div>
+                <div class="progress-wrap">
+                  <div class="progress-header">
+                    <span>总体完成率</span>
+                    <span style="font-weight: 700; color: #2563EB;">65% (13/20 任务)</span>
+                  </div>
+                  <div class="progress-bg"><div class="progress-bar" style="width: 65%;"></div></div>
+                </div>
+                
+                <div class="role-progress-grid">
+                  <div class="role-stat">
+                    <div class="role-stat-label">前端开发</div>
+                    <div class="role-stat-value" style="color: #10B981;">80%</div>
+                  </div>
+                  <div class="role-stat warning">
+                    <div class="role-stat-label">后端开发 (阻塞)</div>
+                    <div class="role-stat-value">40%</div>
+                  </div>
+                  <div class="role-stat">
+                    <div class="role-stat-label">测试回归</div>
+                    <div class="role-stat-value">20%</div>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Right: Risks -->
+              <div class="dash-panel">
+                <div class="dash-panel-title">⚠️ 风险与洞察</div>
+                <div class="risk-item">
+                  <div class="risk-icon">🔴</div>
+                  <div>
+                    <div class="risk-title">后端接口开发延期</div>
+                    <div class="risk-desc">任务 "合同模板附件存储接口" 已在 AI 执行中卡住 3 小时，建议人工介入 Review。</div>
+                  </div>
+                </div>
+                <div class="insight-item">
+                  <div class="risk-icon">💡</div>
+                  <div>
+                    <div class="insight-title">测试队列积压</div>
+                    <div class="insight-desc">有 4 个任务已完成开发，等待测试 Agent 介入。</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 2: Task Workflow ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 2：任务分配与工作流节点流转</div>
+        <div class="screen-card">
+          <div class="screen-card-header">
+            <span class="screen-card-title">需求：客户信息批量导入功能</span>
+            <button class="btn btn-primary btn-sm">一键下发执行</button>
+          </div>
+          <div class="screen-card-body">
+            <p style="font-size: 13px; color: #64748B; margin-bottom: 16px;">AI 已将需求拆解为以下节点，本地 Scheduler 将根据角色配置 (SCHEDULER_ROLE) 依次认领执行。</p>
+            
+            <!-- Workflow Visualization -->
+            <div class="workflow-container">
+              <div class="workflow-track">
+                <!-- Node 1 -->
+                <div class="wf-node done">
+                  <div class="wf-node-header">
+                    <span class="wf-node-role">🎨 前端开发</span>
+                    <span class="badge badge-green">已完成</span>
+                  </div>
+                  <div class="wf-node-body">
+                    <div class="wf-task-title">实现 Excel 上传与预览组件</div>
+                    <div class="wf-meta"><span>耗时: 2h</span> <span>王小明(本地)</span></div>
+                  </div>
+                </div>
+                
+                <div class="wf-connector done"></div>
+                
+                <!-- Node 2 -->
+                <div class="wf-node active">
+                  <div class="wf-node-header">
+                    <span class="wf-node-role">⚙️ 后端开发</span>
+                    <span class="badge badge-blue">AI 执行中</span>
+                  </div>
+                  <div class="wf-node-body">
+                    <div class="wf-task-title">实现 Excel 解析与数据校验 API</div>
+                    <div class="wf-meta"><span>预估: 6h</span> <span>李四(本地)</span></div>
+                  </div>
+                </div>
+                
+                <div class="wf-connector active"></div>
+                
+                <!-- Node 3 -->
+                <div class="wf-node">
+                  <div class="wf-node-header">
+                    <span class="wf-node-role" style="color: #64748B;">🧪 测试回归</span>
+                    <span class="badge badge-gray">待前置完成</span>
+                  </div>
+                  <div class="wf-node-body">
+                    <div class="wf-task-title">编写批量导入接口自动化测试用例</div>
+                    <div class="wf-meta"><span>预估: 2h</span> <span>未认领</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Task List Config -->
+            <table class="task-table">
+              <thead>
+                <tr>
+                  <th>任务名称</th>
+                  <th style="width: 200px;">执行角色分配</th>
+                  <th style="width: 100px;">预估工时</th>
+                  <th style="width: 120px;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1. 前端：实现 Excel 上传与预览组件</td>
+                  <td>
+                    <select class="form-select">
+                      <option selected>🎨 前端开发 (Frontend)</option>
+                      <option>⚙️ 后端开发 (Backend)</option>
+                      <option>🧪 测试工程师 (QA)</option>
+                    </select>
+                  </td>
+                  <td>4h</td>
+                  <td><button class="btn btn-secondary btn-sm">编辑指令</button></td>
+                </tr>
+                <tr>
+                  <td>2. 后端：实现 Excel 解析与数据校验 API</td>
+                  <td>
+                    <select class="form-select">
+                      <option>🎨 前端开发 (Frontend)</option>
+                      <option selected>⚙️ 后端开发 (Backend)</option>
+                      <option>🧪 测试工程师 (QA)</option>
+                    </select>
+                  </td>
+                  <td>6h</td>
+                  <td><button class="btn btn-secondary btn-sm">编辑指令</button></td>
+                </tr>
+                <tr>
+                  <td>3. 测试：编写批量导入接口自动化测试用例</td>
+                  <td>
+                    <select class="form-select">
+                      <option>🎨 前端开发 (Frontend)</option>
+                      <option>⚙️ 后端开发 (Backend)</option>
+                      <option selected>🧪 测试工程师 (QA)</option>
+                    </select>
+                  </td>
+                  <td>2h</td>
+                  <td><button class="btn btn-secondary btn-sm">编辑指令</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Screen 3: Settings ===== -->
+      <div class="prototype-section">
+        <div class="section-label">Screen 3：个人设置 (凭证与通知)</div>
+        <div class="screen-card">
+          <div class="screen-card-header">
+            <span class="screen-card-title">个人设置</span>
+          </div>
+          <div class="screen-card-body">
+            <div class="settings-grid">
+              <!-- PAT Settings -->
+              <div class="settings-panel">
+                <div class="settings-title">🔑 本地 Scheduler 接入凭证 (PAT)</div>
+                <div class="settings-desc">生成个人访问令牌。在本地运行 Scheduler 时，将此令牌配置到 <code>.env</code> 文件中，Scheduler 将以你的身份安全地拉取任务。</div>
+                <button class="btn btn-primary btn-sm" onclick="document.getElementById('pat-result').style.display='flex'">生成新令牌</button>
+                
+                <div id="pat-result" class="pat-box" style="display: none;">
+                  <span>wit_pat_8f92a3b1c4d5e6f7...</span>
+                  <button onclick="alert('已复制')">复制</button>
+                </div>
+                <div style="margin-top: 16px; font-size: 12px; color: #64748B; background: #F8FAFC; padding: 12px; border-radius: 6px; border: 1px solid #E2E8F0;">
+                  <b>本地 .env 配置示例：</b><br><br>
+                  <code style="color: #2563EB;">WIT_API_TOKEN=wit_pat_8f92a3b1...</code><br>
+                  <code style="color: #2563EB;">SCHEDULER_ROLE=frontend</code>
+                </div>
+              </div>
+
+              <!-- Notification Settings -->
+              <div class="settings-panel">
+                <div class="settings-title">📱 消息通知设置</div>
+                <div class="settings-desc">配置企业微信，当本地 AI 任务执行完成或遇到报错时，系统会精准推送到你的企业微信。</div>
+                
+                <div class="form-group">
+                  <label class="form-label">通知渠道</label>
+                  <select class="form-input">
+                    <option selected>企业微信 (自建应用)</option>
+                    <option>WxPusher</option>
+                    <option>Server酱</option>
+                  </select>
+                </div>
+                
+                <div class="form-group">
+                  <label class="form-label">你的企业微信账号 (UserId)</label>
+                  <input type="text" class="form-input" placeholder="例如：WangXiaoMing" value="WangXiaoMing">
+                  <div class="form-hint">请在企业微信通讯录中查看你的账号 ID。</div>
+                </div>
+                
+                <button class="btn btn-secondary btn-sm" onclick="alert('保存成功！系统将发送一条测试消息到你的企业微信。')">保存并发送测试消息</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</body>
+</html>

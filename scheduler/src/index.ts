@@ -6,7 +6,7 @@ import cron from "node-cron";
 import express from "express";
 import { config } from "./config.js";
 import * as db from "./db.js";
-import { executeTask, type ExecutionResult } from "./orchestrator.js";
+import { runAgentLoop } from "./loop/agent-loop.js";
 import { sendBatchSummary, type BatchResult } from "./notifier.js";
 
 const app = express();
@@ -37,7 +37,7 @@ if (command === "dispatch") {
     process.exit(1);
   }
 
-  await executeTask(task);
+  await runAgentLoop(task);
   await db.sql.end();
   process.exit(0);
 }
@@ -58,7 +58,7 @@ if (command === "dispatch-all") {
   }
 
   for (const task of tasks.slice(0, config.polling.maxConcurrent)) {
-    await executeTask(task);
+    await runAgentLoop(task);
   }
 
   await db.sql.end();
@@ -85,7 +85,7 @@ if (command === "run-tonight") {
   const results: BatchResult[] = [];
 
   for (const task of tasks) {
-    const result = await executeTask(task);
+    const result = await runAgentLoop(task);
     results.push(result);
     console.log(`\n[scheduler] 进度: ${results.length}/${tasks.length} — ${result.title}: ${result.status}\n`);
   }
@@ -164,7 +164,7 @@ if (!command || command === "serve") {
     }
 
     runningCount++;
-    executeTask(target)
+    runAgentLoop(target)
       .catch((err) => console.error(`[http] 执行失败:`, err))
       .finally(() => { runningCount--; });
 
@@ -209,7 +209,7 @@ if (!command || command === "serve") {
 
         for (const task of batch) {
           runningCount++;
-          executeTask(task)
+          runAgentLoop(task)
             .catch((err) => console.error(`[cron] 执行失败:`, err))
             .finally(() => { runningCount--; });
         }

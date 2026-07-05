@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WIT 平台升级 - 原型设计</title>
+<style>
+  :root {
+    --primary: #2563eb;
+    --primary-light: #eff6ff;
+    --primary-hover: #1d4ed8;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --text: #1e293b;
+    --text-sec: #64748b;
+    --border: #e2e8f0;
+    --bg: #f8fafc;
+    --sidebar-w: 240px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); font-size: 14px; display: flex; height: 100vh; overflow: hidden; }
+  
+  /* Sidebar */
+  .sidebar { width: var(--sidebar-w); background: #ffffff; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+  .logo { padding: 20px; font-size: 18px; font-weight: 700; color: var(--primary); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; }
+  .logo-icon { width: 28px; height: 28px; background: var(--primary); color: white; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 14px; }
+  .nav { padding: 16px 12px; display: flex; flex-direction: column; gap: 4px; }
+  .nav-item { padding: 10px 16px; border-radius: 8px; cursor: pointer; color: var(--text-sec); font-weight: 500; transition: all 0.2s; display: flex; align-items: center; gap: 10px; }
+  .nav-item:hover { background: var(--bg); color: var(--text); }
+  .nav-item.active { background: var(--primary-light); color: var(--primary); }
+  
+  /* Main */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .header { height: 60px; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 24px; justify-content: space-between; }
+  .content { flex: 1; overflow-y: auto; padding: 24px; }
+  
+  /* Pages */
+  .page { display: none; animation: fadeIn 0.3s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  
+  .page-title { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .page-desc { color: var(--text-sec); margin-bottom: 24px; }
+  
+  /* Cards */
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .card-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; justify-content: space-between; }
+  
+  /* Buttons & Inputs */
+  .btn { padding: 8px 16px; border-radius: 6px; font-weight: 500; cursor: pointer; border: 1px solid transparent; transition: all 0.2s; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-outline { background: #fff; border-color: var(--border); color: var(--text); }
+  .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+  .input { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; width: 100%; outline: none; }
+  .input:focus { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary-light); }
+  .select { padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; outline: none; background: #fff; }
+  
+  /* Badges */
+  .badge { padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; }
+  .badge-blue { background: #dbeafe; color: #1d4ed8; }
+  .badge-green { background: #d1fae5; color: #047857; }
+  .badge-orange { background: #fef3c7; color: #b45309; }
+  .badge-purple { background: #f3e8ff; color: #6b21a8; }
+  
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; padding: 12px; border-bottom: 2px solid var(--border); color: var(--text-sec); font-weight: 600; font-size: 13px; }
+  td { padding: 12px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: middle; }
+  tr:hover td { background: var(--bg); }
+  
+  /* Progress */
+  .progress-bg { height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; width: 100%; }
+  .progress-bar { height: 100%; background: var(--primary); transition: width 0.3s; }
+  
+  /* Code Tree */
+  .tree-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-family: monospace; font-size: 13px; }
+  .tree-indent { width: 20px; }
+  
+  /* PAT Box */
+  .pat-box { background: #1e293b; color: #10b981; padding: 12px 16px; border-radius: 8px; font-family: monospace; font-size: 14px; display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">W</div>
+    WIT 研发平台
+  </div>
+  <div class="nav">
+    <div class="nav-item active" onclick="switchPage('page-dashboard', this)">📊 项目大盘 (新增)</div>
+    <div class="nav-item" onclick="switchPage('page-decompose', this)">🧩 任务拆解与角色 (升级)</div>
+    <div class="nav-item" onclick="switchPage('page-knowledge', this)">📚 知识库管理 (新增)</div>
+    <div class="nav-item" onclick="switchPage('page-settings', this)">⚙️ 个人设置 (新增)</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="header">
+    <div style="font-weight: 600; color: var(--text-sec);" id="header-title">项目大盘</div>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span class="badge badge-green">企业微信已连接</span>
+      <div style="width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: white; display: flex; align-items: center; justify-content: center; font-weight: bold;">王</div>
+    </div>
+  </div>
+  
+  <div class="content">
+    
+    <!-- PAGE: Dashboard -->
+    <div id="page-dashboard" class="page active">
+      <div class="page-title">综合业务管理系统 - 大盘</div>
+      <div class="page-desc">全局掌控项目进度、AI 介入情况与代码库状态</div>
+      
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">🚀 迭代进度 (V2.3.2)</div>
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px;">
+            <span>总体完成率</span>
+            <span style="font-weight: bold; color: var(--primary);">65% (13/20 任务)</span>
+          </div>
+          <div class="progress-bg" style="margin-bottom: 20px;"><div class="progress-bar" style="width: 65%;"></div></div>
+          
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <div style="background: var(--bg); padding: 12px; border-radius: 8px;">
+              <div style="color: var(--text-sec); font-size: 12px; margin-bottom: 4px;">前端进度</div>
+              <div style="font-weight: bold; font-size: 18px; color: var(--success);">80%</div>
+            </div>
+            <div style="background: #fffbeb; padding: 12px; border-radius: 8px; border: 1px solid #fde68a;">
+              <div style="color: #b45309; font-size: 12px; margin-bottom: 4px;">后端进度 (存在阻塞)</div>
+              <div style="font-weight: bold; font-size: 18px; color: var(--warning);">40%</div>
+            </div>
+          </div>
+        </div>
+        
+        <div class="card">
+          <div class="card-title">⚠️ 计划差距与风险分析</div>
+          <div style="display: flex; flex-direction: column; gap: 12px;">
+            <div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: #fef2f2; border-radius: 8px; border: 1px solid #fecaca;">
+              <span style="font-size: 16px;">🔴</span>
+              <div>
+                <div style="font-weight: 600; font-size: 13px; color: #991b1b;">后端接口开发延期</div>
+                <div style="font-size: 12px; color: #b91c1c; margin-top: 4px;">任务 "合同模板附件存储接口" 已在 AI 执行中卡住 3 小时，建议人工介入 Review。</div>
+              </div>
+            </div>
+            <div style="display: flex; gap: 12px; align-items: flex-start; padding: 12px; background: var(--primary-light); border-radius: 8px;">
+              <span style="font-size: 16px;">💡</span>
+              <div>
+                <div style="font-weight: 600; font-size: 13px; color: var(--primary-hover);">测试队列积压</div>
+                <div style="font-size: 12px; color: var(--primary); margin-top: 4px;">有 4 个任务已完成开发，等待测试 Agent 介入。</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-title">📁 代码库 AI 认知状态</div>
+        <div style="background: #1e293b; color: #cbd5e1; padding: 16px; border-radius: 8px; font-family: monospace;">
+          <div class="tree-item"><span>📂 src/</span></div>
+          <div class="tree-item"><span class="tree-indent"></span><span>📂 components/</span> <span class="badge badge-green" style="font-size: 10px;">AI 已完全索引</span></div>
+          <div class="tree-item"><span class="tree-indent"></span><span class="tree-indent"></span><span>📄 Button.tsx</span></div>
+          <div class="tree-item"><span class="tree-indent"></span><span>📂 api/</span> <span class="badge badge-orange" style="font-size: 10px;">部分变更未索引</span></div>
+          <div class="tree-item"><span class="tree-indent"></span><span class="tree-indent"></span><span>📄 user.ts</span></div>
+        </div>
+      </div>
+    </div>
+    
+    <!-- PAGE: Decompose -->
+    <div id="page-decompose" class="page">
+      <div class="page-title">任务拆解与角色分配</div>
+      <div class="page-desc">AI 自动拆解需求，并分配给不同角色的本地 Scheduler</div>
+      
+      <div class="card">
+        <div class="card-title">
+          <span>需求：客户信息批量导入功能</span>
+          <button class="btn btn-primary">一键下发到本地队列</button>
+        </div>
+        
+        <table>
+          <thead>
+            <tr>
+              <th>任务名称</th>
+              <th>执行角色 (新增)</th>
+              <th>预估工时</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1. 前端：实现 Excel 上传与预览组件</td>
+              <td>
+                <select class="select">
+                  <option selected>🎨 前端开发 (Frontend)</option>
+                  <option>⚙️ 后端开发 (Backend)</option>
+                  <option>🧪 测试工程师 (QA)</option>
+                </select>
+              </td>
+              <td>4h</td>
+              <td><span class="badge badge-blue">待下发</span></td>
+              <td><button class="btn btn-outline">编辑指令</button></td>
+            </tr>
+            <tr>
+              <td>2. 后端：实现 Excel 解析与数据校验 API</td>
+              <td>
+                <select class="select">
+                  <option>🎨 前端开发 (Frontend)</option>
+                  <option selected>⚙️ 后端开发 (Backend)</option>
+                  <option>🧪 测试工程师 (QA)</option>
+                </select>
+              </td>
+              <td>6h</td>
+              <td><span class="badge badge-blue">待下发</span></td>
+              <td><button class="btn btn-outline">编辑指令</button></td>
+            </tr>
+            <tr>
+              <td>3. 测试：编写批量导入接口自动化测试用例</td>
+              <td>
+                <select class="select">
+                  <option>🎨 前端开发 (Frontend)</option>
+                  <option>⚙️ 后端开发 (Backend)</option>
+                  <option selected>🧪 测试工程师 (QA)</option>
+                </select>
+              </td>
+              <td>2h</td>
+              <td><span class="badge badge-blue">待下发</span></td>
+              <td><button class="btn btn-outline">编辑指令</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <div style="margin-top: 16px; font-size: 12px; color: var(--text-sec); background: var(--bg); padding: 12px; border-radius: 6px;">
+          💡 <b>调度说明</b>：下发后，本地配置了 <code>SCHEDULER_ROLE=frontend</code> 的节点将只拉取前端任务；配置了 <code>backend</code> 的节点将拉取后端任务，实现分布式并行开发。
+        </div>
+      </div>
+    </div>
+    
+    <!-- PAGE: Knowledge -->
+    <div id="page-knowledge" class="page">
+      <div class="page-title">知识库管理</div>
+      <div class="page-desc">管理项目专属的文档、规范与业务逻辑，提升 AI 编码准确率</div>
+      
+      <div class="card">
+        <div class="card-title">
+          <span>项目知识库</span>
+          <button class="btn btn-primary" onclick="alert('触发文件上传')">＋ 上传文档</button>
+        </div>
+        
+        <table>
+          <thead>
+            <tr>
+              <th>文档名称</th>
+              <th>分类</th>
+              <th>向量化状态</th>
+              <th>更新时间</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>前端 Vue3 组件开发规范.md</td>
+              <td><span class="badge badge-blue">代码规范</span></td>
+              <td><span class="badge badge-green">已向量化 (12 chunks)</span></td>
+              <td>2026-06-28</td>
+              <td><button class="btn btn-outline">查看</button></td>
+            </tr>
+            <tr>
+              <td>V2.3 客户模块数据库表结构设计.sql</td>
+              <td><span class="badge badge-purple">设计文档</span></td>
+              <td><span class="badge badge-green">已向量化 (8 chunks)</span></td>
+              <td>2026-06-25</td>
+              <td><button class="btn btn-outline">查看</button></td>
+            </tr>
+            <tr>
+              <td>最新业务审批流转规则说明.docx</td>
+              <td><span class="badge badge-orange">业务规则</span></td>
+              <td><span class="badge badge-orange">处理中...</span></td>
+              <td>刚刚</td>
+              <td><button class="btn btn-outline">查看</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <!-- PAGE: Settings -->
+    <div id="page-settings" class="page">
+      <div class="page-title">个人设置</div>
+      <div class="page-desc">配置本地调度器接入凭证与消息通知</div>
+      
+      <div class="grid-2">
+        <!-- PAT 设置 -->
+        <div class="card">
+          <div class="card-title">🔑 本地 Scheduler 接入凭证 (PAT)</div>
+          <p style="font-size: 13px; color: var(--text-sec); margin-bottom: 16px; line-height: 1.5;">
+            生成个人访问令牌 (PAT)。在本地运行 Scheduler 时，将此令牌配置到 <code>.env</code> 文件中，Scheduler 将以你的身份安全地拉取任务。
+          </p>
+          <button class="btn btn-primary" onclick="document.getElementById('pat-result').style.display='flex'">生成新令牌</button>
+          
+          <div id="pat-result" class="pat-box" style="display: none;">
+            <span>wit_pat_8f92a3b1c4d5e6f7...</span>
+            <button class="btn btn-outline" style="background: transparent; color: white; border-color: #475569;" onclick="alert('已复制')">复制</button>
+          </div>
+          <div style="margin-top: 16px; font-size: 12px; color: var(--text-sec);">
+            <b>本地 .env 配置示例：</b><br>
+            <code>WIT_API_TOKEN=wit_pat_8f92a3b1...</code><br>
+            <code>SCHEDULER_ROLE=frontend</code>
+          </div>
+        </div>
+        
+        <!-- 微信通知设置 -->
+        <div class="card">
+          <div class="card-title">📱 消息通知设置</div>
+          <p style="font-size: 13px; color: var(--text-sec); margin-bottom: 16px; line-height: 1.5;">
+            配置企业微信，当本地 AI 任务执行完成或遇到报错时，系统会精准推送到你的企业微信。
+          </p>
+          
+          <div style="margin-bottom: 16px;">
+            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px;">通知渠道</label>
+            <select class="select" style="width: 100%;">
+              <option selected>企业微信 (自建应用)</option>
+              <option>WxPusher</option>
+              <option>Server酱</option>
+            </select>
+          </div>
+          
+          <div style="margin-bottom: 16px;">
+            <label style="display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px;">你的企业微信账号 (UserId)</label>
+            <input type="text" class="input" placeholder="例如：WangXiaoMing" value="WangXiaoMing">
+            <div style="font-size: 11px; color: var(--text-sec); margin-top: 4px;">请在企业微信通讯录中查看你的账号 ID。</div>
+          </div>
+          
+          <button class="btn btn-primary" onclick="alert('保存成功！系统将发送一条测试消息到你的企业微信。')">保存并发送测试消息</button>
+        </div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+<script>
+  function switchPage(pageId, navEl) {
+    // Update nav
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    navEl.classList.add('active');
+    
+    // Update header title
+    document.getElementById('header-title').innerText = navEl.innerText.replace(/ \(.+\)/, '').replace(/[^a-zA-Z0-9\u4e00-\u9fa5 ]/g, '').trim();
+    
+    // Update pages
+    document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
+    document.getElementById(pageId).classList.add('active');
+  }
+</script>
+
+</body>
+</html>

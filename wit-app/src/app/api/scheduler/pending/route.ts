@@ -19,6 +19,7 @@ export async function GET() {
       title: tasks.title,
       status: tasks.status,
       cursorInstruction: tasks.cursorInstruction,
+      acceptanceCriteria: tasks.acceptanceCriteria,
       projectId: projects.id,
       projectName: projects.name,
       repoUrl: projects.repoUrl,
@@ -66,6 +67,7 @@ export async function GET() {
     title: row.title,
     status: row.status,
     cursorInstruction: row.cursorInstruction,
+    acceptanceCriteria: row.acceptanceCriteria,
     project: {
       id: row.projectId,
       name: row.projectName,

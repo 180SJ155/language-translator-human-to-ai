@@ -5,21 +5,18 @@ RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.aliyun.com/g' /etc/apk/repositories
     && apk add --no-cache libc6-compat git
 WORKDIR /app
 
-# 安装 pnpm（使用 npmmirror 加速）
+# 固定与本地一致的 pnpm 版本，避免 Docker 拉取更新版本引入行为变化
 RUN npm config set registry https://registry.npmmirror.com \
-    && npm install -g pnpm
+    && npm install -g pnpm@10.33.2
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-# --ignore-scripts skips post-install build scripts (esbuild/sharp/unrs-resolver)
-# to avoid ERR_PNPM_IGNORED_BUILDS in pnpm v10 headless environments.
-# Rebuild only the packages that actually need native compilation.
-RUN pnpm install --frozen-lockfile --ignore-scripts && \
-    pnpm rebuild esbuild sharp unrs-resolver
+# pnpm-workspace.yaml 已配置 onlyBuiltDependencies/ignoredBuiltDependencies
+RUN pnpm install --frozen-lockfile
 
 # ── Stage 2: 构建 ───────────────────────────────────────
 FROM node:22-alpine AS builder
 RUN npm config set registry https://registry.npmmirror.com \
-    && npm install -g pnpm
+    && npm install -g pnpm@10.33.2
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
@@ -29,6 +26,7 @@ COPY . .
 ENV DATABASE_URL=postgresql://placeholder:placeholder@placeholder/placeholder
 ENV NEXTAUTH_SECRET=build-placeholder
 ENV NEXTAUTH_URL=http://localhost:3000
+ENV CI=true
 
 RUN pnpm build
 

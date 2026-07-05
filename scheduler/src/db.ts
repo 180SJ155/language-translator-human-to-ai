@@ -58,6 +58,9 @@ export async function getPendingTasks(): Promise<WitTask[]> {
     title: row.title as string,
     status: row.status as string,
     cursorInstruction: row.cursorInstruction as string | null,
+    // 以下字段 WIT 可能未下发，缺失时 scheduler 会降级（role→fullstack，无 acceptance 则按指令执行）
+    role: (row.role ?? null) as WitTask["role"],
+    acceptanceCriteria: (row.acceptanceCriteria ?? null) as WitTask["acceptanceCriteria"],
     project: row.project
       ? {
           id: (row.project as Record<string, unknown>).id as string,
@@ -170,6 +173,46 @@ export async function updateJobReview(
   if (!resp.ok) {
     const text = await resp.text();
     throw new Error(`更新 Job Review 失败: ${resp.status} ${text}`);
+  }
+}
+
+/**
+ * Best-effort status update — swallows errors instead of throwing.
+ *
+ * Used for transitions that depend on optional WIT-side schema (e.g. the
+ * "verifying" enum value or the "iterations" jsonb column). If the WIT instance
+ * hasn't applied that migration yet, the loop must keep running rather than
+ * abort, so we log a warning and continue.
+ */
+export async function updateJobStatusSafe(
+  jobId: string,
+  status: JobStatus,
+  extra: Record<string, unknown> = {},
+): Promise<void> {
+  try {
+    await updateJobStatus(jobId, status, extra);
+  } catch (err) {
+    console.warn(
+      `[db] 更新 Job 状态(${status})失败，忽略并继续: ${err instanceof Error ? err.message : err}`,
+    );
+  }
+}
+
+/** Persist per-iteration verification/review records (optional WIT column). */
+export async function updateJobIterations(
+  jobId: string,
+  iterations: unknown,
+): Promise<void> {
+  try {
+    const resp = await apiFetch(`/api/scheduler/jobs/${jobId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ iterations }),
+    });
+    if (!resp.ok) {
+      console.warn(`[db] 更新 Job iterations 失败(忽略): ${resp.status}`);
+    }
+  } catch (err) {
+    console.warn(`[db] 更新 Job iterations 异常(忽略):`, err);
   }
 }
 

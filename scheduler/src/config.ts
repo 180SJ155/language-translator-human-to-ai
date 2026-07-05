@@ -54,6 +54,46 @@ export const config = {
       .map((g) => g.trim()),
   },
 
+  // ── Verification Harness ─────────────────────────────
+  // 确定性验证闭环：自动探测目标项目的 build/typecheck/lint/test 命令并执行。
+  harness: {
+    enabled: process.env.HARNESS_ENABLED !== "false",
+    // 首跑时自动安装依赖（pnpm/npm/yarn install 等）
+    installDeps: process.env.HARNESS_INSTALL_DEPS !== "false",
+    // 各验证步骤开关
+    steps: {
+      typecheck: process.env.HARNESS_TYPECHECK !== "false",
+      lint: process.env.HARNESS_LINT !== "false",
+      build: process.env.HARNESS_BUILD !== "false",
+      test: process.env.HARNESS_TEST !== "false",
+    },
+    // 各步骤超时（分钟）
+    timeouts: {
+      installMs: parseInt(process.env.HARNESS_INSTALL_TIMEOUT_MIN || "15", 10) * 60_000,
+      typecheckMs: parseInt(process.env.HARNESS_TYPECHECK_TIMEOUT_MIN || "5", 10) * 60_000,
+      lintMs: parseInt(process.env.HARNESS_LINT_TIMEOUT_MIN || "5", 10) * 60_000,
+      buildMs: parseInt(process.env.HARNESS_BUILD_TIMEOUT_MIN || "15", 10) * 60_000,
+      testMs: parseInt(process.env.HARNESS_TEST_TIMEOUT_MIN || "15", 10) * 60_000,
+    },
+    // 命令名黑名单：探测到的 script 命令包含这些关键字则跳过（避免挂起型命令）
+    hangyPatterns: (
+      process.env.HARNESS_HANGY_PATTERNS ||
+      "dev,watch,serve,start,storybook,--watch,-w"
+    )
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean),
+    // 单个验证结果输出保留的最大字符数
+    maxOutputChars: parseInt(process.env.HARNESS_MAX_OUTPUT_CHARS || "8000", 10),
+  },
+
+  // ── Loop Engineering ─────────────────────────────────
+  loop: {
+    maxIterations: parseInt(process.env.LOOP_MAX_ITERATIONS || "5", 10),
+    wallClockMs: parseInt(process.env.LOOP_WALLCLOCK_MIN || "90", 10) * 60_000,
+    noProgressLimit: parseInt(process.env.LOOP_NO_PROGRESS_LIMIT || "2", 10),
+  },
+
   notify: {
     enabled: process.env.NOTIFY_ENABLED !== "false",
     serverChanKey: process.env.SERVERCHAN_KEY || "",

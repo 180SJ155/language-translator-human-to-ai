@@ -288,6 +288,7 @@ export const schedulerJobStatusEnum = pgEnum("scheduler_job_status", [
   "pending",
   "planning",
   "executing",
+  "verifying",
   "reviewing",
   "done",
   "failed",
@@ -305,6 +306,8 @@ export const schedulerJobs = pgTable("scheduler_jobs", {
   reviewGrade: text("review_grade"),
   resultSummary: text("result_summary"),
   errorMessage: text("error_message"),
+  // 每轮验证/评审记录，供 Web 端「实时工作流」可视化
+  iterations: jsonb("iterations").default([]),
   attemptCount: integer("attempt_count").default(0).notNull(),
   pushedAt: timestamp("pushed_at", {withTimezone: true}),
   startedAt: timestamp("started_at", {withTimezone: true}),

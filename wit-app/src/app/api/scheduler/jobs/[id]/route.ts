@@ -44,6 +44,7 @@ export async function PATCH(
     "errorMessage",
     "attemptCount",
     "branchName",
+    "iterations",
   ]);
 
   const updates: Record<string, unknown> = {updatedAt: new Date()};

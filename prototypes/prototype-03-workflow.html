@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WIT - 任务认领与实时工作流</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #F1F5F9; color: #1E293B; font-size: 14px; display: flex; height: 100vh; overflow: hidden; }
+
+    /* === Layout === */
+    .sidebar { width: 240px; background: #1E293B; color: #fff; display: flex; flex-direction: column; flex-shrink: 0; }
+    .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .topbar { height: 56px; background: #fff; border-bottom: 1px solid #E2E8F0; display: flex; align-items: center; padding: 0 24px; flex-shrink: 0; }
+    .content { flex: 1; overflow-y: auto; padding: 24px; }
+
+    /* === Sidebar === */
+    .sidebar-logo { padding: 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #334155; }
+    .sidebar-logo .logo-icon { width: 32px; height: 32px; background: #2563EB; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; }
+    .sidebar-nav { padding: 16px 12px; flex: 1; }
+    .nav-section-title { font-size: 11px; text-transform: uppercase; color: #94A3B8; margin-bottom: 8px; padding: 0 12px; }
+    .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; color: #CBD5E1; text-decoration: none; cursor: pointer; margin-bottom: 4px; }
+    .nav-item.active { background: #2563EB; color: #fff; }
+
+    /* === Common === */
+    .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #F1F5F9; }
+    .card-title { font-size: 16px; font-weight: 600; }
+    .btn { padding: 6px 12px; border-radius: 6px; font-size: 13px; font-weight: 500; cursor: pointer; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-primary { background: #2563EB; color: #fff; }
+    .btn-outline { background: #fff; border-color: #E2E8F0; color: #1E293B; }
+    .btn-outline:hover { border-color: #2563EB; color: #2563EB; }
+    .badge { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 500; }
+    .avatar { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; font-weight: bold; }
+
+    /* === Task Pool Table === */
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; padding: 12px; color: #64748B; font-weight: 500; font-size: 13px; border-bottom: 1px solid #E2E8F0; }
+    td { padding: 12px; border-bottom: 1px solid #F1F5F9; font-size: 13px; vertical-align: middle; }
+    tr:hover td { background: #F8FAFC; }
+
+    /* === Real-time Workflow === */
+    .workflow-track { display: flex; align-items: center; gap: 12px; overflow-x: auto; padding: 10px 0; }
+    .wf-node { background: #fff; border: 2px solid #E2E8F0; border-radius: 10px; width: 260px; flex-shrink: 0; position: relative; transition: all 0.3s; }
+    
+    /* 节点状态颜色 */
+    .wf-node.pending { border-color: #E2E8F0; opacity: 0.7; }
+    .wf-node.planning { border-color: #3B82F6; box-shadow: 0 0 0 4px rgba(59,130,246,0.1); }
+    .wf-node.executing { border-color: #8B5CF6; box-shadow: 0 0 0 4px rgba(139,92,246,0.1); }
+    .wf-node.reviewing { border-color: #F59E0B; box-shadow: 0 0 0 4px rgba(245,158,11,0.1); }
+    .wf-node.done { border-color: #10B981; }
+    .wf-node.failed { border-color: #EF4444; }
+
+    .wf-node-header { padding: 10px 14px; border-bottom: 1px solid #F1F5F9; display: flex; justify-content: space-between; align-items: center; background: #F8FAFC; border-radius: 8px 8px 0 0; }
+    .wf-node-role { font-size: 12px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    
+    .wf-node-body { padding: 14px; }
+    .wf-task-title { font-size: 13px; font-weight: 600; margin-bottom: 12px; line-height: 1.4; color: #1E293B; }
+    
+    .wf-status-bar { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+    .wf-status-text { font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    
+    /* 状态文字颜色 */
+    .planning .wf-status-text { color: #3B82F6; }
+    .executing .wf-status-text { color: #8B5CF6; }
+    .reviewing .wf-status-text { color: #F59E0B; }
+    .done .wf-status-text { color: #10B981; }
+    .failed .wf-status-text { color: #EF4444; }
+
+    /* 连线 */
+    .wf-connector { flex: 1; height: 2px; background: #E2E8F0; position: relative; min-width: 30px; }
+    .wf-connector::after { content: ''; position: absolute; right: -2px; top: -4px; border-left: 6px solid #E2E8F0; border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+    .wf-connector.active { background: #3B82F6; }
+    .wf-connector.active::after { border-left-color: #3B82F6; }
+    .wf-connector.done { background: #10B981; }
+    .wf-connector.done::after { border-left-color: #10B981; }
+
+    /* 动画 */
+    .spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .pulse-dot { width: 8px; height: 8px; background: currentColor; border-radius: 50%; animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { transform: scale(0.8); opacity: 0.5; } 50% { transform: scale(1.2); opacity: 1; } 100% { transform: scale(0.8); opacity: 0.5; } }
+
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-icon">W</div>
+      <span>WIT 研发平台</span>
+    </div>
+    <div class="sidebar-nav">
+      <div class="nav-section-title">执行</div>
+      <div class="nav-item active">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+        任务分配与流转
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <div style="font-weight: 500;">电商平台 v2.0 / 任务流转</div>
+      <div style="margin-left: auto; display: flex; align-items: center; gap: 12px;">
+        <span style="font-size: 12px; color: #64748B;">当前登录：</span>
+        <div class="avatar" style="background: #2563EB;">王</div>
+        <span style="font-size: 13px; font-weight: 500;">王小明 (前端开发)</span>
+      </div>
+    </div>
+
+    <div class="content">
+      <h1 style="font-size: 20px; font-weight: 600; margin-bottom: 4px;">任务认领与实时调度状态</h1>
+      <p style="font-size: 13px; color: #64748B; margin-bottom: 24px;">在任务池中认领属于你的任务，本地 Scheduler 将自动拉取并执行。</p>
+
+      <!-- === Section 1: Task Pool (认领机制) === -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">📥 任务池 (待认领)</span>
+          <span class="badge" style="background: #F1F5F9; color: #475569;">共 3 个待认领</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>需求来源</th>
+              <th>任务拆解名称</th>
+              <th>需要角色</th>
+              <th>预估工时</th>
+              <th>认领状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span style="color: #64748B; font-size: 12px;">REQ-042</span> 批量导入</td>
+              <td style="font-weight: 500;">1. 前端：实现 Excel 上传与预览组件</td>
+              <td><span class="badge" style="background: #EFF6FF; color: #2563EB;">🎨 前端开发</span></td>
+              <td>4h</td>
+              <td><span style="color: #94A3B8; font-size: 12px;">未认领</span></td>
+              <td><button class="btn btn-primary" onclick="alert('认领成功！你的本地 Scheduler 将在下一次轮询时拉取此任务。')">认领任务</button></td>
+            </tr>
+            <tr>
+              <td><span style="color: #64748B; font-size: 12px;">REQ-042</span> 批量导入</td>
+              <td style="font-weight: 500;">2. 后端：实现 Excel 解析与数据校验 API</td>
+              <td><span class="badge" style="background: #F3E8FF; color: #7C3AED;">⚙️ 后端开发</span></td>
+              <td>6h</td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <div class="avatar" style="background: #8B5CF6;">李</div>
+                  <span style="font-size: 12px; color: #1E293B;">李四 已认领</span>
+                </div>
+              </td>
+              <td><button class="btn btn-outline" disabled style="opacity: 0.5; cursor: not-allowed;">不可操作</button></td>
+            </tr>
+            <tr>
+              <td><span style="color: #64748B; font-size: 12px;">REQ-040</span> 合同模板</td>
+              <td style="font-weight: 500;">1. 前端：合同模板列表与筛选页</td>
+              <td><span class="badge" style="background: #EFF6FF; color: #2563EB;">🎨 前端开发</span></td>
+              <td>3h</td>
+              <td><span style="color: #94A3B8; font-size: 12px;">未认领</span></td>
+              <td><button class="btn btn-primary">认领任务</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- === Section 2: Real-time Workflow (实时状态映射) === -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">⚡ 实时调度工作流 (Scheduler 状态映射)</span>
+          <div style="display: flex; gap: 12px; font-size: 12px; color: #64748B;">
+            <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; background: #3B82F6; border-radius: 50%;"></span> Planning</span>
+            <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; background: #8B5CF6; border-radius: 50%;"></span> Executing</span>
+            <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; background: #F59E0B; border-radius: 50%;"></span> Reviewing</span>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #1E293B;">需求：商品搜索优化 (REQ-038)</div>
+        <div class="workflow-track">
+          
+          <!-- Node 1: Done -->
+          <div class="wf-node done">
+            <div class="wf-node-header">
+              <span class="wf-node-role">🎨 前端开发</span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <div class="avatar" style="background: #2563EB; width: 18px; height: 18px; font-size: 9px;">王</div>
+                <span style="font-size: 11px; color: #64748B;">王小明</span>
+              </div>
+            </div>
+            <div class="wf-node-body">
+              <div class="wf-task-title">实现搜索框防抖与联想词组件</div>
+              <div class="wf-status-bar">
+                <span class="wf-status-text">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                  已完成 (Done)
+                </span>
+                <span class="badge" style="background: #D1FAE5; color: #065F46;">评级: A</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="wf-connector done"></div>
+          
+          <!-- Node 2: Executing (Purple) -->
+          <div class="wf-node executing">
+            <div class="wf-node-header">
+              <span class="wf-node-role">⚙️ 后端开发</span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <div class="avatar" style="background: #8B5CF6; width: 18px; height: 18px; font-size: 9px;">李</div>
+                <span style="font-size: 11px; color: #64748B;">李四</span>
+              </div>
+            </div>
+            <div class="wf-node-body">
+              <div class="wf-task-title">ElasticSearch 搜索接口重构</div>
+              <div class="wf-status-bar">
+                <span class="wf-status-text">
+                  <div class="spinner"></div>
+                  编码中 (Executing)
+                </span>
+                <span style="font-size: 11px; color: #8B5CF6;">Attempt 1</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="wf-connector active"></div>
+          
+          <!-- Node 3: Pending -->
+          <div class="wf-node pending">
+            <div class="wf-node-header">
+              <span class="wf-node-role" style="color: #64748B;">🧪 测试回归</span>
+              <span style="font-size: 11px; color: #94A3B8;">未认领</span>
+            </div>
+            <div class="wf-node-body">
+              <div class="wf-task-title">编写搜索接口性能测试脚本</div>
+              <div class="wf-status-bar">
+                <span class="wf-status-text" style="color: #94A3B8;">
+                  <span style="width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 50%; display: inline-block;"></span>
+                  待前置任务完成
+                </span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Another example showing Reviewing state -->
+        <div style="margin-top: 32px; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: #1E293B;">需求：用户登录页重构 (REQ-039)</div>
+        <div class="workflow-track">
+          
+          <!-- Node 1: Reviewing (Orange) -->
+          <div class="wf-node reviewing">
+            <div class="wf-node-header">
+              <span class="wf-node-role">🎨 前端开发</span>
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <div class="avatar" style="background: #2563EB; width: 18px; height: 18px; font-size: 9px;">王</div>
+                <span style="font-size: 11px; color: #64748B;">王小明</span>
+              </div>
+            </div>
+            <div class="wf-node-body">
+              <div class="wf-task-title">重构登录表单与验证逻辑</div>
+              <div class="wf-status-bar">
+                <span class="wf-status-text">
+                  <div class="pulse-dot"></div>
+                  代码审查中 (Reviewing)
+                </span>
+                <span style="font-size: 11px; color: #F59E0B;">Reviewer Agent</span>
+              </div>
+            </div>
+          </div>
+          
+          <div class="wf-connector"></div>
+          
+          <!-- Node 2: Pending -->
+          <div class="wf-node pending">
+            <div class="wf-node-header">
+              <span class="wf-node-role" style="color: #64748B;">⚙️ 后端开发</span>
+              <span style="font-size: 11px; color: #94A3B8;">未认领</span>
+            </div>
+            <div class="wf-node-body">
+              <div class="wf-task-title">JWT Token 刷新机制优化</div>
+              <div class="wf-status-bar">
+                <span class="wf-status-text" style="color: #94A3B8;">
+                  待前置任务完成
+                </span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+  </div>
+</body>
+</html>
