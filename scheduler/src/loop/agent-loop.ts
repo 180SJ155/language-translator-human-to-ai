@@ -1,4 +1,4 @@
-import { jsonrepair } from "jsonrepair";
+ import { jsonrepair } from "jsonrepair";
 import { config } from "../config.js";
 import * as gitManager from "../git-manager.js";
 import * as notifier from "../notifier.js";
