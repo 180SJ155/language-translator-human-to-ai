@@ -15,7 +15,9 @@ export async function GET(
       title: tasks.title,
       cursorInstruction: tasks.cursorInstruction,
       acceptanceCriteria: tasks.acceptanceCriteria,
+      testCases: tasks.testCases,
       status: tasks.status,
+      agentRole: tasks.agentRole,
       branchName: tasks.branchName,
       orderIndex: tasks.orderIndex,
       projectId: tasks.projectId,
@@ -60,14 +62,25 @@ export async function PATCH(
 ) {
   const {id} = await params;
   const body = await request.json();
-  const {status, orderIndex, acceptanceCriteria, branchName} = body;
+  const {
+    status,
+    orderIndex,
+    acceptanceCriteria,
+    testCases,
+    branchName,
+    assigneeId,
+    agentRole,
+  } = body;
 
   const updates: Record<string, unknown> = {};
   if (status !== undefined) updates.status = status;
   if (orderIndex !== undefined) updates.orderIndex = orderIndex;
   if (acceptanceCriteria !== undefined)
     updates.acceptanceCriteria = acceptanceCriteria;
+  if (testCases !== undefined) updates.testCases = testCases;
   if (branchName !== undefined) updates.branchName = branchName;
+  if (assigneeId !== undefined) updates.assigneeId = assigneeId || null;
+  if (agentRole !== undefined) updates.agentRole = agentRole || null;
 
   const [row] = await db
     .update(tasks)

@@ -2,6 +2,7 @@
 
 import {useState, useEffect, useCallback, useRef} from "react";
 import {useParams, useRouter} from "next/navigation";
+import Link from "next/link";
 import {
   ArrowLeft,
   GitBranch,
@@ -9,6 +10,7 @@ import {
   Loader2,
   CheckCircle,
   AlertCircle,
+  AlertTriangle,
   ChevronDown,
   ChevronRight,
   Send,
@@ -17,6 +19,9 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  LayoutDashboard,
+  FileText,
+  LayoutGrid,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
@@ -61,13 +66,26 @@ interface ProgressItem {
   done: boolean;
 }
 
-type ActiveTab = "gene" | "chat";
+type ActiveTab = "overview" | "gene" | "chat";
 
 interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   toolCalls?: Array<{name: string; input: string; result?: string}>;
   isLoading?: boolean;
+}
+
+interface ProjectStats {
+  completionRate: number;
+  total: number;
+  statusCounts: {
+    pending: number;
+    in_progress: number;
+    ai_completed: number;
+    completed: number;
+  };
+  requirementCount: number;
+  gaps: {type: string; severity: "warning" | "danger"; message: string}[];
 }
 
 export default function ProjectDetailPage() {
@@ -93,8 +111,11 @@ export default function ProjectDetailPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isCached, setIsCached] = useState(false);
 
+  // ── Overview state ──────────────────────────────────
+  const [stats, setStats] = useState<ProjectStats | null>(null);
+
   // ── Chat state ──────────────────────────────────────
-  const [activeTab, setActiveTab] = useState<ActiveTab>("gene");
+  const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [isChatLoading, setIsChatLoading] = useState(false);
@@ -132,10 +153,18 @@ export default function ProjectDetailPage() {
     }
   }, [projectId]);
 
+  const loadStats = useCallback(async () => {
+    const res = await fetch(`/api/projects/${projectId}/stats`);
+    if (res.ok) {
+      setStats((await res.json()) as ProjectStats);
+    }
+  }, [projectId]);
+
   useEffect(() => {
     loadProject();
     loadCachedAnalysis();
-  }, [loadProject, loadCachedAnalysis]);
+    loadStats();
+  }, [loadProject, loadCachedAnalysis, loadStats]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({behavior: "smooth"});
@@ -430,7 +459,7 @@ export default function ProjectDetailPage() {
 
       {/* Tabs */}
       <div className="mb-5 flex gap-1 border-b border-slate-200">
-        {(["gene", "chat"] as const).map((tab) => (
+        {(["overview", "gene", "chat"] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
@@ -441,7 +470,12 @@ export default function ProjectDetailPage() {
                 : "text-slate-500 hover:text-slate-700 disabled:cursor-not-allowed disabled:text-slate-300"
             }`}
           >
-            {tab === "gene" ? (
+            {tab === "overview" ? (
+              <>
+                <LayoutDashboard className="mr-1.5 inline h-3.5 w-3.5" />
+                概览
+              </>
+            ) : tab === "gene" ? (
               <>
                 <Cpu className="mr-1.5 inline h-3.5 w-3.5" />
                 项目基因
@@ -460,6 +494,16 @@ export default function ProjectDetailPage() {
           </button>
         ))}
       </div>
+
+      {/* ── Tab: 概览 ─────────────────────────────────── */}
+      {activeTab === "overview" && (
+        <OverviewTab
+          stats={stats}
+          projectId={projectId}
+          report={report}
+          onGoToGene={() => setActiveTab("gene")}
+        />
+      )}
 
       {/* ── Tab: 项目基因 ───────────────────────────── */}
       {activeTab === "gene" && (
@@ -757,6 +801,160 @@ export default function ProjectDetailPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Overview tab ────────────────────────────────────────
+
+function OverviewTab({
+  stats,
+  projectId,
+  report,
+  onGoToGene,
+}: {
+  stats: ProjectStats | null;
+  projectId: string;
+  report: AnalysisReport | null;
+  onGoToGene: () => void;
+}) {
+  if (!stats) {
+    return (
+      <div className="flex h-40 items-center justify-center text-sm text-slate-400">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        加载概览...
+      </div>
+    );
+  }
+
+  const cards = [
+    {label: "需求总数", value: stats.requirementCount, cls: "text-slate-800"},
+    {label: "任务总数", value: stats.total, cls: "text-slate-800"},
+    {
+      label: "AI执行中",
+      value: stats.statusCounts.in_progress,
+      cls: "text-blue-600",
+    },
+    {
+      label: "待审核",
+      value: stats.statusCounts.ai_completed,
+      cls: "text-amber-600",
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+      {/* Completion progress */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-[13px] font-semibold text-slate-700">
+            总体完成率
+          </span>
+          <span className="text-2xl font-bold text-slate-900">
+            {stats.completionRate}%
+          </span>
+        </div>
+        <div className="h-3 w-full overflow-hidden rounded-full bg-slate-200">
+          <div
+            className="h-full rounded-full bg-emerald-500 transition-all"
+            style={{width: `${stats.completionRate}%`}}
+          />
+        </div>
+        <div className="mt-2 flex items-center gap-4 text-[12px] text-slate-500">
+          <span>已完成 {stats.statusCounts.completed}</span>
+          <span>待执行 {stats.statusCounts.pending}</span>
+          <span>共 {stats.total} 个任务</span>
+        </div>
+      </div>
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-4 gap-4">
+        {cards.map((c) => (
+          <div
+            key={c.label}
+            className="rounded-xl border border-slate-200 bg-white p-4"
+          >
+            <div className={`text-2xl font-bold ${c.cls}`}>{c.value}</div>
+            <div className="mt-1 text-[12px] text-slate-500">{c.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Gap analysis */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5">
+        <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+          <AlertTriangle className="h-4 w-4 text-amber-500" />
+          计划差距分析
+        </div>
+        {stats.gaps.length === 0 ? (
+          <div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2.5 text-[13px] text-emerald-700">
+            <CheckCircle className="h-4 w-4" />
+            暂无风险项，项目进展顺利
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {stats.gaps.map((g, i) => (
+              <div
+                key={i}
+                className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-[13px] ${
+                  g.severity === "danger"
+                    ? "bg-rose-50 text-rose-700"
+                    : "bg-amber-50 text-amber-700"
+                }`}
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                <span>{g.message}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Quick links */}
+      <div className="grid grid-cols-3 gap-4">
+        <Link
+          href={`/requirements?projectId=${projectId}`}
+          className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+        >
+          <FileText className="h-5 w-5 text-blue-500" />
+          <div>
+            <div className="text-[13px] font-medium text-slate-700">
+              查看需求
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {stats.requirementCount} 个需求
+            </div>
+          </div>
+        </Link>
+        <Link
+          href="/tasks"
+          className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+        >
+          <LayoutGrid className="h-5 w-5 text-blue-500" />
+          <div>
+            <div className="text-[13px] font-medium text-slate-700">
+              任务看板
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {stats.total} 个任务
+            </div>
+          </div>
+        </Link>
+        <button
+          onClick={onGoToGene}
+          className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50/40"
+        >
+          <Cpu className="h-5 w-5 text-blue-500" />
+          <div>
+            <div className="text-[13px] font-medium text-slate-700">
+              项目基因
+            </div>
+            <div className="text-[11px] text-slate-400">
+              {report ? "已完成分析" : "尚未分析"}
+            </div>
+          </div>
+        </button>
+      </div>
     </div>
   );
 }

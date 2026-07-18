@@ -8,10 +8,14 @@ function apiUrl(path: string): string {
 }
 
 async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const authHeaders: Record<string, string> = config.wit.token
+    ? {Authorization: `Bearer ${config.wit.token}`}
+    : {};
   const resp = await fetch(apiUrl(path), {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...authHeaders,
       ...options.headers,
     },
   });

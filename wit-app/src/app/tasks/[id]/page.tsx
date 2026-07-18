@@ -17,12 +17,21 @@ import {
   GitBranch,
   AlertCircle,
   RotateCcw,
+  FlaskConical,
+  Sparkles,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
 
 interface AcceptanceItem {
   text: string;
   done: boolean;
+}
+
+interface TestCase {
+  title: string;
+  steps: string;
+  expected: string;
+  done?: boolean;
 }
 
 interface SchedulerJob {
@@ -42,7 +51,14 @@ interface Task {
   title: string;
   cursorInstruction: string | null;
   acceptanceCriteria: AcceptanceItem[] | null;
-  status: "pending" | "in_progress" | "ai_completed" | "completed";
+  testCases: TestCase[] | null;
+  status:
+    | "pending"
+    | "in_progress"
+    | "ai_completed"
+    | "to_test"
+    | "testing"
+    | "completed";
   branchName: string | null;
   orderIndex: number;
   projectId: string;
@@ -75,6 +91,20 @@ const STATUS_CONFIG = {
     bg: "bg-amber-50",
     border: "border-amber-200",
   },
+  to_test: {
+    label: "待测试",
+    icon: FlaskConical,
+    color: "text-cyan-600",
+    bg: "bg-cyan-50",
+    border: "border-cyan-200",
+  },
+  testing: {
+    label: "测试中",
+    icon: Loader2,
+    color: "text-indigo-600",
+    bg: "bg-indigo-50",
+    border: "border-indigo-200",
+  },
   completed: {
     label: "已完成",
     icon: CheckCircle,
@@ -105,6 +135,7 @@ export default function TaskDetailPage({
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [updatingCriteria, setUpdatingCriteria] = useState(false);
+  const [generatingTests, setGeneratingTests] = useState(false);
 
   useEffect(() => {
     fetch(`/api/tasks/${id}`)
@@ -133,6 +164,47 @@ export default function TaskDetailPage({
   async function handleDelete() {
     await fetch(`/api/tasks/${id}`, {method: "DELETE"});
     router.push("/tasks");
+  }
+
+  async function handleGenerateTests() {
+    if (!task || generatingTests) return;
+    setGeneratingTests(true);
+    try {
+      const res = await fetch(`/api/tasks/${id}/test-cases`, {method: "POST"});
+      const data = await res.json();
+      if (Array.isArray(data.testCases)) {
+        setTask((prev) =>
+          prev
+            ? {
+                ...prev,
+                testCases: data.testCases,
+                status:
+                  prev.status === "ai_completed" ? "to_test" : prev.status,
+              }
+            : prev,
+        );
+      }
+    } finally {
+      setGeneratingTests(false);
+    }
+  }
+
+  async function handleTestCaseToggle(index: number) {
+    if (!task) return;
+    const current = task.testCases ?? [];
+    const updated = current.map((tc, i) =>
+      i === index ? {...tc, done: !tc.done} : tc,
+    );
+    setTask((prev) => (prev ? {...prev, testCases: updated} : prev));
+    try {
+      await fetch(`/api/tasks/${id}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({testCases: updated}),
+      });
+    } catch {
+      setTask((prev) => (prev ? {...prev, testCases: current} : prev));
+    }
   }
 
   async function handleCopy() {
@@ -438,6 +510,89 @@ export default function TaskDetailPage({
             )}
           </div>
 
+          {/* Test cases — AI generated from acceptance criteria */}
+          <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+                <FlaskConical className="h-3.5 w-3.5 text-cyan-600" />
+                测试用例
+                {task.testCases && task.testCases.length > 0 && (
+                  <span className="text-[11px] font-normal text-slate-400">
+                    {task.testCases.filter((t) => t.done).length}/
+                    {task.testCases.length}
+                  </span>
+                )}
+              </h3>
+              <button
+                onClick={handleGenerateTests}
+                disabled={generatingTests}
+                className={cn(
+                  "flex items-center gap-1 rounded-md border border-cyan-200 bg-cyan-50 px-2 py-1 text-[11px] font-medium text-cyan-700 transition-colors hover:bg-cyan-100",
+                  generatingTests && "cursor-not-allowed opacity-60",
+                )}
+              >
+                {generatingTests ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  <Sparkles className="h-3 w-3" />
+                )}
+                {task.testCases && task.testCases.length > 0
+                  ? "重新生成"
+                  : "AI 生成"}
+              </button>
+            </div>
+            {task.testCases && task.testCases.length > 0 ? (
+              <div className="flex max-h-52 flex-col gap-2 overflow-y-auto">
+                {task.testCases.map((tc, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-100 bg-slate-50 p-2.5"
+                  >
+                    <button
+                      onClick={() => handleTestCaseToggle(idx)}
+                      className="flex w-full items-start gap-2 text-left"
+                    >
+                      <span
+                        className={cn(
+                          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                          tc.done
+                            ? "border-emerald-500 bg-emerald-500"
+                            : "border-slate-300 bg-white",
+                        )}
+                      >
+                        {tc.done && <Check className="h-2.5 w-2.5 text-white" />}
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[12px] font-medium leading-snug",
+                          tc.done
+                            ? "text-slate-400 line-through"
+                            : "text-slate-700",
+                        )}
+                      >
+                        {tc.title}
+                      </span>
+                    </button>
+                    {tc.steps && (
+                      <p className="mt-1 whitespace-pre-wrap pl-6 text-[11px] leading-relaxed text-slate-500">
+                        步骤：{tc.steps}
+                      </p>
+                    )}
+                    {tc.expected && (
+                      <p className="mt-0.5 pl-6 text-[11px] leading-relaxed text-emerald-600">
+                        预期：{tc.expected}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[12px] text-slate-400">
+                依据验收标准由 AI 自动生成测试用例
+              </p>
+            )}
+          </div>
+
           {/* Status switcher — fixed height */}
           <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
             <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
@@ -458,6 +613,17 @@ export default function TaskDetailPage({
                 </button>
                 <button
                   disabled={updatingStatus}
+                  onClick={() => handleStatusChange("to_test")}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-2 text-[12px] font-medium text-cyan-700 transition-all hover:bg-cyan-100",
+                    updatingStatus && "cursor-not-allowed opacity-60",
+                  )}
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  转测试
+                </button>
+                <button
+                  disabled={updatingStatus}
                   onClick={() => handleStatusChange("pending")}
                   className={cn(
                     "flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] font-medium text-slate-600 transition-all hover:border-amber-300 hover:bg-amber-50 hover:text-amber-700",
@@ -475,6 +641,8 @@ export default function TaskDetailPage({
                     "pending",
                     "in_progress",
                     "ai_completed",
+                    "to_test",
+                    "testing",
                     "completed",
                   ] as Task["status"][]
                 ).map((s) => {

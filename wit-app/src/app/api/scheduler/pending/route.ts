@@ -2,17 +2,30 @@ import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
 import {tasks, projects, schedulerJobs} from "@/lib/db/schema";
 import {eq, and, isNotNull, desc} from "drizzle-orm";
+import {resolveUserFromToken} from "@/lib/pat";
 
 /**
  * GET /api/scheduler/pending
  *
- * Returns tasks eligible for scheduling:
+ * Requires a Personal Access Token (Authorization: Bearer <token>).
+ * Returns tasks eligible for scheduling that are ASSIGNED TO the token's user:
  * 1. Tasks with no scheduler_job (never executed)
  * 2. Tasks whose latest scheduler_job is "pending" (queued via UI "重新执行")
  *
+ * Each task carries its `role` (agent specialization) so the local Scheduler
+ * can select the right specialized agent.
+ *
  * Failed tasks are NOT automatically re-queued.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const user = await resolveUserFromToken(request);
+  if (!user) {
+    return NextResponse.json(
+      {error: "Unauthorized: valid Bearer token required"},
+      {status: 401},
+    );
+  }
+
   const rows = await db
     .select({
       id: tasks.id,
@@ -20,6 +33,7 @@ export async function GET() {
       status: tasks.status,
       cursorInstruction: tasks.cursorInstruction,
       acceptanceCriteria: tasks.acceptanceCriteria,
+      agentRole: tasks.agentRole,
       projectId: projects.id,
       projectName: projects.name,
       repoUrl: projects.repoUrl,
@@ -31,6 +45,8 @@ export async function GET() {
       and(
         eq(tasks.status, "pending"),
         isNotNull(tasks.cursorInstruction),
+        // 仅下发「分配给该令牌所属用户」的任务，实现多节点精准路由
+        eq(tasks.assigneeId, user.id),
       ),
     )
     .orderBy(tasks.createdAt);
@@ -68,6 +84,8 @@ export async function GET() {
     status: row.status,
     cursorInstruction: row.cursorInstruction,
     acceptanceCriteria: row.acceptanceCriteria,
+    // 下发角色，缺省 fullstack（Scheduler 侧会回退到通用 developer）
+    role: row.agentRole || "fullstack",
     project: {
       id: row.projectId,
       name: row.projectName,

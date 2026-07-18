@@ -2,8 +2,16 @@ import {NextResponse} from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import {db} from "@/lib/db";
-import {tasks, projects, outputs, requirements, userProjects} from "@/lib/db/schema";
+import {
+  tasks,
+  projects,
+  outputs,
+  requirements,
+  userProjects,
+  users,
+} from "@/lib/db/schema";
 import {eq, asc, inArray} from "drizzle-orm";
+import {alias} from "drizzle-orm/pg-core";
 
 // GET /api/tasks — list all tasks with project name, requirementId/title, and branch
 export async function GET() {
@@ -27,6 +35,9 @@ export async function GET() {
     }
   }
 
+  const assignee = alias(users, "assignee");
+  const recommended = alias(users, "recommended");
+
   const query = db
     .select({
       id: tasks.id,
@@ -39,11 +50,19 @@ export async function GET() {
       projectName: projects.name,
       requirementId: outputs.requirementId,
       requirementTitle: requirements.title,
+      agentRole: tasks.agentRole,
+      assigneeId: tasks.assigneeId,
+      assigneeName: assignee.username,
+      recommendedAssigneeId: tasks.recommendedAssigneeId,
+      recommendedAssigneeName: recommended.username,
+      recommendationReason: tasks.recommendationReason,
     })
     .from(tasks)
     .leftJoin(projects, eq(tasks.projectId, projects.id))
     .leftJoin(outputs, eq(tasks.outputId, outputs.id))
     .leftJoin(requirements, eq(outputs.requirementId, requirements.id))
+    .leftJoin(assignee, eq(tasks.assigneeId, assignee.id))
+    .leftJoin(recommended, eq(tasks.recommendedAssigneeId, recommended.id))
     .orderBy(asc(tasks.orderIndex));
 
   const rows = allowedProjectIds 

@@ -6,6 +6,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const config = {
   wit: {
     baseUrl: process.env.WIT_BASE_URL || "http://localhost:3000",
+    // 个人访问令牌（PAT）：Web 端「个人设置」生成，用于按用户/角色精准拉取任务
+    token: process.env.WIT_API_TOKEN || "",
   },
 
   workspace: {

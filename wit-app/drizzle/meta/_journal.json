@@ -64,6 +64,27 @@
       "when": 1781200000000,
       "tag": "0008_scheduler_verifying_iterations",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1781300000000,
+      "tag": "0009_multi_node_collaboration",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1781300100000,
+      "tag": "0010_task_agent_role",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1781300200000,
+      "tag": "0011_test_loop",
+      "breakpoints": true
     }
   ]
 }

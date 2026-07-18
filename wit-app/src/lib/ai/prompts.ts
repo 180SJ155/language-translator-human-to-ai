@@ -12,6 +12,47 @@ export interface PromptProjectContext {
   knowledgeContext?: string;
 }
 
+/**
+ * Prompt for generating test cases from a task's acceptance criteria.
+ */
+export function testCasePrompt(
+  taskTitle: string,
+  cursorInstruction: string,
+  acceptanceCriteria: string[],
+) {
+  const criteriaText =
+    acceptanceCriteria.length > 0
+      ? acceptanceCriteria.map((c, i) => `${i + 1}. ${c}`).join("\n")
+      : "（未提供验收标准，请依据任务指令自行推断关键验收点）";
+
+  return `你是 WIT 的测试用例设计师。请依据以下开发任务的「验收标准」设计一组可执行的测试用例。
+
+## 任务标题
+${taskTitle}
+
+## 开发指令（节选）
+${cursorInstruction.slice(0, 3000)}
+
+## 验收标准
+${criteriaText}
+
+## 要求
+1. 每条验收标准至少覆盖一个测试用例，必要时补充边界与异常场景
+2. 测试用例要具体、可操作，步骤清晰
+3. 只输出 JSON，不要输出任何额外文字或 Markdown 代码块
+
+## 输出 JSON 结构
+{
+  "testCases": [
+    {
+      "title": "测试用例标题",
+      "steps": "操作步骤（可多步，用换行分隔）",
+      "expected": "预期结果"
+    }
+  ]
+}`;
+}
+
 const ANTI_HALLUCINATION_RULES = `
 ## 反幻觉约束（必须严格遵守）
 
@@ -153,6 +194,14 @@ ${businessLogic}
 /**
  * Step 4: Compile confirmed business logic into Cursor-ready development instructions.
  */
+export interface TeamMemberProfile {
+  id: string;
+  username: string;
+  skills: string[];
+  /** 当前在办任务数（负载） */
+  activeTaskCount: number;
+}
+
 export function compilePrompt(
   businessSummary: string,
   projectContext: {
@@ -161,6 +210,7 @@ export function compilePrompt(
     fileTree?: string;
     analysisReport?: string; // structured project gene report
     existingCodeReferences?: string; // real code snippets from the repo
+    teamMembers?: TeamMemberProfile[]; // team profiles for smart assignment
   },
 ) {
   const geneSection = projectContext.analysisReport
@@ -175,10 +225,23 @@ ${projectContext.fileTree ? `- 目录结构：\n\`\`\`\n${projectContext.fileTre
     ? `\n## 已有代码参考（仓库中的真实代码片段，编译指令时必须参考这些代码）\n${projectContext.existingCodeReferences}\n\n**反幻觉约束**：\n- 指令中引用的文件路径必须来自「项目基因」或「已有代码参考」中实际存在的路径\n- 指令中引用的组件名、函数名、类型名必须来自「已有代码参考」中实际出现的名称\n- 如果需要新建文件，路径必须符合项目现有的目录结构约定（参照已有的同级文件路径）\n- 不要臆造任何不存在的 API、组件、工具函数或配置项`
     : "";
 
+  const teamSection =
+    projectContext.teamMembers && projectContext.teamMembers.length > 0
+      ? `\n## 团队成员画像（用于智能派发）\n${projectContext.teamMembers
+          .map(
+            (m) =>
+              `- id: ${m.id} | 姓名: ${m.username} | 技能: ${m.skills.length ? m.skills.join("、") : "未填写"} | 当前在办任务: ${m.activeTaskCount}`,
+          )
+          .join(
+            "\n",
+          )}\n\n**派发规则**：\n1. 为每个 Task 判断所需角色 agentRole（frontend/backend/dba/test/fullstack）\n2. 结合成员的技能匹配度与当前负载，从上表中推荐一名最合适的执行人，输出其 id 到 recommendedAssigneeId\n3. recommendedAssigneeId 必须严格来自上表中真实存在的 id，禁止臆造；若无合适人选可留空字符串\n4. 用一句话在 recommendationReason 中说明推荐理由（技能匹配/负载均衡）`
+      : "";
+
   return `你是 WIT 的指令编译器。你的任务是把已确认的业务确认单编译成高保真的 Cursor 开发指令。
 
 ${geneSection}
 ${codeRefSection}
+${teamSection}
 
 ## 已确认的业务确认单
 ${businessSummary}
@@ -211,7 +274,10 @@ ${businessSummary}
       "tag": "标签（如：前置任务、含防刷逻辑、预留接口）",
       "tagColor": "#DBEAFE 或其他颜色",
       "content": "纯 Markdown 格式的 Cursor 指令文本，包含操作步骤、验收标准。禁止在 content 里嵌套 JSON 或代码块形式的任务列表",
-      "acceptanceCriteria": ["验收条目1", "验收条目2", "验收条目3"]
+      "acceptanceCriteria": ["验收条目1", "验收条目2", "验收条目3"],
+      "agentRole": "frontend | backend | dba | test | fullstack",
+      "recommendedAssigneeId": "从团队成员画像中选择的真实 id（无合适人选或无团队信息时为空字符串）",
+      "recommendationReason": "一句话推荐理由（无团队信息时为空字符串）"
     }
   ]
 }

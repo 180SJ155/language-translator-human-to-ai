@@ -50,6 +50,9 @@ export async function POST(
     title: string;
     content: string;
     acceptanceCriteria?: string[];
+    agentRole?: string;
+    recommendedAssigneeId?: string;
+    recommendationReason?: string;
   }[];
   try {
     const parsed = JSON.parse(output.cursorInstructions);
@@ -79,7 +82,12 @@ export async function POST(
         title: t.title,
         cursorInstruction: t.content,
         acceptanceCriteria: criteria,
+        // Created without assignee — dispatched later via HITL "一键下发".
+        // Unassigned pending tasks are NOT pulled by the scheduler.
         status: "pending",
+        agentRole: t.agentRole || "fullstack",
+        recommendedAssigneeId: t.recommendedAssigneeId || null,
+        recommendationReason: t.recommendationReason || null,
         orderIndex: i,
       })
       .returning();

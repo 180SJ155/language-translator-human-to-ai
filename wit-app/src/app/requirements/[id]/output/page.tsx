@@ -206,8 +206,49 @@ export default function OutputPage() {
                 riskLevel={data.riskLevel}
                 description={data.riskDescription}
               />
-              <div className="mt-5">
-                <BusinessSummary content={data.businessSummary} />
+              {/* 正式业务确认单 — 红头文件版式 */}
+              <div className="mt-5 rounded-lg border-2 border-double border-red-700/70 bg-white px-8 py-7">
+                <div className="border-b-2 border-red-700/70 pb-4 text-center">
+                  <h2 className="text-2xl font-bold tracking-wide text-red-700">
+                    业务逻辑确认单
+                  </h2>
+                  <p className="mt-1 text-[12px] tracking-widest text-slate-400">
+                    BUSINESS LOGIC CONFIRMATION
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 gap-x-8 gap-y-1.5 border-b border-slate-200 py-3 text-[12px] text-slate-600">
+                  <div className="flex gap-2">
+                    <span className="text-slate-400">需求名称：</span>
+                    <span className="font-medium text-slate-700">
+                      {data.requirementTitle}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="text-slate-400">风险等级：</span>
+                    <span className="font-medium text-slate-700">
+                      {data.riskLevel === "high"
+                        ? "高"
+                        : data.riskLevel === "medium"
+                          ? "中"
+                          : "低"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="text-slate-400">文档状态：</span>
+                    <span className="font-medium text-slate-700">
+                      {confirmed ? "已确认" : "待确认"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2">
+                    <span className="text-slate-400">生成方式：</span>
+                    <span className="font-medium text-slate-700">
+                      WIT AI 自动编译
+                    </span>
+                  </div>
+                </div>
+                <div className="pt-4">
+                  <BusinessSummary content={data.businessSummary} />
+                </div>
               </div>
 
               {/* Attachments section */}

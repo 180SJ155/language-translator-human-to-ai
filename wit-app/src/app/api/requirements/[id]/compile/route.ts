@@ -5,10 +5,13 @@ import {
   requirements,
   projects,
   projectAnalyses,
+  userProjects,
+  users,
+  tasks,
 } from "@/lib/db/schema";
-import {eq, desc, and} from "drizzle-orm";
+import {eq, desc, and, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
-import {compilePrompt} from "@/lib/ai/prompts";
+import {compilePrompt, type TeamMemberProfile} from "@/lib/ai/prompts";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
 import {retrieveCodeContext} from "@/lib/repo/code-context";
 
@@ -96,6 +99,52 @@ export async function POST(
     }
   }
 
+  // Build team member profiles (skills + current workload) for smart assignment
+  let teamMembers: TeamMemberProfile[] = [];
+  if (project) {
+    const members = await db
+      .select({
+        id: users.id,
+        username: users.username,
+        skills: users.skills,
+      })
+      .from(userProjects)
+      .innerJoin(users, eq(users.id, userProjects.userId))
+      .where(
+        and(
+          eq(userProjects.projectId, project.id),
+          eq(users.status, "active"),
+        ),
+      );
+
+    if (members.length > 0) {
+      const memberIds = members.map((m) => m.id);
+      // Count each member's active (pending / in_progress) tasks as a load signal
+      const activeTasks = await db
+        .select({assigneeId: tasks.assigneeId, status: tasks.status})
+        .from(tasks)
+        .where(inArray(tasks.assigneeId, memberIds));
+
+      const loadMap = new Map<string, number>();
+      for (const t of activeTasks) {
+        if (
+          t.assigneeId &&
+          (t.status === "pending" || t.status === "in_progress")
+        ) {
+          loadMap.set(t.assigneeId, (loadMap.get(t.assigneeId) ?? 0) + 1);
+        }
+      }
+
+      teamMembers = members.map((m) => ({
+        id: m.id,
+        username: m.username,
+        skills: Array.isArray(m.skills) ? m.skills : [],
+        activeTaskCount: loadMap.get(m.id) ?? 0,
+      }));
+    }
+  }
+  const validMemberIds = new Set(teamMembers.map((m) => m.id));
+
   // Call AI to compile instructions
   const systemMsg = compilePrompt(output.businessSummary, {
     name: project?.name || "未命名项目",
@@ -103,6 +152,7 @@ export async function POST(
     fileTree: project?.fileTree || undefined,
     analysisReport: analysisReportText,
     existingCodeReferences,
+    teamMembers,
   });
 
   let aiResponse: string;
@@ -127,6 +177,10 @@ export async function POST(
       tag?: string;
       tagColor?: string;
       content: string;
+      acceptanceCriteria?: string[];
+      agentRole?: string;
+      recommendedAssigneeId?: string;
+      recommendationReason?: string;
     }[];
   };
 
@@ -176,11 +230,33 @@ export async function POST(
     }
   }
 
+  // Validate AI's assignment recommendations against real member ids and
+  // normalize the agent role. Prevents hallucinated ids from leaking through.
+  const VALID_ROLES = new Set([
+    "frontend",
+    "backend",
+    "dba",
+    "test",
+    "fullstack",
+  ]);
+  const normalizedTasks = (parsed.tasks ?? []).map((t) => {
+    const rec = t.recommendedAssigneeId?.trim();
+    const validRec = rec && validMemberIds.has(rec) ? rec : "";
+    const role =
+      t.agentRole && VALID_ROLES.has(t.agentRole) ? t.agentRole : "fullstack";
+    return {
+      ...t,
+      agentRole: role,
+      recommendedAssigneeId: validRec,
+      recommendationReason: validRec ? t.recommendationReason ?? "" : "",
+    };
+  });
+
   // Update output with compiled instructions
   await db
     .update(outputs)
     .set({
-      cursorInstructions: JSON.stringify({tasks: parsed.tasks}),
+      cursorInstructions: JSON.stringify({tasks: normalizedTasks}),
       confirmedAt: new Date(),
     })
     .where(eq(outputs.id, output.id));
@@ -191,5 +267,5 @@ export async function POST(
     .set({status: "compiled", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
-  return NextResponse.json({tasks: parsed.tasks});
+  return NextResponse.json({tasks: normalizedTasks});
 }

@@ -43,8 +43,8 @@ const navSections = [
   {
     title: "系统设置",
     items: [
+      {label: "个人设置", href: "/settings", icon: Settings},
       {label: "用户管理", href: "/settings/users", icon: Users},
-      // {label: "系统配置", href: "/settings/config", icon: Settings},
     ],
   },
 ];
@@ -98,8 +98,8 @@ export function Sidebar() {
               </div>
               {filteredItems.map((item) => {
                 const isActive =
-                  item.href === "/"
-                    ? pathname === "/"
+                  item.href === "/" || item.href === "/settings"
+                    ? pathname === item.href
                     : pathname.startsWith(item.href);
                 return (
                   <Link

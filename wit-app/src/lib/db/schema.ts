@@ -54,6 +54,8 @@ export const taskStatusEnum = pgEnum("task_status", [
   "pending",
   "in_progress",
   "ai_completed",
+  "to_test",
+  "testing",
   "completed",
 ]);
 
@@ -81,6 +83,13 @@ export const users = pgTable("users", {
     .notNull()
     .references(() => roles.id),
   status: userStatusEnum("status").default("pending").notNull(),
+  // 技能标签，供 AI 智能派发时作为成员画像上下文
+  skills: jsonb("skills").$type<string[]>().default([]).notNull(),
+  // 消息通知偏好（如 wecom_app），以及对应渠道的目标 ID（如企业微信 UserId）
+  notifyProvider: text("notify_provider"),
+  notifyTargetId: text("notify_target_id"),
+  // 个人访问令牌（PAT）的 SHA-256 哈希，供本地 Scheduler 鉴权拉取；不存明文
+  patTokenHash: text("pat_token_hash"),
   lastActiveAt: timestamp("last_active_at", {withTimezone: true}),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
@@ -194,6 +203,24 @@ export const tasks = pgTable("tasks", {
     .$type<{text: string; done: boolean}[]>()
     .default([]),
   status: taskStatusEnum("status").default("pending").notNull(),
+  // 所需角色（frontend/backend/dba/test/fullstack），供本地 Scheduler 选择特化 Agent
+  agentRole: text("agent_role"),
+  // 最终执行人（一键下发后确定），本地 Scheduler 仅拉取 assigneeId 匹配自己的任务
+  assigneeId: uuid("assignee_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  // AI 推荐执行人及推荐理由（Human-in-the-Loop：PM 可在下发前微调）
+  recommendedAssigneeId: uuid("recommended_assignee_id").references(
+    () => users.id,
+    {onDelete: "set null"},
+  ),
+  recommendationReason: text("recommendation_reason"),
+  // AI 依据验收标准生成的测试用例
+  testCases: jsonb("test_cases")
+    .$type<
+      {title: string; steps: string; expected: string; done?: boolean}[]
+    >()
+    .default([]),
   branchName: text("branch_name"),
   orderIndex: integer("order_index").default(0).notNull(),
   createdAt: timestamp("created_at", {withTimezone: true})
@@ -345,6 +372,27 @@ export const userProjectsRelations = relations(userProjects, ({one}) => ({
   }),
   project: one(projects, {
     fields: [userProjects.projectId],
+    references: [projects.id],
+  }),
+}));
+
+export const tasksRelations = relations(tasks, ({one}) => ({
+  assignee: one(users, {
+    fields: [tasks.assigneeId],
+    references: [users.id],
+    relationName: "taskAssignee",
+  }),
+  recommendedAssignee: one(users, {
+    fields: [tasks.recommendedAssigneeId],
+    references: [users.id],
+    relationName: "taskRecommendedAssignee",
+  }),
+  output: one(outputs, {
+    fields: [tasks.outputId],
+    references: [outputs.id],
+  }),
+  project: one(projects, {
+    fields: [tasks.projectId],
     references: [projects.id],
   }),
 }));

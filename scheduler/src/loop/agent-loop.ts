@@ -1,7 +1,6 @@
  import { jsonrepair } from "jsonrepair";
 import { config } from "../config.js";
 import * as gitManager from "../git-manager.js";
-import * as notifier from "../notifier.js";
 import * as db from "../db.js";
 import { spawnClaude } from "../claude/runner.js";
 import { detectHarness } from "../harness/probe.js";
@@ -243,24 +242,13 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
       ? `验证: ${summarizeVerification(lastVerification)}`
       : "无验证步骤";
 
+    // 通知职责已上移到 Web 端集中式通知中心：complete 回调后由服务端
+    // 根据 assignee 的通知偏好精准推送（见 wit-app/src/lib/notify/wecom.ts）。
+    void verifySummary;
     await db.notifyWitComplete(task.id, "done", {
       branch: branchName,
       grade: review?.grade,
-      summary: review?.summary,
-    });
-
-    await notifier.send({
-      title: task.title,
-      branch: branchName,
-      grade: review?.grade || "?",
       summary: `${review?.summary || "执行完成"}\n${verifySummary}`,
-      attempt: controller.iteration,
-      issues:
-        review?.issues && review.issues.length > 0
-          ? review.issues
-              .map((i) => `- ${i.file}:${i.line} [${i.severity}] ${i.description}`)
-              .join("\n")
-          : undefined,
     });
 
     console.log(
@@ -287,20 +275,11 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
     await db.markJobFailed(job.id, failureReport);
     await db.updateJobIterations(job.id, iterations);
 
+    // 通知职责已上移到 Web 端集中式通知中心（见 complete 回调）。
     await db.notifyWitComplete(task.id, "failed", {
       branch: branchName,
       errorMessage: failureReport,
     });
-
-    if (config.notify.enabled) {
-      await notifier.send({
-        title: `[失败] ${task.title}`,
-        branch: branchName,
-        grade: "FAILED",
-        summary: `执行失败(${iterations.length} 轮): ${failureReport}`,
-        attempt: iterations.length,
-      });
-    }
 
     return {
       title: task.title,
