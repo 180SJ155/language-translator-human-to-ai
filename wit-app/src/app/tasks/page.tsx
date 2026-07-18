@@ -3,6 +3,7 @@
 import {useState, useEffect, useCallback, useMemo, Suspense} from "react";
 import Link from "next/link";
 import {useSearchParams} from "next/navigation";
+import {useSession} from "next-auth/react";
 import {
   Copy,
   Check,
@@ -10,11 +11,13 @@ import {
   Search,
   LayoutGrid,
   List,
+  Inbox,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
   ArrowRight,
   GitBranch,
+  HandHelping,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
 import {StatusBadge} from "@/components/ui/status-badge";
@@ -475,24 +478,170 @@ function ListRow({
   );
 }
 
+type TaskView = "kanban" | "list" | "pool";
+
+function PoolView({
+  tasks,
+  currentUserId,
+  claiming,
+  claimError,
+  onClaim,
+}: {
+  tasks: Task[];
+  currentUserId: string | null;
+  claiming: string | null;
+  claimError: string | null;
+  onClaim: (taskId: string) => void;
+}) {
+  // 待认领：未分配且待执行；我的任务：已分配给我
+  const unclaimed = tasks.filter(
+    (t) => t.status === "pending" && !t.assigneeId,
+  );
+  const mine = currentUserId
+    ? tasks.filter(
+        (t) =>
+          t.assigneeId === currentUserId &&
+          (t.status === "pending" || t.status === "in_progress"),
+      )
+    : [];
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      {claimError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-700">
+          {claimError}
+        </div>
+      )}
+
+      {/* 待认领 */}
+      <section className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+            <Inbox className="h-4 w-4 text-cyan-500" />
+            待认领任务池
+          </div>
+          <span className="rounded-full bg-cyan-100 px-2 py-0.5 text-[11px] font-semibold text-cyan-700">
+            {unclaimed.length}
+          </span>
+        </div>
+        {unclaimed.length === 0 ? (
+          <div className="px-5 py-10 text-center text-[13px] text-slate-400">
+            暂无待认领任务
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-50">
+            {unclaimed.map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50/60"
+              >
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/tasks/${t.id}`}
+                    className="block truncate text-[13px] font-medium text-slate-800 hover:text-blue-600"
+                  >
+                    {t.title}
+                  </Link>
+                  <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                    {t.projectName && <span>{t.projectName}</span>}
+                    {t.agentRole && ROLE_LABEL[t.agentRole] && (
+                      <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-600">
+                        {ROLE_LABEL[t.agentRole]}
+                      </span>
+                    )}
+                    {t.recommendedAssigneeName && (
+                      <span className="text-blue-500">
+                        · AI推荐 {t.recommendedAssigneeName}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  onClick={() => onClaim(t.id)}
+                  disabled={claiming === t.id}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-cyan-700 disabled:opacity-50"
+                >
+                  <HandHelping className="h-3.5 w-3.5" />
+                  {claiming === t.id ? "认领中..." : "认领"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 我的任务 */}
+      <section className="rounded-xl border border-slate-200 bg-white">
+        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+            <HandHelping className="h-4 w-4 text-blue-500" />
+            我认领的任务
+          </div>
+          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+            {mine.length}
+          </span>
+        </div>
+        {mine.length === 0 ? (
+          <div className="px-5 py-10 text-center text-[13px] text-slate-400">
+            你还没有认领任务
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-50">
+            {mine.map((t) => (
+              <div
+                key={t.id}
+                className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50/60"
+              >
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/tasks/${t.id}`}
+                    className="block truncate text-[13px] font-medium text-slate-800 hover:text-blue-600"
+                  >
+                    {t.title}
+                  </Link>
+                  <div className="mt-0.5 flex items-center gap-2 text-[11px] text-slate-400">
+                    {t.projectName && <span>{t.projectName}</span>}
+                    {t.agentRole && ROLE_LABEL[t.agentRole] && (
+                      <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-600">
+                        {ROLE_LABEL[t.agentRole]}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <StatusBadge status={t.status} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function TasksInner() {
   const searchParams = useSearchParams();
+  const {data: session} = useSession();
+  const currentUserId = (session?.user as {id?: string} | undefined)?.id ?? null;
 
   // ── Task 2: Persist view state via sessionStorage (survives router.back()) ──
-  const [view, setView] = useState<"kanban" | "list">(() => {
+  const [view, setView] = useState<TaskView>(() => {
     if (typeof window !== "undefined") {
       const saved = sessionStorage.getItem(VIEW_STORAGE_KEY);
-      if (saved === "kanban" || saved === "list") return saved;
+      if (saved === "kanban" || saved === "list" || saved === "pool")
+        return saved;
     }
     return "kanban";
   });
 
-  function changeView(v: "kanban" | "list") {
+  function changeView(v: TaskView) {
     setView(v);
     if (typeof window !== "undefined") {
       sessionStorage.setItem(VIEW_STORAGE_KEY, v);
     }
   }
+
+  const [claiming, setClaiming] = useState<string | null>(null);
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [members, setMembers] = useState<Record<string, Member[]>>({});
@@ -652,6 +801,23 @@ function TasksInner() {
     }
   }
 
+  // 开发者自助认领：把未分配任务的执行人设为自己，本地 Scheduler 即可拉取。
+  async function handleClaim(taskId: string) {
+    setClaiming(taskId);
+    setClaimError(null);
+    try {
+      const res = await fetch(`/api/tasks/${taskId}/claim`, {method: "POST"});
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setClaimError(data.error || "认领失败");
+        return;
+      }
+      loadTasks();
+    } finally {
+      setClaiming(null);
+    }
+  }
+
   async function handleDelete(id: string) {
     await fetch(`/api/tasks/${id}`, {method: "DELETE"});
     setTasks((prev) => prev.filter((t) => t.id !== id));
@@ -733,6 +899,18 @@ function TasksInner() {
             >
               <List className="h-3.5 w-3.5" />
               列表
+            </button>
+            <button
+              onClick={() => changeView("pool")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium transition-colors",
+                view === "pool"
+                  ? "bg-blue-600 text-white"
+                  : "bg-white text-slate-500 hover:bg-slate-50",
+              )}
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              任务池
             </button>
           </div>
 
@@ -915,6 +1093,17 @@ function TasksInner() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── POOL VIEW ── 任务池：自助认领 */}
+      {view === "pool" && (
+        <PoolView
+          tasks={filteredTasks}
+          currentUserId={currentUserId}
+          claiming={claiming}
+          claimError={claimError}
+          onClaim={handleClaim}
+        />
       )}
 
       {/* Delete confirm dialog */}

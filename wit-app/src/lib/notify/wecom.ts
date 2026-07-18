@@ -1,5 +1,5 @@
 import {db} from "@/lib/db";
-import {tasks, users} from "@/lib/db/schema";
+import {tasks, users, notifications} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
 
 /**
@@ -115,6 +115,7 @@ export async function notifyTaskComplete(
   // taskId → assigneeId → user notify preferences
   const [row] = await db
     .select({
+      assigneeId: tasks.assigneeId,
       notifyProvider: users.notifyProvider,
       notifyTargetId: users.notifyTargetId,
       username: users.username,
@@ -124,11 +125,33 @@ export async function notifyTaskComplete(
     .where(eq(tasks.id, taskId))
     .limit(1);
 
-  if (!row || !row.notifyProvider || !row.notifyTargetId) {
-    // No assignee or no notification preference configured — nothing to do.
+  if (!row || !row.assigneeId) {
+    // No assignee — nowhere to route the notification.
     return;
   }
 
+  const statusText = status === "done" ? "✅ 已完成" : "❌ 执行失败";
+
+  // 1) 站内通知：无论是否配置企业微信都写入，供顶部铃铛展示。
+  try {
+    await db.insert(notifications).values({
+      userId: row.assigneeId,
+      type: status === "done" ? "task_done" : "task_failed",
+      title: `任务${statusText}：${taskTitle}`,
+      body:
+        status === "done"
+          ? summary || (branch ? `分支 ${branch}` : "执行完成")
+          : errorMessage || "未知错误",
+      link: `/tasks/${taskId}`,
+    });
+  } catch (err) {
+    console.warn("[notify] in-app notification insert failed:", err);
+  }
+
+  // 2) 企业微信推送：仅在配置了通知偏好时进行。
+  if (!row.notifyProvider || !row.notifyTargetId) {
+    return;
+  }
   if (row.notifyProvider !== "wecom_app") {
     console.warn(
       `[notify] unsupported provider "${row.notifyProvider}", skipped`,
@@ -136,7 +159,6 @@ export async function notifyTaskComplete(
     return;
   }
 
-  const statusText = status === "done" ? "✅ 已完成" : "❌ 执行失败";
   const lines = [
     `## WIT 任务${statusText}`,
     `**任务**：${taskTitle}`,

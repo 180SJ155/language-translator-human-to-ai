@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import { NotificationBell } from "@/components/layout/notification-bell";
 
 const routeLabels: Record<string, string> = {
   "/": "首页概览",
@@ -34,7 +35,7 @@ export function Topbar() {
   const currentLabel = routeLabels[pathname] || "WIT";
 
   return (
-    <header className="sticky top-0 z-5 flex h-14 items-center border-b border-slate-200 bg-white px-6">
+    <header className="sticky top-0 z-5 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
       <nav className="flex items-center gap-2 text-sm">
         <Link href="/" className="text-slate-500 hover:text-blue-600">
           WIT
@@ -61,6 +62,7 @@ export function Topbar() {
           </>
         )}
       </nav>
+      <NotificationBell />
     </header>
   );
 }

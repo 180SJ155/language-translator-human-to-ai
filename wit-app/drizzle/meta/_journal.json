@@ -85,6 +85,13 @@
       "when": 1781300200000,
       "tag": "0011_test_loop",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1781300300000,
+      "tag": "0012_notifications",
+      "breakpoints": true
     }
   ]
 }

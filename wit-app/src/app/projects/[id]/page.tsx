@@ -22,6 +22,9 @@ import {
   LayoutDashboard,
   FileText,
   LayoutGrid,
+  Users,
+  Sparkles,
+  Info,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
@@ -75,6 +78,21 @@ interface ChatMessage {
   isLoading?: boolean;
 }
 
+interface RoleProgress {
+  role: string;
+  label: string;
+  total: number;
+  completed: number;
+  inProgress: number;
+  completionRate: number;
+}
+
+interface ProjectInsight {
+  type: string;
+  tone: "info" | "warning";
+  message: string;
+}
+
 interface ProjectStats {
   completionRate: number;
   total: number;
@@ -82,10 +100,14 @@ interface ProjectStats {
     pending: number;
     in_progress: number;
     ai_completed: number;
+    to_test: number;
+    testing: number;
     completed: number;
   };
   requirementCount: number;
   gaps: {type: string; severity: "warning" | "danger"; message: string}[];
+  roleProgress: RoleProgress[];
+  insights: ProjectInsight[];
 }
 
 export default function ProjectDetailPage() {
@@ -879,6 +901,72 @@ function OverviewTab({
           </div>
         ))}
       </div>
+
+      {/* Role-based progress */}
+      {stats.roleProgress.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="mb-4 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+            <Users className="h-4 w-4 text-blue-500" />
+            按角色进度
+          </div>
+          <div className="space-y-3.5">
+            {stats.roleProgress.map((r) => (
+              <div key={r.role}>
+                <div className="mb-1 flex items-center justify-between text-[12px]">
+                  <span className="flex items-center gap-2">
+                    <span className="rounded bg-blue-50 px-1.5 py-0.5 font-medium text-blue-600">
+                      {r.label}
+                    </span>
+                    {r.inProgress > 0 && (
+                      <span className="text-blue-500">
+                        {r.inProgress} 个执行中
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-slate-500">
+                    {r.completed}/{r.total} · {r.completionRate}%
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className="h-full rounded-full bg-blue-500 transition-all"
+                    style={{width: `${r.completionRate}%`}}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* AI insights */}
+      {stats.insights.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-5">
+          <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+            <Sparkles className="h-4 w-4 text-violet-500" />
+            AI 洞察
+          </div>
+          <div className="space-y-2">
+            {stats.insights.map((ins, i) => (
+              <div
+                key={i}
+                className={`flex items-start gap-2 rounded-lg px-3 py-2.5 text-[13px] ${
+                  ins.tone === "warning"
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-slate-50 text-slate-600"
+                }`}
+              >
+                {ins.tone === "warning" ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                ) : (
+                  <Info className="mt-0.5 h-4 w-4 flex-shrink-0 text-blue-400" />
+                )}
+                <span>{ins.message}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Gap analysis */}
       <div className="rounded-xl border border-slate-200 bg-white p-5">

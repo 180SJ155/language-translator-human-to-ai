@@ -347,6 +347,30 @@ export const schedulerJobs = pgTable("scheduler_jobs", {
     .notNull(),
 });
 
+// ── Notifications ─────────────────────────────────────
+
+// 站内通知：与企业微信推送并存，任务完成/失败等事件写入，供顶部铃铛展示。
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, {onDelete: "cascade"}),
+    // 事件类型：task_done | task_failed | 其他
+    type: text("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    // 点击后跳转的应用内链接（如 /tasks/<id>）
+    link: text("link"),
+    readAt: timestamp("read_at", {withTimezone: true}),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("notifications_user_id_idx").on(table.userId)],
+);
+
 // ── Relations ──────────────────────────────────────────
 
 export const usersRelations = relations(users, ({one, many}) => ({
@@ -423,3 +447,5 @@ export type KnowledgeEntry = typeof knowledgeEntries.$inferSelect;
 export type NewKnowledgeEntry = typeof knowledgeEntries.$inferInsert;
 export type KnowledgeEmbedding = typeof knowledgeEmbeddings.$inferSelect;
 export type NewKnowledgeEmbedding = typeof knowledgeEmbeddings.$inferInsert;
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;

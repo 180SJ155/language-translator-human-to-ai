@@ -81,6 +81,7 @@ export async function GET() {
         case "pending":
         case "planning":
         case "executing":
+        case "verifying":
         case "reviewing":
           inProgress++;
           break;

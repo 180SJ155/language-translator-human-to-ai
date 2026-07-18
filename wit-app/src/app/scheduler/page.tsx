@@ -17,6 +17,7 @@ import {
 import {cn} from "@/lib/utils";
 import {formatDistanceToNow} from "date-fns";
 import {zhCN} from "date-fns/locale";
+import {WorkflowTimeline} from "@/components/scheduler/workflow-timeline";
 
 // ── Types ──────────────────────────────────────────────
 
@@ -110,6 +111,7 @@ function ScheduleStatus({status}: {status: string | null}) {
     pending: {icon: <Clock className="h-4 w-4" />, text: "等待中", cls: "text-amber-500"},
     planning: {icon: <Loader2 className="h-4 w-4" />, text: "规划中", cls: "text-blue-500"},
     executing: {icon: <Loader2 className="h-4 w-4 animate-spin" />, text: "执行中", cls: "text-blue-600"},
+    verifying: {icon: <Loader2 className="h-4 w-4 animate-spin" />, text: "验证中", cls: "text-cyan-600"},
     reviewing: {icon: <Eye className="h-4 w-4" />, text: "审核中", cls: "text-violet-500"},
     done: {icon: <CheckCircle className="h-4 w-4" />, text: "评审通过", cls: "text-emerald-600"},
     failed: {icon: <XCircle className="h-4 w-4" />, text: "执行失败", cls: "text-red-500"},
@@ -191,6 +193,27 @@ function SchedulerInner() {
     fetchData();
   }, [fetchData]);
 
+  // 实时刷新：存在活跃 Job（规划/执行/验证/评审中）时每 5s 轮询一次
+  const hasActiveJob = useMemo(
+    () =>
+      !!data?.tasks.some(
+        (t) =>
+          t.latestJob?.status &&
+          ["pending", "planning", "executing", "verifying", "reviewing"].includes(
+            t.latestJob.status,
+          ),
+      ),
+    [data],
+  );
+
+  useEffect(() => {
+    if (!hasActiveJob) return;
+    const timer = setInterval(() => {
+      void fetchData();
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [hasActiveJob, fetchData]);
+
   // Expand/collapse detail
   const toggleExpand = async (taskId: string) => {
     if (expandedTaskId === taskId) {
@@ -254,7 +277,7 @@ function SchedulerInner() {
             if (jobStatus) return false;
             break;
           case "in_progress":
-            if (!jobStatus || !["pending", "planning", "executing", "reviewing"].includes(jobStatus)) return false;
+            if (!jobStatus || !["pending", "planning", "executing", "verifying", "reviewing"].includes(jobStatus)) return false;
             break;
           case "completed":
             if (jobStatus !== "done") return false;
@@ -339,6 +362,15 @@ function SchedulerInner() {
             />
           </div>
           <div className="flex-1" />
+          {hasActiveJob && (
+            <span className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600">
+              <span className="relative flex h-2 w-2">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-500" />
+              </span>
+              实时刷新中
+            </span>
+          )}
           <button
             onClick={fetchData}
             className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-500 transition-colors hover:bg-slate-50"
@@ -466,7 +498,7 @@ function TaskRow({
 }) {
   const job = task.latestJob;
   const isFailed = job?.status === "failed";
-  const isActive = job?.status && ["pending", "planning", "executing", "reviewing"].includes(job.status);
+  const isActive = job?.status && ["pending", "planning", "executing", "verifying", "reviewing"].includes(job.status);
 
   return (
     <>
@@ -482,6 +514,11 @@ function TaskRow({
               </span>
             )}
           </div>
+          {job && (
+            <div className="mt-2">
+              <WorkflowTimeline status={job.status} compact />
+            </div>
+          )}
           {isFailed && job.errorMessage && (
             <div className="mt-1.5 inline-block rounded bg-red-50 px-2 py-1 font-mono text-xs text-red-600">
               {job.errorMessage.length > 120 ? job.errorMessage.slice(0, 120) + "..." : job.errorMessage}
@@ -544,6 +581,27 @@ function TaskRow({
           <td colSpan={5} className="p-0">
             <div className="border-t border-slate-200 bg-slate-50/50">
               <div className="px-6 py-5">
+                {/* 当前 Job 工作流节点流 */}
+                {task.latestJob && (
+                  <div className="mb-5 flex items-center justify-between rounded-lg border border-slate-200 bg-white px-5 py-4">
+                    <WorkflowTimeline status={task.latestJob.status} />
+                    <div className="flex items-center gap-3 text-xs text-slate-500">
+                      <span>迭代 {task.latestJob.attemptCount ?? 0} 次</span>
+                      {task.latestJob.reviewGrade && (
+                        <span className="flex items-center gap-1">
+                          评级 <GradeBadge grade={task.latestJob.reviewGrade} />
+                        </span>
+                      )}
+                      <span>
+                        耗时{" "}
+                        {formatDuration(
+                          task.latestJob.startedAt,
+                          task.latestJob.finishedAt,
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                )}
                 <div className="mb-4 flex items-center justify-between">
                   <div className="text-[15px] font-semibold text-slate-800">
                     执行历史 ({task.jobHistoryCount}次)

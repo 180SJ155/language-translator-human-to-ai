@@ -27,6 +27,7 @@ export async function GET(
       title: tasks.title,
       status: tasks.status,
       assigneeId: tasks.assigneeId,
+      agentRole: tasks.agentRole,
     })
     .from(tasks)
     .where(eq(tasks.projectId, id));
@@ -40,6 +41,8 @@ export async function GET(
     pending: 0,
     in_progress: 0,
     ai_completed: 0,
+    to_test: 0,
+    testing: 0,
     completed: 0,
   };
   for (const t of projectTasks) {
@@ -51,6 +54,73 @@ export async function GET(
   const total = projectTasks.length;
   const completed = statusCounts.completed;
   const completionRate = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+  // ── Role-based progress breakdown ─────────────────────
+  // 按 agentRole 聚合各角色的任务进度，缺省归入 fullstack。
+  const roleLabels: Record<string, string> = {
+    frontend: "前端",
+    backend: "后端",
+    dba: "DBA",
+    test: "测试",
+    fullstack: "全栈",
+  };
+  const roleMap = new Map<
+    string,
+    {total: number; completed: number; inProgress: number}
+  >();
+  for (const t of projectTasks) {
+    const role = t.agentRole && roleLabels[t.agentRole] ? t.agentRole : "fullstack";
+    const entry = roleMap.get(role) ?? {total: 0, completed: 0, inProgress: 0};
+    entry.total += 1;
+    if (t.status === "completed") entry.completed += 1;
+    if (t.status === "in_progress") entry.inProgress += 1;
+    roleMap.set(role, entry);
+  }
+  const roleProgress = Array.from(roleMap.entries())
+    .map(([role, v]) => ({
+      role,
+      label: roleLabels[role] ?? role,
+      total: v.total,
+      completed: v.completed,
+      inProgress: v.inProgress,
+      completionRate:
+        v.total === 0 ? 0 : Math.round((v.completed / v.total) * 100),
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  // ── AI insights ───────────────────────────────────────
+  // 从任务分布中提炼可执行的洞察卡片（积压/瓶颈提示）。
+  const insights: {type: string; tone: "info" | "warning"; message: string}[] =
+    [];
+  const testQueue = statusCounts.to_test + statusCounts.testing;
+  if (testQueue > 0) {
+    insights.push({
+      type: "test_backlog",
+      tone: "warning",
+      message: `测试队列积压 ${testQueue} 个任务（待测试 ${statusCounts.to_test} · 测试中 ${statusCounts.testing}），建议安排测试资源`,
+    });
+  }
+  if (statusCounts.ai_completed > 0) {
+    insights.push({
+      type: "review_backlog",
+      tone: "warning",
+      message: `${statusCounts.ai_completed} 个任务等待人工审核合并，及时审核可加快交付`,
+    });
+  }
+  if (statusCounts.in_progress > 0) {
+    insights.push({
+      type: "running",
+      tone: "info",
+      message: `${statusCounts.in_progress} 个任务正在由 AI 执行中`,
+    });
+  }
+  if (insights.length === 0 && total > 0) {
+    insights.push({
+      type: "healthy",
+      tone: "info",
+      message: "各阶段流转顺畅，暂无积压",
+    });
+  }
 
   // ── Gap analysis ─────────────────────────────────────
   const gaps: {type: string; severity: "warning" | "danger"; message: string}[] =
@@ -111,5 +181,7 @@ export async function GET(
     statusCounts,
     requirementCount: reqRows.length,
     gaps,
+    roleProgress,
+    insights,
   });
 }
