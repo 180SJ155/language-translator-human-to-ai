@@ -8,6 +8,7 @@ import {
   integer,
   boolean,
   index,
+  uniqueIndex,
   customType,
 } from "drizzle-orm/pg-core";
 import {relations, sql} from "drizzle-orm";
@@ -404,6 +405,269 @@ export const notifications = pgTable(
   (table) => [index("notifications_user_id_idx").on(table.userId)],
 );
 
+// ── Test Management ───────────────────────────────────
+
+// 测试用例类型 / 优先级 / 状态
+export const testCaseTypeEnum = pgEnum("test_case_type", [
+  "functional",
+  "api",
+  "ui",
+  "integration",
+  "e2e",
+  "performance",
+  "security",
+]);
+
+export const testCasePriorityEnum = pgEnum("test_case_priority", [
+  "p0",
+  "p1",
+  "p2",
+  "p3",
+]);
+
+export const testCaseStatusEnum = pgEnum("test_case_status", [
+  "draft",
+  "active",
+  "deprecated",
+]);
+
+// 执行批次类型 / 状态
+export const testRunTypeEnum = pgEnum("test_run_type", [
+  "manual",
+  "automated",
+]);
+
+export const testRunStatusEnum = pgEnum("test_run_status", [
+  "pending",
+  "running",
+  "passed",
+  "failed",
+  "aborted",
+]);
+
+// 批次内单条用例的执行结果
+export const testRunCaseStatusEnum = pgEnum("test_run_case_status", [
+  "pending",
+  "running",
+  "passed",
+  "failed",
+  "blocked",
+  "skipped",
+]);
+
+// 缺陷严重程度 / 优先级 / 状态
+export const defectSeverityEnum = pgEnum("defect_severity", [
+  "critical",
+  "major",
+  "minor",
+  "trivial",
+]);
+
+export const defectPriorityEnum = pgEnum("defect_priority", [
+  "p0",
+  "p1",
+  "p2",
+  "p3",
+]);
+
+export const defectStatusEnum = pgEnum("defect_status", [
+  "open",
+  "in_progress",
+  "resolved",
+  "closed",
+  "reopened",
+  "rejected",
+]);
+
+// 测试用例：项目下可复用的测试资产，可选关联到需求或任务
+export const testCases = pgTable(
+  "test_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "set null",
+    }),
+    taskId: uuid("task_id").references(() => tasks.id, {
+      onDelete: "set null",
+    }),
+    // 业务编号（如 TC-1001），由 API 层生成，全局唯一
+    caseNo: text("case_no").notNull().unique(),
+    title: text("title").notNull(),
+    type: testCaseTypeEnum("type").default("functional").notNull(),
+    priority: testCasePriorityEnum("priority").default("p2").notNull(),
+    preconditions: text("preconditions"),
+    // 测试步骤：[{ action, expected? }]
+    steps: jsonb("steps")
+      .$type<{action: string; expected?: string}[]>()
+      .default([])
+      .notNull(),
+    expectedResult: text("expected_result"),
+    status: testCaseStatusEnum("status").default("draft").notNull(),
+    creatorId: uuid("creator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    assigneeId: uuid("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("test_cases_project_id_idx").on(table.projectId),
+    index("test_cases_requirement_id_idx").on(table.requirementId),
+    index("test_cases_task_id_idx").on(table.taskId),
+  ],
+);
+
+// 执行批次：一次手动/自动化测试执行，聚合若干用例并汇总结果
+export const testRuns = pgTable(
+  "test_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    // 被测版本/构建标识（可选）
+    version: text("version"),
+    name: text("name").notNull(),
+    type: testRunTypeEnum("type").default("manual").notNull(),
+    status: testRunStatusEnum("status").default("pending").notNull(),
+    triggeredById: uuid("triggered_by_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    startedAt: timestamp("started_at", {withTimezone: true}),
+    finishedAt: timestamp("finished_at", {withTimezone: true}),
+    // 汇总计数
+    totalCount: integer("total_count").default(0).notNull(),
+    passedCount: integer("passed_count").default(0).notNull(),
+    failedCount: integer("failed_count").default(0).notNull(),
+    blockedCount: integer("blocked_count").default(0).notNull(),
+    skippedCount: integer("skipped_count").default(0).notNull(),
+    // 日志/结果摘要（自动化可写完整日志，手动可写备注）
+    summary: text("summary"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("test_runs_project_id_idx").on(table.projectId)],
+);
+
+// 批次-用例关联：记录某批次中每条用例的执行结果
+export const testRunCases = pgTable(
+  "test_run_cases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => testRuns.id, {onDelete: "cascade"}),
+    caseId: uuid("case_id")
+      .notNull()
+      .references(() => testCases.id, {onDelete: "cascade"}),
+    status: testRunCaseStatusEnum("status").default("pending").notNull(),
+    actualResult: text("actual_result"),
+    executorId: uuid("executor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    executedAt: timestamp("executed_at", {withTimezone: true}),
+    // 执行耗时（毫秒）
+    durationMs: integer("duration_ms"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("test_run_cases_run_case_uq").on(table.runId, table.caseId),
+    index("test_run_cases_run_id_idx").on(table.runId),
+    index("test_run_cases_case_id_idx").on(table.caseId),
+  ],
+);
+
+// 缺陷：可关联需求/任务/测试用例/执行批次，独立于测试用例存在
+export const defects = pgTable(
+  "defects",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "set null",
+    }),
+    taskId: uuid("task_id").references(() => tasks.id, {
+      onDelete: "set null",
+    }),
+    testCaseId: uuid("test_case_id").references(() => testCases.id, {
+      onDelete: "set null",
+    }),
+    testRunId: uuid("test_run_id").references(() => testRuns.id, {
+      onDelete: "set null",
+    }),
+    // 业务编号（如 BUG-1001），由 API 层生成，全局唯一
+    defectNo: text("defect_no").notNull().unique(),
+    title: text("title").notNull(),
+    description: text("description"),
+    severity: defectSeverityEnum("severity").default("major").notNull(),
+    priority: defectPriorityEnum("priority").default("p2").notNull(),
+    status: defectStatusEnum("status").default("open").notNull(),
+    reporterId: uuid("reporter_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    assigneeId: uuid("assignee_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    resolution: text("resolution"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    closedAt: timestamp("closed_at", {withTimezone: true}),
+  },
+  (table) => [
+    index("defects_project_id_idx").on(table.projectId),
+    index("defects_status_idx").on(table.status),
+    index("defects_test_case_id_idx").on(table.testCaseId),
+    index("defects_test_run_id_idx").on(table.testRunId),
+  ],
+);
+
+// 缺陷状态历史：记录每次状态流转，供追溯与看板统计
+export const defectHistory = pgTable(
+  "defect_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    defectId: uuid("defect_id")
+      .notNull()
+      .references(() => defects.id, {onDelete: "cascade"}),
+    actorId: uuid("actor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // 创建时 fromStatus 可空
+    fromStatus: defectStatusEnum("from_status"),
+    toStatus: defectStatusEnum("to_status").notNull(),
+    comment: text("comment"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("defect_history_defect_id_idx").on(table.defectId)],
+);
+
 // ── Relations ──────────────────────────────────────────
 
 export const usersRelations = relations(users, ({one, many}) => ({
@@ -454,6 +718,105 @@ export const tasksRelations = relations(tasks, ({one}) => ({
   }),
 }));
 
+export const testCasesRelations = relations(testCases, ({one, many}) => ({
+  project: one(projects, {
+    fields: [testCases.projectId],
+    references: [projects.id],
+  }),
+  requirement: one(requirements, {
+    fields: [testCases.requirementId],
+    references: [requirements.id],
+  }),
+  task: one(tasks, {
+    fields: [testCases.taskId],
+    references: [tasks.id],
+  }),
+  creator: one(users, {
+    fields: [testCases.creatorId],
+    references: [users.id],
+    relationName: "testCaseCreator",
+  }),
+  assignee: one(users, {
+    fields: [testCases.assigneeId],
+    references: [users.id],
+    relationName: "testCaseAssignee",
+  }),
+  runCases: many(testRunCases),
+  defects: many(defects),
+}));
+
+export const testRunsRelations = relations(testRuns, ({one, many}) => ({
+  project: one(projects, {
+    fields: [testRuns.projectId],
+    references: [projects.id],
+  }),
+  triggeredBy: one(users, {
+    fields: [testRuns.triggeredById],
+    references: [users.id],
+  }),
+  runCases: many(testRunCases),
+}));
+
+export const testRunCasesRelations = relations(testRunCases, ({one}) => ({
+  run: one(testRuns, {
+    fields: [testRunCases.runId],
+    references: [testRuns.id],
+  }),
+  testCase: one(testCases, {
+    fields: [testRunCases.caseId],
+    references: [testCases.id],
+  }),
+  executor: one(users, {
+    fields: [testRunCases.executorId],
+    references: [users.id],
+  }),
+}));
+
+export const defectsRelations = relations(defects, ({one, many}) => ({
+  project: one(projects, {
+    fields: [defects.projectId],
+    references: [projects.id],
+  }),
+  requirement: one(requirements, {
+    fields: [defects.requirementId],
+    references: [requirements.id],
+  }),
+  task: one(tasks, {
+    fields: [defects.taskId],
+    references: [tasks.id],
+  }),
+  testCase: one(testCases, {
+    fields: [defects.testCaseId],
+    references: [testCases.id],
+  }),
+  testRun: one(testRuns, {
+    fields: [defects.testRunId],
+    references: [testRuns.id],
+  }),
+  reporter: one(users, {
+    fields: [defects.reporterId],
+    references: [users.id],
+    relationName: "defectReporter",
+  }),
+  assignee: one(users, {
+    fields: [defects.assigneeId],
+    references: [users.id],
+    relationName: "defectAssignee",
+  }),
+  history: many(defectHistory),
+}));
+
+export const defectHistoryRelations = relations(defectHistory, ({one}) => ({
+  defect: one(defects, {
+    fields: [defectHistory.defectId],
+    references: [defects.id],
+  }),
+  actor: one(users, {
+    fields: [defectHistory.actorId],
+    references: [users.id],
+  }),
+}));
+
 // ── Types ──────────────────────────────────────────────
 export type Role = typeof roles.$inferSelect;
 export type NewRole = typeof roles.$inferInsert;
@@ -484,3 +847,13 @@ export type CodeChunk = typeof codeChunks.$inferSelect;
 export type NewCodeChunk = typeof codeChunks.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;
+export type TestCase = typeof testCases.$inferSelect;
+export type NewTestCase = typeof testCases.$inferInsert;
+export type TestRun = typeof testRuns.$inferSelect;
+export type NewTestRun = typeof testRuns.$inferInsert;
+export type TestRunCase = typeof testRunCases.$inferSelect;
+export type NewTestRunCase = typeof testRunCases.$inferInsert;
+export type Defect = typeof defects.$inferSelect;
+export type NewDefect = typeof defects.$inferInsert;
+export type DefectHistory = typeof defectHistory.$inferSelect;
+export type NewDefectHistory = typeof defectHistory.$inferInsert;
