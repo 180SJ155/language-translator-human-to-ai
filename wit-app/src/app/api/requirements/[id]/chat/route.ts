@@ -4,15 +4,11 @@ import {
   requirements,
   conversations,
   requirementAttachments,
-  projects,
-  projectAnalyses,
 } from "@/lib/db/schema";
-import {eq, asc, desc, and, inArray} from "drizzle-orm";
+import {eq, asc, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {clarifyPrompt} from "@/lib/ai/prompts";
-import type {PromptProjectContext} from "@/lib/ai/prompts";
-import {retrieveCodeContext} from "@/lib/repo/code-context";
-import {searchKnowledge} from "@/lib/knowledge/retriever";
+import {buildRequirementContext} from "@/lib/requirements/context";
 
 // GET /api/requirements/[id]/chat — fetch existing conversation history
 export async function GET(
@@ -153,11 +149,16 @@ export async function POST(
     requirementId: id,
     role: "user",
     content: message,
-    // store attachmentIds in metadata for future reference
-    metadata: attachmentIds?.length ? {attachmentIds} : undefined,
+    // 存 attachmentIds 供追溯；存 visionSummary 供后续轮次历史还原（避免附件信息丢失）
+    metadata:
+      attachmentIds?.length || visionBlock
+        ? {attachmentIds, visionSummary: visionBlock || undefined}
+        : undefined,
   });
 
-  // Build conversation history for prompt
+  // Build conversation history for prompt.
+  // 关键修复：assistant 历史使用结构化的 metadata.businessLogic（而非存储的原始 JSON 字符串），
+  // user 历史附带其附件的视觉解析摘要，保证多轮对话中 AI 读到的是干净、完整的上下文。
   const history = await db
     .select()
     .from(conversations)
@@ -166,59 +167,25 @@ export async function POST(
 
   const conversationHistory = history
     .filter((m) => m.role !== "system")
-    .map((m) => `[${m.role === "assistant" ? "AI" : "用户"}]: ${m.content}`)
+    .map((m) => {
+      const meta = m.metadata as Record<string, unknown> | null;
+      if (m.role === "assistant") {
+        const bl = (meta?.businessLogic as string) || m.content;
+        return `[AI]: ${bl}`;
+      }
+      const vs = meta?.visionSummary as string | undefined;
+      return `[用户]: ${m.content}${vs ? `\n${vs}` : ""}`;
+    })
     .join("\n\n");
 
-  // Fetch project context + code context for grounded clarification
-  let projectContext: PromptProjectContext | undefined;
-  try {
-    const [project] = await db
-      .select()
-      .from(projects)
-      .where(eq(projects.id, requirement.projectId));
-
-    if (project) {
-      projectContext = {
-        name: project.name,
-        techStack: (project.techStack as string[]) || [],
-        fileTree: project.fileTree || undefined,
-      };
-
-      // Retrieve code context from cloned repo
-      const [analysis] = await db
-        .select()
-        .from(projectAnalyses)
-        .where(
-          and(
-            eq(projectAnalyses.projectId, project.id),
-            eq(projectAnalyses.status, "done"),
-          ),
-        )
-        .orderBy(desc(projectAnalyses.createdAt))
-        .limit(1);
-
-      if (analysis?.repoDir) {
-        const searchText = `${requirement.title}\n${message}`;
-        const result = await retrieveCodeContext(searchText, analysis.repoDir);
-        projectContext.codeContext = result.formattedContext || undefined;
-      }
-
-      // Retrieve knowledge base context
-      try {
-        const searchText = `${requirement.title}\n${message}`;
-        const kbResult = await searchKnowledge(searchText, project.id);
-        projectContext.knowledgeContext =
-          kbResult.formattedContext || undefined;
-      } catch (kbErr) {
-        console.warn("[chat] knowledge retrieval failed:", kbErr);
-      }
-    }
-  } catch (err) {
-    console.warn("[chat] project context retrieval failed:", err);
-  }
+  // 统一上下文：源码语义检索 + 知识库 + 结构化分析报告
+  const ctx = await buildRequirementContext({
+    projectId: requirement.projectId,
+    query: `${requirement.title}\n${message}`,
+  });
 
   // Call AI
-  const systemPrompt = clarifyPrompt(conversationHistory, projectContext);
+  const systemPrompt = clarifyPrompt(conversationHistory, ctx.promptContext);
   let aiResponse: string;
   try {
     aiResponse = await chat([

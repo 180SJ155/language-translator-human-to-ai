@@ -10,6 +10,8 @@ export interface PromptProjectContext {
   fileTree?: string;
   codeContext?: string;
   knowledgeContext?: string;
+  /** 结构化仓库分析报告（概述/核心模块/数据流等），让 AI 具备全局项目认知 */
+  analysisReport?: string;
 }
 
 /**
@@ -73,6 +75,11 @@ function buildProjectGeneSection(ctx: PromptProjectContext): string {
   ];
   if (ctx.fileTree) {
     parts.push(`- 目录结构：\n\`\`\`\n${ctx.fileTree}\n\`\`\``);
+  }
+  if (ctx.analysisReport) {
+    parts.push(
+      `\n## 项目结构化认知（自动分析报告）\n${ctx.analysisReport}\n\n**重要**：以上是对项目的整体认知（核心模块、数据流、目录职责）。分析需求时应据此判断需求落在哪些模块、涉及哪条数据流。`,
+    );
   }
   if (ctx.codeContext) {
     parts.push(
@@ -160,13 +167,35 @@ export function summaryPrompt(
   projectContext: {
     name: string;
     techStack: string[];
+    /** 完整澄清对话（可选），避免只依赖最后一轮 businessLogic */
+    conversation?: string;
+    codeContext?: string;
+    knowledgeContext?: string;
+    analysisReport?: string;
   },
 ) {
+  const reportSection = projectContext.analysisReport
+    ? `\n## 项目结构化认知（自动分析报告）\n${projectContext.analysisReport}`
+    : "";
+  const codeSection = projectContext.codeContext
+    ? `\n## 已有代码参考（仓库真实代码片段）\n${projectContext.codeContext}\n\n**用途**：据此在确认单的「涉及模块/文件」中引用真实存在的文件与符号，禁止臆造路径。`
+    : "";
+  const kbSection = projectContext.knowledgeContext
+    ? `\n## 知识库参考\n${projectContext.knowledgeContext}`
+    : "";
+  const conversationSection = projectContext.conversation
+    ? `\n## 完整澄清对话（按此还原用户真实意图与已确认的选择）\n${projectContext.conversation}`
+    : "";
+
   return `你是 WIT 的 AI 引擎。现在需要基于已确认的业务逻辑，生成一份结构化的「业务逻辑确认单」。
 
 ## 项目信息
 - 项目：${projectContext.name}
 - 技术栈：${projectContext.techStack.join(", ")}
+${reportSection}
+${codeSection}
+${kbSection}
+${conversationSection}
 
 ## 已确认的业务逻辑
 ${businessLogic}
@@ -175,11 +204,15 @@ ${businessLogic}
 生成一份 Markdown 格式的业务确认单，包含：
 1. **功能概述**：一段话总结整体功能
 2. **各功能模块**：每个模块用 h3 标题，下面用列表列出关键规则
-3. **技术约束**：路由、组件、存储方式等技术相关决策
-4. **待确认项**（如有）：将业务逻辑中标注为 [AI推断] 且未经用户确认的内容，单独列为「待确认」项
+3. **涉及模块/文件**：结合「项目结构化认知」与「已有代码参考」，指出本需求会触及哪些真实模块、文件或接口（无依据则写“待定位”，不得臆造）
+4. **数据流影响**：说明本需求对现有数据流/接口的影响（新增、修改、复用）
+5. **技术约束**：路由、组件、存储方式等技术相关决策
+6. **验收要点**：3-6 条可人工验证的关键验收项
+7. **待确认项**（如有）：将业务逻辑中标注为 [AI推断] 且未经用户确认的内容，单独列为「待确认」项
 
 ## 确认单生成原则
 - 确认单中的每条规则应优先基于用户原话或有代码/知识库证据的结论
+- 「涉及模块/文件」引用的路径与符号必须来自「已有代码参考」或「项目结构化认知」中真实出现的名称
 - 如果某结论仅有 [AI推断] 标注且用户未在对话中明确确认，应在该条规则后标注「⚠️ 待确认」
 - 不得在确认单中添加任何用户未提及且无代码依据的新功能点
 

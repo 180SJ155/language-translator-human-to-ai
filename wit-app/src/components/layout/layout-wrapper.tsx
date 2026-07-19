@@ -27,7 +27,7 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen">
       <Sidebar />
-      <main className="ml-60 flex-1 min-w-0 flex flex-col">
+      <main className="ml-55 flex-1 min-w-0 flex flex-col">
         <Topbar />
         <div className="p-4">{children}</div>
       </main>

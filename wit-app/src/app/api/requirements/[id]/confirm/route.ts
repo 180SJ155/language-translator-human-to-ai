@@ -5,6 +5,7 @@ import {eq, asc} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {summaryPrompt} from "@/lib/ai/prompts";
 import {indexFromConfirmedRequirement} from "@/lib/knowledge/auto-indexer";
+import {buildRequirementContext} from "@/lib/requirements/context";
 
 // POST /api/requirements/[id]/confirm — generate business summary
 export async function POST(
@@ -47,10 +48,36 @@ export async function POST(
     requirement.rawText ||
     "";
 
+  // 还原完整澄清对话（assistant 用 businessLogic，user 带视觉摘要），供确认单溯源
+  const fullConversation = history
+    .filter((m) => m.role !== "system")
+    .map((m) => {
+      const meta = m.metadata as Record<string, unknown> | null;
+      if (m.role === "assistant") {
+        return `[AI]: ${(meta?.businessLogic as string) || m.content}`;
+      }
+      const vs = meta?.visionSummary as string | undefined;
+      return `[用户]: ${m.content}${vs ? `\n${vs}` : ""}`;
+    })
+    .join("\n\n");
+
+  // 统一上下文：确认单阶段不再脱离代码与知识库
+  const ctx = project
+    ? await buildRequirementContext({
+        projectId: project.id,
+        query: `${requirement.title}\n${businessLogic}`,
+        maxCodeChars: 8_000,
+      })
+    : null;
+
   // Call AI to generate summary
   const systemMsg = summaryPrompt(businessLogic, {
     name: project?.name || "未命名项目",
     techStack: (project?.techStack as string[]) || [],
+    conversation: fullConversation || undefined,
+    codeContext: ctx?.codeContext,
+    knowledgeContext: ctx?.knowledgeContext,
+    analysisReport: ctx?.analysisReportText,
   });
 
   let aiResponse: string;

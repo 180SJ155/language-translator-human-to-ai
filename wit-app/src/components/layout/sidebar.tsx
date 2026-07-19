@@ -9,34 +9,43 @@ import {
   FolderOpen,
   FileText,
   LayoutGrid,
+  Rocket,
+  FlaskConical,
   Settings,
   Users,
   Activity,
   BookOpen,
+  type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 
-const navSections = [
+interface NavItem {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** 仅超级管理员可见 */
+  adminOnly?: boolean;
+}
+
+const navSections: {title: string; items: NavItem[]}[] = [
   {
     title: "工作台",
     items: [{label: "首页概览", href: "/", icon: LayoutDashboard}],
   },
   {
-    title: "项目管理",
-    items: [{label: "全部项目", href: "/projects", icon: FolderOpen}],
-  },
-  {
-    title: "需求",
-    items: [{label: "需求列表", href: "/requirements", icon: FileText}],
-  },
-  {
-    title: "知识库",
-    items: [{label: "知识管理", href: "/knowledge", icon: BookOpen}],
-  },
-  {
-    title: "执行",
+    title: "核心模块",
     items: [
-      {label: "任务看板", href: "/tasks", icon: LayoutGrid},
+      {label: "项目管理", href: "/projects", icon: FolderOpen},
+      {label: "需求管理", href: "/requirements", icon: FileText},
+      {label: "任务管理", href: "/tasks", icon: LayoutGrid},
+      {label: "版本管理", href: "/versions", icon: Rocket},
+      {label: "测试管理", href: "/testing", icon: FlaskConical},
+    ],
+  },
+  {
+    title: "协作与调度",
+    items: [
+      {label: "知识库", href: "/knowledge", icon: BookOpen},
       {label: "调度中心", href: "/scheduler", icon: Activity},
     ],
   },
@@ -44,10 +53,12 @@ const navSections = [
     title: "系统设置",
     items: [
       {label: "个人设置", href: "/settings", icon: Settings},
-      {label: "用户管理", href: "/settings/users", icon: Users},
+      {label: "用户管理", href: "/settings/users", icon: Users, adminOnly: true},
     ],
   },
 ];
+
+const EXACT_MATCH = new Set(["/", "/settings"]);
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -68,51 +79,50 @@ export function Sidebar() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  const isAdmin = (session?.user as {role?: {name?: string}})?.role?.name ===
+    "超级管理员";
+
   return (
-    <aside className="fixed inset-y-0 left-0 z-10 flex w-60 flex-col bg-slate-800 text-white">
+    <aside className="fixed inset-y-0 left-0 z-10 flex w-55 flex-col bg-[#001529] text-white">
       {/* Logo */}
-      <div className="flex items-center gap-2.5 border-b border-slate-700 px-5 py-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-bold">
+      <div className="flex items-center gap-2.5 border-b border-white/8 px-5 py-4">
+        <div className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-sm font-black">
           W
         </div>
-        <span className="text-base font-semibold">WIT 翻译器</span>
+        <span className="text-[15px] font-bold">WIT 研发管理</span>
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-1 overflow-y-auto py-3">
         {navSections.map((section) => {
-          // 过滤掉当前用户无权访问的菜单项
-          const filteredItems = section.items.filter((item) => {
-            if (item.label === "用户管理") {
-              return (session?.user as any)?.role?.name === "超级管理员";
-            }
-            return true;
-          });
-
+          const filteredItems = section.items.filter(
+            (item) => !item.adminOnly || isAdmin,
+          );
           if (filteredItems.length === 0) return null;
 
           return (
-            <div key={section.title}>
-              <div className="mb-2 px-3 text-[11px] uppercase tracking-wider text-slate-400">
+            <div key={section.title} className="py-1">
+              <div className="px-5 pb-1 pt-2 text-[11px] uppercase tracking-wider text-white/35">
                 {section.title}
               </div>
               {filteredItems.map((item) => {
-                const isActive =
-                  item.href === "/" || item.href === "/settings"
-                    ? pathname === item.href
-                    : pathname.startsWith(item.href);
+                const isActive = EXACT_MATCH.has(item.href)
+                  ? pathname === item.href
+                  : pathname === item.href ||
+                    pathname.startsWith(item.href + "/");
+                const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                      "flex items-center gap-2.5 border-l-[3px] px-5 py-2.5 text-sm transition-colors",
                       isActive
-                        ? "bg-blue-600 text-white"
-                        : "text-slate-300 hover:bg-slate-700 hover:text-white",
+                        ? "border-blue-500 bg-blue-600/20 text-white"
+                        : "border-transparent text-white/65 hover:bg-white/6 hover:text-white",
                     )}
                   >
-                    <item.icon className="h-[18px] w-[18px] flex-shrink-0" />
+                    <Icon className="h-[18px] w-[18px] flex-shrink-0" />
                     {item.label}
                   </Link>
                 );
@@ -124,41 +134,42 @@ export function Sidebar() {
 
       {/* Footer */}
       <div
-        className="border-t border-slate-700 px-4 py-4 relative"
+        className="relative border-t border-white/8 px-4 py-4"
         ref={profileRef}
       >
         {session?.user ? (
           <div
             onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center justify-between cursor-pointer hover:bg-slate-700/50 p-2 -mx-2 rounded-lg transition-colors"
+            className="-mx-2 flex cursor-pointer items-center justify-between rounded-lg p-2 transition-colors hover:bg-white/6"
           >
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-600 text-[13px] uppercase shrink-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-600 text-[13px] uppercase">
                 {session.user.name?.[0] || "U"}
               </div>
               <div className="flex-1 overflow-hidden">
                 <div className="truncate text-[13px] font-medium">
                   {session.user.name}
                 </div>
-                <div className="truncate text-[11px] text-slate-400">
+                <div className="truncate text-[11px] text-white/45">
                   {session.user.email}
                 </div>
               </div>
             </div>
-            {/* 弹出菜单 */}
             {isProfileOpen && (
-              <div className="absolute bottom-16 left-16 -right-16 mb-2 flex flex-col rounded-lg bg-slate-800 border border-slate-700 p-1 shadow-xl">
-                <div className="px-3 py-2 border-b border-slate-700 mb-1">
+              <div className="absolute bottom-16 left-16 -right-16 mb-2 flex flex-col rounded-lg border border-slate-700 bg-slate-800 p-1 shadow-xl">
+                <div className="mb-1 border-b border-slate-700 px-3 py-2">
                   <div className="text-xs font-semibold text-slate-300">
                     当前用户详情
                   </div>
-                  <div className="text-xs text-slate-400 mt-1">
-                    角色: {(session.user as any).role?.name || "未知"}
+                  <div className="mt-1 text-xs text-slate-400">
+                    角色:{" "}
+                    {(session.user as {role?: {name?: string}}).role?.name ||
+                      "未知"}
                   </div>
                 </div>
                 <button
                   onClick={() => signOut()}
-                  className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-rose-400 hover:bg-slate-700 hover:text-rose-300 text-left transition-colors"
+                  className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-rose-400 transition-colors hover:bg-slate-700 hover:text-rose-300"
                 >
                   退出登录
                 </button>
@@ -166,8 +177,8 @@ export function Sidebar() {
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-2.5 p-2 -mx-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-600 text-[13px] shrink-0">
+          <div className="-mx-2 flex items-center gap-2.5 p-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-600 text-[13px]">
               -
             </div>
             <div>

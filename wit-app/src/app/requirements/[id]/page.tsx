@@ -15,8 +15,12 @@ import {
   ZoomIn,
   X,
   Paperclip,
+  ClipboardList,
+  ListChecks,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {DemoFieldTag} from "@/components/ui/demo-badge";
+import {requirementPmFields} from "@/lib/demo/adapters";
 
 interface Attachment {
   id: string;
@@ -26,6 +30,22 @@ interface Attachment {
   visionAnalysis: string | null;
   createdAt: string;
 }
+
+interface LinkedTask {
+  id: string;
+  title: string;
+  status: string;
+  requirementId: string | null;
+}
+
+const taskStatusLabel: Record<string, string> = {
+  pending: "待处理",
+  in_progress: "开发中",
+  ai_completed: "AI 完成",
+  to_test: "待测试",
+  testing: "测试中",
+  completed: "已完成",
+};
 
 interface RequirementDetail {
   id: string;
@@ -55,6 +75,7 @@ export default function RequirementDetailPage() {
 
   const [req, setReq] = useState<RequirementDetail | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [linkedTasks, setLinkedTasks] = useState<LinkedTask[]>([]);
   const [loading, setLoading] = useState(true);
   /** Lightbox state */
   const [lightbox, setLightbox] = useState<{
@@ -84,6 +105,22 @@ export default function RequirementDetailPage() {
 
         setReq({...reqData, projectName});
         setAttachments(Array.isArray(attData) ? attData : []);
+
+        // 关联任务（真实数据）：由服务端按 requirementId 限定返回范围
+        try {
+          const tasksRes = await fetch(
+            `/api/tasks?requirementId=${encodeURIComponent(id)}`,
+          );
+          if (tasksRes.ok) {
+            const tasksData = await tasksRes.json();
+            const list: LinkedTask[] = Array.isArray(tasksData)
+              ? tasksData
+              : (tasksData?.tasks ?? []);
+            setLinkedTasks(list);
+          }
+        } catch {
+          // ignore — linked tasks optional
+        }
       } catch {
         // ignore
       } finally {
@@ -210,6 +247,78 @@ export default function RequirementDetailPage() {
               </p>
             ) : (
               <p className="text-[13px] text-slate-400">（无文字描述）</p>
+            )}
+          </div>
+
+          {/* Management info (demo fields) */}
+          {(() => {
+            const pm = requirementPmFields(req.id, req.createdAt, 0);
+            const items = [
+              {label: "需求编号", value: pm.code},
+              {label: "优先级", value: pm.priorityLabel},
+              {label: "经办人", value: pm.owner},
+              {label: "归属部门", value: pm.department},
+              {label: "对接人", value: pm.contact},
+              {label: "核定工时", value: pm.hours},
+              {label: "计划提测", value: pm.testDate},
+              {label: "计划发版", value: pm.releaseDate},
+            ];
+            return (
+              <div className="rounded-xl border border-slate-200 bg-white p-5">
+                <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+                  <ClipboardList className="h-4 w-4 text-blue-500" />
+                  管理信息
+                  <DemoFieldTag />
+                </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+                  {items.map((it) => (
+                    <div key={it.label}>
+                      <div className="text-[11px] text-slate-400">
+                        {it.label}
+                      </div>
+                      <div className="mt-0.5 text-[13px] font-medium text-slate-700">
+                        {it.value}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-3 text-[11px] text-slate-400">
+                  以上 PM 维度字段由 typed adapter 依据真实创建信息稳定生成，用于原型展示，非数据库真实字段。
+                </p>
+              </div>
+            );
+          })()}
+
+          {/* Linked tasks (real data) */}
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+              <ListChecks className="h-4 w-4 text-blue-500" />
+              关联任务
+              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+                {linkedTasks.length}
+              </span>
+            </div>
+            {linkedTasks.length > 0 ? (
+              <div className="space-y-2">
+                {linkedTasks.map((t) => (
+                  <Link
+                    key={t.id}
+                    href={`/tasks/${t.id}`}
+                    className="flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2.5 transition-colors hover:border-blue-300 hover:bg-blue-50/50"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-700">
+                      {t.title}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                      {taskStatusLabel[t.status] ?? t.status}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px] text-slate-400">
+                暂无关联任务（确认需求并生成看板后，任务会显示在此处）
+              </p>
             )}
           </div>
 

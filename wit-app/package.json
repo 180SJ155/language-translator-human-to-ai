@@ -35,6 +35,8 @@
     "remark-gfm": "^4.0.1",
     "simple-git": "^3.36.0",
     "tailwind-merge": "^3.5.0",
+    "tree-sitter-wasms": "^0.1.13",
+    "web-tree-sitter": "^0.26.11",
     "xlsx": "^0.18.5",
     "zustand": "^5.0.12"
   },

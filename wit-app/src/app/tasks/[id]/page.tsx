@@ -348,6 +348,19 @@ export default function TaskDetailPage({
               {task.requirementTitle}
             </Link>
           )}
+          {task.createdAt && (
+            <span className="flex items-center gap-1.5">
+              <Clock className="h-3.5 w-3.5 text-slate-400" />
+              创建于{" "}
+              {new Date(task.createdAt).toLocaleDateString("zh-CN", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </span>
+          )}
         </div>
       </div>
 

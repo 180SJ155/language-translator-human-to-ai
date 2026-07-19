@@ -10,16 +10,19 @@ import {
   userProjects,
   users,
 } from "@/lib/db/schema";
-import {eq, asc, inArray} from "drizzle-orm";
+import {and, eq, asc, inArray} from "drizzle-orm";
 import {alias} from "drizzle-orm/pg-core";
 
-// GET /api/tasks — list all tasks with project name, requirementId/title, and branch
-export async function GET() {
+// GET /api/tasks?projectId=xxx&requirementId=xxx — list accessible tasks
+export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const roleName = (session.user as any).role?.name;
+  const roleName = (session.user as {role?: {name?: string}}).role?.name;
+  const {searchParams} = new URL(request.url);
+  const projectId = searchParams.get("projectId");
+  const requirementId = searchParams.get("requirementId");
 
   let allowedProjectIds: string[] | null = null;
   if (roleName !== "超级管理员") {
@@ -46,6 +49,8 @@ export async function GET() {
       status: tasks.status,
       branchName: tasks.branchName,
       orderIndex: tasks.orderIndex,
+      createdAt: tasks.createdAt,
+      testCases: tasks.testCases,
       projectId: tasks.projectId,
       projectName: projects.name,
       requirementId: outputs.requirementId,
@@ -65,9 +70,19 @@ export async function GET() {
     .leftJoin(recommended, eq(tasks.recommendedAssigneeId, recommended.id))
     .orderBy(asc(tasks.orderIndex));
 
-  const rows = allowedProjectIds 
-    ? await query.where(inArray(tasks.projectId, allowedProjectIds))
-    : await query;
+  const conditions = [];
+  if (allowedProjectIds) {
+    conditions.push(inArray(tasks.projectId, allowedProjectIds));
+  }
+  if (projectId) {
+    conditions.push(eq(tasks.projectId, projectId));
+  }
+  if (requirementId) {
+    conditions.push(eq(outputs.requirementId, requirementId));
+  }
+
+  const rows =
+    conditions.length > 0 ? await query.where(and(...conditions)) : await query;
 
   return NextResponse.json(rows);
 }

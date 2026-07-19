@@ -309,6 +309,39 @@ export const knowledgeEmbeddings = pgTable(
   ],
 );
 
+// 源码级语义索引：按符号（函数/类/方法等）切块并向量化，
+// 供「代码问答」与「需求分析」做语义检索，替代纯 grep。
+export const codeChunks = pgTable(
+  "code_chunks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    // 关联到某次仓库分析（对应一个 commitSha），换 commit 时整体重建
+    analysisId: uuid("analysis_id").references(() => projectAnalyses.id, {
+      onDelete: "cascade",
+    }),
+    filePath: text("file_path").notNull(),
+    language: text("language"),
+    // 符号名与类型：function | class | method | interface | type | block
+    symbolName: text("symbol_name"),
+    symbolKind: text("symbol_kind"),
+    startLine: integer("start_line").default(0).notNull(),
+    endLine: integer("end_line").default(0).notNull(),
+    chunkText: text("chunk_text").notNull(),
+    embedding: vector("embedding", {dimension: 1024} as never),
+    modelVersion: text("model_version").default("text-embedding-v3").notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("code_chunks_project_id_idx").on(table.projectId),
+    index("code_chunks_analysis_id_idx").on(table.analysisId),
+  ],
+);
+
 // ── Scheduler ─────────────────────────────────────────
 
 export const schedulerJobStatusEnum = pgEnum("scheduler_job_status", [
@@ -447,5 +480,7 @@ export type KnowledgeEntry = typeof knowledgeEntries.$inferSelect;
 export type NewKnowledgeEntry = typeof knowledgeEntries.$inferInsert;
 export type KnowledgeEmbedding = typeof knowledgeEmbeddings.$inferSelect;
 export type NewKnowledgeEmbedding = typeof knowledgeEmbeddings.$inferInsert;
+export type CodeChunk = typeof codeChunks.$inferSelect;
+export type NewCodeChunk = typeof codeChunks.$inferInsert;
 export type Notification = typeof notifications.$inferSelect;
 export type NewNotification = typeof notifications.$inferInsert;

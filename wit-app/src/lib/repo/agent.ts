@@ -4,7 +4,7 @@ import fg from "fast-glob";
 import OpenAI from "openai";
 import {getTextClient} from "@/lib/ai/providers";
 import type {AnalysisReport} from "./analyzer";
-import {retrieveCodeContext} from "./code-context";
+import {searchCode, semanticCodeSearch} from "./code-search";
 
 const IGNORE_PATTERNS = [
   "**/node_modules/**",
@@ -21,6 +21,24 @@ const IGNORE_PATTERNS = [
 // ── Tool definitions ───────────────────────────────────
 
 const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
+  {
+    type: "function",
+    function: {
+      name: "semantic_search",
+      description:
+        "按自然语言语义检索代码（基于向量索引）。首选工具：输入一句话描述你想找的功能/逻辑（如“用户登录鉴权流程”“任务派发逻辑”），返回最相关的若干代码符号片段（含文件、行号、符号名）。中文描述也能匹配英文标识符，比 grep 更适合“找功能/找业务逻辑”。",
+      parameters: {
+        type: "object",
+        properties: {
+          query: {
+            type: "string",
+            description: "对目标代码的自然语言描述，尽量具体",
+          },
+        },
+        required: ["query"],
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -97,6 +115,7 @@ async function executeTool(
   name: string,
   args: Record<string, string>,
   repoDir: string,
+  projectId: string,
 ): Promise<string> {
   // Security: resolve and verify path stays within repoDir
   const safeResolve = (rel: string) => {
@@ -106,6 +125,25 @@ async function executeTool(
     }
     return abs;
   };
+
+  if (name === "semantic_search") {
+    const query = args.query ?? "";
+    if (!query.trim()) return "请提供检索描述";
+    const hits = await semanticCodeSearch(query, projectId, 6);
+    if (hits.length === 0) {
+      return "语义索引未命中（可能项目尚未建立源码索引），请改用 grep_search 搜索具体标识符。";
+    }
+    return hits
+      .map((h) => {
+        const sym = h.symbolName ? ` · ${h.symbolKind} ${h.symbolName}` : "";
+        const body =
+          h.chunkText.length > 1200
+            ? h.chunkText.slice(0, 1200) + "\n... (截断，可用 read_file 读取完整片段)"
+            : h.chunkText;
+        return `── ${h.filePath}:${h.startLine}-${h.endLine}${sym} ──\n${body}`;
+      })
+      .join("\n\n");
+  }
 
   if (name === "read_file") {
     const filePath = (args.filePath ?? "").replace(/\\/g, "/");
@@ -218,18 +256,21 @@ export async function* runAgent(
   repoDir: string,
   report: AnalysisReport,
   history: Array<{role: "user" | "assistant"; content: string}>,
+  projectId: string,
 ): AsyncGenerator<AgentEvent> {
   const {client, model: MODEL} = getTextClient();
 
-  // Pre-search: retrieve relevant code context based on the question
+  // Pre-search: 语义检索（有源码索引时）→ 否则回退关键词 grep
   let preSearchContext = "";
   try {
-    const result = await retrieveCodeContext(question, repoDir, {
-      maxFiles: 5,
+    const result = await searchCode(question, {
+      projectId,
+      repoDir,
+      maxSnippets: 6,
       maxTotalChars: 6_000,
     });
     if (result.formattedContext) {
-      preSearchContext = `\n## 预检索结果（与问题可能相关的代码片段）\n${result.formattedContext}`;
+      preSearchContext = `\n## 预检索结果（与问题语义最相关的代码片段）\n${result.formattedContext}`;
     }
   } catch {
     // pre-search failure is non-fatal
@@ -244,15 +285,17 @@ export async function* runAgent(
 
 ## 回答策略（严格按优先级执行）
 1. **直接回答**：如果问题根据「项目概述」「核心模块」或「预检索结果」已经可以回答，直接给出答案，不要调用任何工具。
-2. **grep 精准搜索**：如果预检索结果不够，用 grep_search 搜索具体关键词（函数名、变量名、路由路径等），不要搜模糊词。
-3. **精准读取**：grep 返回行号后，用 read_file + startLine/endLine 只读取 30-80 行的相关片段。
-4. **及时收敛**：找到关键代码后立即组织回答，不要继续探索。
+2. **语义检索**：要“找某个功能/业务逻辑在哪实现”时，首选 semantic_search，用一句自然语言描述目标。
+3. **grep 精准搜索**：已知确切标识符（函数名、路由路径、变量名）时用 grep_search。
+4. **精准读取**：拿到文件与行号后，用 read_file + startLine/endLine 只读取 30-80 行的相关片段。
+5. **及时收敛**：找到关键代码后立即组织回答，不要继续探索。
 
 ## 工具使用策略
-- **grep_search**：首选工具。搜索具体的标识符（如函数名 handleLogin、路由 /api/users），不要搜泛泛的词（如"功能"、"实现"）。
-- **read_file**：配合 grep 返回的行号使用，用 startLine/endLine 只读需要的部分，不要读整个文件。
+- **semantic_search**：找功能/业务逻辑首选。输入自然语言（如“用户登录鉴权流程”），中文也能匹配英文代码，避免为找一个功能反复 grep。
+- **grep_search**：已知确切标识符时用，搜具体的名字，不要搜泛泛的词（如"功能"、"实现"）。
+- **read_file**：配合返回的行号使用，用 startLine/endLine 只读需要的部分，不要读整个文件。
 - **list_directory**：仅在你完全不知道文件位置时才用。
-- 每次回答最多 3 次工具调用。如果 3 次还没找到答案，基于已有信息给出最佳回答。
+- 每次回答最多 3-4 次工具调用。如果还没找到答案，基于已有信息给出最佳回答。
 
 ## 项目概述
 ${report.overview}
@@ -348,7 +391,7 @@ ${preSearchContext}`;
 
         let result: string;
         try {
-          result = await executeTool(tc.function.name, args, repoDir);
+          result = await executeTool(tc.function.name, args, repoDir, projectId);
         } catch (err) {
           result = `工具执行错误: ${String(err)}`;
         }

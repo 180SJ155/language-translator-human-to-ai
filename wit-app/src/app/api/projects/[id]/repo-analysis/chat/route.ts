@@ -76,6 +76,7 @@ export async function POST(
           analysis.repoDir!,
           report,
           history,
+          id,
         );
 
         for await (const event of generator) {

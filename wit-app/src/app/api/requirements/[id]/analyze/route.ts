@@ -4,14 +4,12 @@ import {
   requirements,
   conversations,
   projects,
-  projectAnalyses,
   requirementAttachments,
 } from "@/lib/db/schema";
-import {eq, desc, and} from "drizzle-orm";
+import {eq} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {analyzePrompt} from "@/lib/ai/prompts";
-import {retrieveCodeContext} from "@/lib/repo/code-context";
-import {searchKnowledge} from "@/lib/knowledge/retriever";
+import {buildRequirementContext} from "@/lib/requirements/context";
 
 // POST /api/requirements/[id]/analyze — initial AI analysis
 export async function POST(
@@ -46,48 +44,15 @@ export async function POST(
     .set({status: "analyzing", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
-  // Retrieve code context from cloned repo (if project analysis exists)
-  let codeContext: string | undefined;
-  try {
-    const [analysis] = await db
-      .select()
-      .from(projectAnalyses)
-      .where(
-        and(
-          eq(projectAnalyses.projectId, project.id),
-          eq(projectAnalyses.status, "done"),
-        ),
-      )
-      .orderBy(desc(projectAnalyses.createdAt))
-      .limit(1);
-
-    if (analysis?.repoDir) {
-      const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
-      const result = await retrieveCodeContext(requirementText, analysis.repoDir);
-      codeContext = result.formattedContext || undefined;
-    }
-  } catch (err) {
-    console.warn("[analyze] code context retrieval failed:", err);
-  }
-
-  // Retrieve knowledge base context
-  let knowledgeContext: string | undefined;
-  try {
-    const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
-    const kbResult = await searchKnowledge(requirementText, project.id);
-    knowledgeContext = kbResult.formattedContext || undefined;
-  } catch (err) {
-    console.warn("[analyze] knowledge retrieval failed:", err);
-  }
+  // 统一上下文：项目基因 + 结构化分析报告 + 源码语义检索 + 知识库 RAG
+  const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
+  const ctx = await buildRequirementContext({
+    projectId: project.id,
+    query: requirementText,
+  });
 
   // Build prompt and call AI
-  const systemPrompt = analyzePrompt({
-    name: project.name,
-    techStack: (project.techStack as string[]) || [],
-    fileTree: project.fileTree || undefined,
-    codeContext,
-    knowledgeContext,
-  });
+  const systemPrompt = analyzePrompt(ctx.promptContext);
 
   // Load attachments and append vision analysis to user content
   const attachments = await db

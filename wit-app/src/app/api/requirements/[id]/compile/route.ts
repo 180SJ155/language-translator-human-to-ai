@@ -13,7 +13,7 @@ import {eq, desc, and, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {compilePrompt, type TeamMemberProfile} from "@/lib/ai/prompts";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
-import {retrieveCodeContext} from "@/lib/repo/code-context";
+import {searchCode} from "@/lib/repo/code-search";
 
 // Allow up to 5 minutes for AI compilation
 export const maxDuration = 300;
@@ -85,12 +85,14 @@ export async function POST(
     }
   }
 
-  // Retrieve code context for grounding (anti-hallucination)
+  // Retrieve code context for grounding (anti-hallucination) — 语义检索优先，grep 兜底
   let existingCodeReferences: string | undefined;
-  if (repoDir && output.businessSummary) {
+  if (project && output.businessSummary) {
     try {
-      const result = await retrieveCodeContext(output.businessSummary, repoDir, {
-        maxFiles: 12,
+      const result = await searchCode(output.businessSummary, {
+        projectId: project.id,
+        repoDir,
+        maxSnippets: 12,
         maxTotalChars: 15_000,
       });
       existingCodeReferences = result.formattedContext || undefined;

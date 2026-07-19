@@ -18,9 +18,15 @@ import {
   ArrowRight,
   GitBranch,
   HandHelping,
+  CalendarRange,
+  ListTodo,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
 import {StatusBadge} from "@/components/ui/status-badge";
+import {DemoBadge} from "@/components/ui/demo-badge";
+import {buildGanttData} from "@/lib/demo/adapters";
 
 interface Task {
   id: string;
@@ -35,6 +41,7 @@ interface Task {
     | "completed";
   branchName: string | null;
   orderIndex: number;
+  createdAt?: string;
   projectId: string;
   projectName: string | null;
   requirementId: string | null;
@@ -181,6 +188,48 @@ const COLUMNS = [
 
 // ── sessionStorage key for view persistence ──
 const VIEW_STORAGE_KEY = "tasks_view";
+
+const TASK_STAT_TONE: Record<
+  "blue" | "amber" | "cyan" | "emerald",
+  {icon: string; value: string}
+> = {
+  blue: {icon: "bg-blue-50 text-blue-600", value: "text-blue-600"},
+  amber: {icon: "bg-amber-50 text-amber-600", value: "text-amber-600"},
+  cyan: {icon: "bg-cyan-50 text-cyan-600", value: "text-cyan-600"},
+  emerald: {icon: "bg-emerald-50 text-emerald-600", value: "text-emerald-600"},
+};
+
+function TaskStat({
+  label,
+  value,
+  icon: Icon,
+  tone,
+}: {
+  label: string;
+  value: number;
+  icon: typeof ListTodo;
+  tone: "blue" | "amber" | "cyan" | "emerald";
+}) {
+  const t = TASK_STAT_TONE[tone];
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-2.5">
+      <div
+        className={cn(
+          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+          t.icon,
+        )}
+      >
+        <Icon className="h-4.5 w-4.5" />
+      </div>
+      <div>
+        <div className={cn("text-lg font-bold leading-none", t.value)}>
+          {value}
+        </div>
+        <div className="mt-1 text-[11px] text-slate-400">{label}</div>
+      </div>
+    </div>
+  );
+}
 
 function CopyButton({text}: {text: string | null}) {
   const [copied, setCopied] = useState(false);
@@ -478,7 +527,134 @@ function ListRow({
   );
 }
 
-type TaskView = "kanban" | "list" | "pool";
+type TaskView = "kanban" | "list" | "pool" | "gantt";
+
+const GANTT_PHASE_META: Record<
+  "planning" | "dev" | "testing",
+  {label: string; cls: string}
+> = {
+  planning: {label: "规划", cls: "bg-violet-400"},
+  dev: {label: "开发", cls: "bg-blue-500"},
+  testing: {label: "测试", cls: "bg-amber-400"},
+};
+
+function GanttView({tasks}: {tasks: Task[]}) {
+  const data = useMemo(
+    () =>
+      buildGanttData(
+        tasks.map((t) => ({
+          id: t.id,
+          title: t.title,
+          status: t.status,
+          orderIndex: t.orderIndex,
+          createdAt: t.createdAt,
+        })),
+      ),
+    [tasks],
+  );
+
+  if (tasks.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center rounded-xl border border-dashed border-slate-200 bg-white text-sm text-slate-400">
+        暂无任务
+      </div>
+    );
+  }
+
+  const colWidth = 40;
+  const timelineWidth = data.totalDays * colWidth;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2.5">
+        <div className="flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+          <CalendarRange className="h-4 w-4 text-blue-500" />
+          排期甘特图
+          <DemoBadge label="演示排期" />
+        </div>
+        <div className="flex items-center gap-3 text-[11px] text-slate-500">
+          {(["planning", "dev", "testing"] as const).map((p) => (
+            <span key={p} className="flex items-center gap-1">
+              <span
+                className={cn("h-2.5 w-2.5 rounded-sm", GANTT_PHASE_META[p].cls)}
+              />
+              {GANTT_PHASE_META[p].label}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        <div style={{minWidth: 220 + timelineWidth}}>
+          {/* Timeline header */}
+          <div className="sticky top-0 z-10 flex border-b border-slate-100 bg-slate-50">
+            <div className="w-55 shrink-0 border-r border-slate-100 px-4 py-2 text-[11px] font-medium text-slate-500">
+              任务
+            </div>
+            <div className="flex" style={{width: timelineWidth}}>
+              {data.dayLabels.map((label, i) => (
+                <div
+                  key={i}
+                  className="shrink-0 border-r border-slate-50 py-2 text-center text-[10px] text-slate-400"
+                  style={{width: colWidth}}
+                >
+                  {label}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Rows */}
+          {data.rows.map((row) => (
+            <Link
+              key={row.taskId}
+              href={`/tasks/${row.taskId}`}
+              className="flex border-b border-slate-50 hover:bg-slate-50/60"
+            >
+              <div className="w-55 shrink-0 truncate border-r border-slate-100 px-4 py-3 text-[12px] font-medium text-slate-700">
+                {row.title}
+              </div>
+              <div
+                className="relative py-3"
+                style={{width: timelineWidth, height: 42}}
+              >
+                {/* grid lines */}
+                {data.dayLabels.map((_, i) => (
+                  <div
+                    key={i}
+                    className="absolute top-0 bottom-0 border-r border-slate-50"
+                    style={{left: i * colWidth, width: colWidth}}
+                  />
+                ))}
+                {/* bars */}
+                {row.bars.map((bar, bi) => (
+                  <div
+                    key={bi}
+                    className={cn(
+                      "absolute top-1/2 flex h-5 -translate-y-1/2 items-center justify-center rounded text-[9px] font-medium text-white",
+                      GANTT_PHASE_META[bar.phase].cls,
+                    )}
+                    style={{
+                      left: bar.startDay * colWidth + 2,
+                      width: bar.span * colWidth - 4,
+                    }}
+                    title={`${GANTT_PHASE_META[bar.phase].label} · ${bar.span} 天`}
+                  >
+                    {bar.span >= 2 ? GANTT_PHASE_META[bar.phase].label : ""}
+                  </div>
+                ))}
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      <div className="shrink-0 border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
+        排期为演示数据：依据任务的创建时间与顺序（createdAt / orderIndex）由 typed adapter 稳定生成，非真实计划排期。
+      </div>
+    </div>
+  );
+}
 
 function PoolView({
   tasks,
@@ -627,7 +803,12 @@ function TasksInner() {
   const [view, setView] = useState<TaskView>(() => {
     if (typeof window !== "undefined") {
       const saved = sessionStorage.getItem(VIEW_STORAGE_KEY);
-      if (saved === "kanban" || saved === "list" || saved === "pool")
+      if (
+        saved === "kanban" ||
+        saved === "list" ||
+        saved === "pool" ||
+        saved === "gantt"
+      )
         return saved;
     }
     return "kanban";
@@ -719,7 +900,13 @@ function TasksInner() {
     const total = filteredTasks.length;
     const done = filteredTasks.filter((t) => t.status === "completed").length;
     const pct = total === 0 ? 0 : Math.round((done / total) * 100);
-    return {total, done, pct};
+    const inProgress = filteredTasks.filter(
+      (t) => t.status === "in_progress" || t.status === "ai_completed",
+    ).length;
+    const testing = filteredTasks.filter(
+      (t) => t.status === "to_test" || t.status === "testing",
+    ).length;
+    return {total, done, pct, inProgress, testing};
   }, [filteredTasks]);
 
   const dispatchableCount = useMemo(
@@ -873,6 +1060,36 @@ function TasksInner() {
           </div>
         </div>
 
+        {/* Stat cards (prototype-style) */}
+        {stats.total > 0 && (
+          <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <TaskStat
+              label="任务总数"
+              value={stats.total}
+              icon={ListTodo}
+              tone="blue"
+            />
+            <TaskStat
+              label="进行中"
+              value={stats.inProgress}
+              icon={Loader2}
+              tone="amber"
+            />
+            <TaskStat
+              label="测试阶段"
+              value={stats.testing}
+              icon={CalendarRange}
+              tone="cyan"
+            />
+            <TaskStat
+              label="已完成"
+              value={stats.done}
+              icon={CheckCircle2}
+              tone="emerald"
+            />
+          </div>
+        )}
+
         {/* Toolbar */}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="flex overflow-hidden rounded-lg border border-slate-200">
@@ -911,6 +1128,18 @@ function TasksInner() {
             >
               <Inbox className="h-3.5 w-3.5" />
               任务池
+            </button>
+            <button
+              onClick={() => changeView("gantt")}
+              className={cn(
+                "flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-medium transition-colors",
+                view === "gantt"
+                  ? "bg-blue-600 text-white"
+                  : "bg-white text-slate-500 hover:bg-slate-50",
+              )}
+            >
+              <CalendarRange className="h-3.5 w-3.5" />
+              甘特
             </button>
           </div>
 
@@ -1105,6 +1334,9 @@ function TasksInner() {
           onClaim={handleClaim}
         />
       )}
+
+      {/* ── GANTT VIEW ── 演示排期 */}
+      {view === "gantt" && <GanttView tasks={filteredTasks} />}
 
       {/* Delete confirm dialog */}
       {confirmDelete && (

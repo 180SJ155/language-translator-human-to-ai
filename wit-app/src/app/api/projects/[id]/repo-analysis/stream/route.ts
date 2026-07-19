@@ -7,6 +7,7 @@ import {
   type RepoCredentials,
 } from "@/lib/repo/cloner";
 import {indexRepo} from "@/lib/repo/indexer";
+import {indexRepoCode} from "@/lib/repo/code-index";
 import {
   analyzeRepo,
   analyzeRepoPhased,
@@ -371,6 +372,32 @@ export async function POST(
               .delete(projectAnalyses)
               .where(eq(projectAnalyses.id, oldId));
           }
+        }
+
+        // ── 7. 源码语义索引（供代码问答/需求分析检索，失败不影响分析结果）──
+        try {
+          send("progress", {
+            step: "indexing_code",
+            message: "构建源码语义索引（向量化）...",
+          });
+          const codeResult = await indexRepoCode(
+            id,
+            analysis.id,
+            repoDir,
+            (p) => send("progress", {step: "indexing_code", message: p.message}),
+          );
+          send("progress", {
+            step: "indexing_code",
+            message: codeResult.skipped
+              ? "源码语义索引已跳过"
+              : `源码语义索引完成：${codeResult.chunkCount} 个代码块`,
+          });
+        } catch (err) {
+          console.error("[repo-analysis/stream] code index failed:", err);
+          send("progress", {
+            step: "indexing_code",
+            message: "源码语义索引失败（不影响分析结果）",
+          });
         }
 
         send("done", {report, analysisId: analysis.id, cached: false});
