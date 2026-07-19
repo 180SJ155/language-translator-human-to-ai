@@ -17,10 +17,9 @@ import {
   Paperclip,
   ClipboardList,
   ListChecks,
+  History,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
-import {DemoFieldTag} from "@/components/ui/demo-badge";
-import {requirementPmFields} from "@/lib/demo/adapters";
 
 interface Attachment {
   id: string;
@@ -47,6 +46,15 @@ const taskStatusLabel: Record<string, string> = {
   completed: "已完成",
 };
 
+interface HistoryEntry {
+  id: string;
+  action: string;
+  changes: Record<string, {from: unknown; to: unknown}> | null;
+  actorId: string | null;
+  actorName: string | null;
+  createdAt: string;
+}
+
 interface RequirementDetail {
   id: string;
   title: string;
@@ -55,6 +63,49 @@ interface RequirementDetail {
   createdAt: string;
   projectId: string;
   projectName?: string;
+  reqNo: string | null;
+  priority: string;
+  department: string | null;
+  contact: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  approvedHours: number | null;
+  testDate: string | null;
+  releaseDate: string | null;
+  history?: HistoryEntry[];
+}
+
+const priorityLabelMap: Record<string, string> = {
+  p0: "🔴 P0",
+  p1: "🟠 P1",
+  p2: "🔵 P2",
+  p3: "🟢 P3",
+};
+
+const historyFieldLabel: Record<string, string> = {
+  reqNo: "需求编号",
+  title: "标题",
+  rawText: "原始描述",
+  status: "状态",
+  priority: "优先级",
+  department: "归属部门",
+  contact: "对接人",
+  ownerId: "经办人",
+  approvedHours: "核定工时",
+  testDate: "计划提测",
+  releaseDate: "计划发版",
+};
+
+function formatDate(value: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleDateString("zh-CN", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      });
 }
 
 const statusConfig: Record<
@@ -74,6 +125,7 @@ export default function RequirementDetailPage() {
   const id = params.id as string;
 
   const [req, setReq] = useState<RequirementDetail | null>(null);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [linkedTasks, setLinkedTasks] = useState<LinkedTask[]>([]);
   const [loading, setLoading] = useState(true);
@@ -93,17 +145,8 @@ export default function RequirementDetailPage() {
         const reqData = await reqRes.json();
         const attData = await attRes.json();
 
-        // Fetch project name
-        let projectName = "";
-        if (reqData.projectId) {
-          const projRes = await fetch(`/api/projects/${reqData.projectId}`);
-          if (projRes.ok) {
-            const projData = await projRes.json();
-            projectName = projData.name || "";
-          }
-        }
-
-        setReq({...reqData, projectName});
+        setReq(reqData);
+        setHistory(Array.isArray(reqData.history) ? reqData.history : []);
         setAttachments(Array.isArray(attData) ? attData : []);
 
         // 关联任务（真实数据）：由服务端按 requirementId 限定返回范围
@@ -250,25 +293,30 @@ export default function RequirementDetailPage() {
             )}
           </div>
 
-          {/* Management info (demo fields) */}
+          {/* Management info (real fields) */}
           {(() => {
-            const pm = requirementPmFields(req.id, req.createdAt, 0);
             const items = [
-              {label: "需求编号", value: pm.code},
-              {label: "优先级", value: pm.priorityLabel},
-              {label: "经办人", value: pm.owner},
-              {label: "归属部门", value: pm.department},
-              {label: "对接人", value: pm.contact},
-              {label: "核定工时", value: pm.hours},
-              {label: "计划提测", value: pm.testDate},
-              {label: "计划发版", value: pm.releaseDate},
+              {label: "需求编号", value: req.reqNo ?? "—"},
+              {
+                label: "优先级",
+                value: priorityLabelMap[req.priority] ?? req.priority,
+              },
+              {label: "经办人", value: req.ownerName ?? "—"},
+              {label: "归属部门", value: req.department ?? "—"},
+              {label: "对接人", value: req.contact ?? "—"},
+              {
+                label: "核定工时",
+                value:
+                  req.approvedHours != null ? `${req.approvedHours}h` : "—",
+              },
+              {label: "计划提测", value: formatDate(req.testDate)},
+              {label: "计划发版", value: formatDate(req.releaseDate)},
             ];
             return (
               <div className="rounded-xl border border-slate-200 bg-white p-5">
                 <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
                   <ClipboardList className="h-4 w-4 text-blue-500" />
                   管理信息
-                  <DemoFieldTag />
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
                   {items.map((it) => (
@@ -282,12 +330,73 @@ export default function RequirementDetailPage() {
                     </div>
                   ))}
                 </div>
-                <p className="mt-3 text-[11px] text-slate-400">
-                  以上 PM 维度字段由 typed adapter 依据真实创建信息稳定生成，用于原型展示，非数据库真实字段。
-                </p>
               </div>
             );
           })()}
+
+          {/* Change history (real data) */}
+          <div className="rounded-xl border border-slate-200 bg-white p-5">
+            <div className="mb-3 flex items-center gap-2 text-[13px] font-semibold text-slate-700">
+              <History className="h-4 w-4 text-blue-500" />
+              变更历史
+              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
+                {history.length}
+              </span>
+            </div>
+            {history.length > 0 ? (
+              <div className="space-y-3">
+                {history.map((h) => (
+                  <div
+                    key={h.id}
+                    className="rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2.5"
+                  >
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-medium text-slate-700">
+                        {h.action === "created" ? "创建需求" : "更新字段"}
+                        <span className="ml-2 text-slate-400">
+                          {h.actorName ?? "系统"}
+                        </span>
+                      </span>
+                      <span className="text-slate-400">
+                        {new Date(h.createdAt).toLocaleString("zh-CN", {
+                          month: "2-digit",
+                          day: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    {h.changes && Object.keys(h.changes).length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {Object.entries(h.changes).map(([field, diff]) => (
+                          <span
+                            key={field}
+                            className="rounded bg-white px-2 py-0.5 text-[11px] text-slate-500 ring-1 ring-slate-100"
+                          >
+                            {historyFieldLabel[field] ?? field}
+                            {h.action !== "created" && (
+                              <>
+                                ：
+                                <span className="text-slate-400">
+                                  {String(diff.from ?? "—")}
+                                </span>
+                                {" → "}
+                                <span className="text-slate-600">
+                                  {String(diff.to ?? "—")}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[13px] text-slate-400">暂无变更记录</p>
+            )}
+          </div>
 
           {/* Linked tasks (real data) */}
           <div className="rounded-xl border border-slate-200 bg-white p-5">

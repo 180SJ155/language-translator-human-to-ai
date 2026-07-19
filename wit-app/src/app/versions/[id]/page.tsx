@@ -1,49 +1,26 @@
 "use client";
 
-import {use} from "react";
+import {use, useCallback, useEffect, useState} from "react";
 import Link from "next/link";
 import {useRouter} from "next/navigation";
-import {ArrowLeft, Info, ListChecks, FileText, Package, History} from "lucide-react";
-import {Button} from "@/components/ui/button";
-import {DemoBadge} from "@/components/ui/demo-badge";
-import {Timeline, type TimelineTone} from "@/components/ui/timeline";
 import {
-  getDemoVersion,
+  ArrowLeft,
+  Info,
+  ListChecks,
+  FileText,
+  History,
+} from "lucide-react";
+import {Button} from "@/components/ui/button";
+import {Timeline, type TimelineEntry} from "@/components/ui/timeline";
+import {LoadingState, formatDateTime} from "@/components/testing/common";
+import {apiGet, apiPatch, apiPost, errorMessage} from "@/components/testing/api";
+import {
   VERSION_STATUS_META,
-  type ApprovalNode,
-  type ApprovalState,
-  type VersionStatus,
-} from "@/lib/demo/versions";
-
-const APPROVAL_STATE_META: Record<
-  ApprovalState,
-  {cls: string; icon: string; tag: string; tagCls: string}
-> = {
-  approved: {
-    cls: "border-emerald-200 bg-emerald-50",
-    icon: "✓",
-    tag: "通过",
-    tagCls: "bg-emerald-100 text-emerald-700",
-  },
-  pending: {
-    cls: "border-amber-200 bg-amber-50",
-    icon: "⏳",
-    tag: "审批中",
-    tagCls: "bg-amber-100 text-amber-700",
-  },
-  waiting: {
-    cls: "border-slate-200 bg-white",
-    icon: "•",
-    tag: "等待中",
-    tagCls: "bg-slate-100 text-slate-500",
-  },
-  rejected: {
-    cls: "border-rose-200 bg-rose-50",
-    icon: "✕",
-    tag: "已回滚",
-    tagCls: "bg-rose-100 text-rose-700",
-  },
-};
+  APPROVAL_STATUS_META,
+  REQUIREMENT_STATUS_META,
+  type VersionApprovalItem,
+  type VersionDetail,
+} from "@/lib/versions/client-types";
 
 export default function VersionDetailPage({
   params,
@@ -52,12 +29,51 @@ export default function VersionDetailPage({
 }) {
   const {id} = use(params);
   const router = useRouter();
-  const version = getDemoVersion(id);
 
-  if (!version) {
+  const [version, setVersion] = useState<VersionDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    apiGet<VersionDetail>(`/api/versions/${id}`)
+      .then((data) => {
+        setVersion(data);
+        setError(null);
+      })
+      .catch((err) => {
+        setVersion(null);
+        setError(errorMessage(err));
+      })
+      .finally(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action();
+      load();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading && !version) {
+    return <LoadingState label="加载版本详情..." />;
+  }
+
+  if (error || !version) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-3">
-        <p className="text-sm text-slate-500">版本不存在</p>
+        <p className="text-sm text-slate-500">{error ?? "版本不存在"}</p>
         <Link href="/versions" className="text-sm text-blue-600 hover:underline">
           返回版本列表
         </Link>
@@ -65,8 +81,66 @@ export default function VersionDetailPage({
     );
   }
 
-  const meta = VERSION_STATUS_META[version.status as VersionStatus];
+  const meta = VERSION_STATUS_META[version.status];
   const released = version.status === "released";
+  const releaseNoteLines = (version.releaseNotes ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const timelineItems: TimelineEntry[] = [];
+  timelineItems.push({
+    time: formatDateTime(version.createdAt),
+    title: "版本计划创建",
+    desc: version.ownerName ? `发版负责人：${version.ownerName}` : undefined,
+    tone: "primary",
+  });
+  if (version.plannedAt) {
+    timelineItems.push({
+      time: formatDateTime(version.plannedAt),
+      title: "计划发版时间",
+      tone: "warning",
+    });
+  }
+  if (version.releasedAt) {
+    timelineItems.push({
+      time: formatDateTime(version.releasedAt),
+      title: "已发版",
+      tone: "success",
+    });
+  }
+  if (version.status === "rolled_back") {
+    timelineItems.push({
+      time: formatDateTime(version.updatedAt),
+      title: "已回滚",
+      desc: version.rollbackNote ?? undefined,
+      tone: "danger",
+    });
+  }
+
+  function handleSubmitApproval() {
+    run(() => apiPost(`/api/versions/${id}/approvals`, {}));
+  }
+
+  function handleReview(approvalId: string, status: "approved" | "rejected") {
+    run(() =>
+      apiPatch(`/api/versions/${id}/approvals/${approvalId}`, {status}),
+    );
+  }
+
+  function handleRelease() {
+    run(() => apiPatch(`/api/versions/${id}`, {status: "released"}));
+  }
+
+  function handleRollback() {
+    const note = window.prompt("请输入回滚说明（可选）：") ?? "";
+    run(() =>
+      apiPatch(`/api/versions/${id}`, {
+        status: "rolled_back",
+        rollbackNote: note.trim() || null,
+      }),
+    );
+  }
 
   return (
     <div>
@@ -90,60 +164,78 @@ export default function VersionDetailPage({
             >
               {meta.icon} {meta.label}
             </span>
-            <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-600">
-              {version.projectName}
-            </span>
-            <DemoBadge />
+            {version.projectName && (
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-600">
+                {version.projectName}
+              </span>
+            )}
           </div>
           <h1 className="text-xl font-bold text-slate-900">
             {version.version} 发版计划
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          {released ? (
-            <>
-              <Button variant="outline" size="sm">
-                下载发版包
-              </Button>
-              <Button variant="outline" size="sm">
-                下载 Release Notes
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" size="sm">
-                编辑
-              </Button>
-              <Button size="sm">提交审批</Button>
-            </>
+          {version.status !== "released" &&
+            version.status !== "rolled_back" && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSubmitApproval}
+                  disabled={busy}
+                >
+                  提交审批
+                </Button>
+                <Button size="sm" onClick={handleRelease} disabled={busy}>
+                  标记已发版
+                </Button>
+              </>
+            )}
+          {version.status === "released" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleRollback}
+              disabled={busy}
+            >
+              回滚
+            </Button>
           )}
         </div>
       </div>
+
+      {actionError && (
+        <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-[13px] text-rose-700">
+          {actionError}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
         {/* Main column */}
         <div className="space-y-4">
           {/* Basic info */}
-          <Section icon={<Info className="h-4 w-4 text-blue-500" />} title="版本基本信息">
+          <Section
+            icon={<Info className="h-4 w-4 text-blue-500" />}
+            title="版本基本信息"
+          >
             <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
               <InfoItem label="版本号" value={version.version} />
-              <InfoItem label="关联项目" value={version.projectName} />
-              <InfoItem label="发版负责人" value={version.owner} />
+              <InfoItem label="关联项目" value={version.projectName ?? "—"} />
+              <InfoItem label="发版负责人" value={version.ownerName ?? "—"} />
               <InfoItem
                 label={released ? "实际发版时间" : "计划发版时间"}
-                value={version.releasedAt ?? version.plannedAt}
+                value={formatDateTime(
+                  released ? version.releasedAt : version.plannedAt,
+                )}
                 highlight={released}
               />
-              <InfoItem label="关联需求数" value={`${version.requirements.length} 个`} />
-              <InfoItem label="关联任务数" value={`${version.taskCount} 个`} />
               <InfoItem
-                label={released ? "测试通过率" : "测试用例数"}
-                value={
-                  released
-                    ? version.testPassText ?? "—"
-                    : `${version.testCaseCount} 个`
-                }
-                highlight={released}
+                label="关联需求数"
+                value={`${version.requirements.length} 个`}
+              />
+              <InfoItem
+                label="审批节点数"
+                value={`${version.approvals.length} 个`}
               />
               <InfoItem
                 label="审批状态"
@@ -163,38 +255,51 @@ export default function VersionDetailPage({
             icon={<ListChecks className="h-4 w-4 text-violet-500" />}
             title="包含需求"
           >
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-[13px]">
-                <thead>
-                  <tr className="bg-slate-50 text-left text-[12px] text-slate-500">
-                    <th className="px-3 py-2">需求编号</th>
-                    <th className="px-3 py-2">需求标题</th>
-                    <th className="px-3 py-2">经办人</th>
-                    <th className="px-3 py-2">核定工时</th>
-                    <th className="px-3 py-2">状态</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {version.requirements.map((r) => (
-                    <tr key={r.code} className="border-t border-slate-50">
-                      <td className="px-3 py-2 font-medium text-blue-600">
-                        {r.code}
-                      </td>
-                      <td className="px-3 py-2 text-slate-700">{r.title}</td>
-                      <td className="px-3 py-2 text-slate-500">{r.owner}</td>
-                      <td className="px-3 py-2 text-slate-500">{r.hours}</td>
-                      <td className="px-3 py-2">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${r.statusCls}`}
-                        >
-                          {r.status}
-                        </span>
-                      </td>
+            {version.requirements.length === 0 ? (
+              <p className="py-4 text-center text-[13px] text-slate-400">
+                暂未关联需求
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr className="bg-slate-50 text-left text-[12px] text-slate-500">
+                      <th className="px-3 py-2">需求 ID</th>
+                      <th className="px-3 py-2">需求标题</th>
+                      <th className="px-3 py-2">状态</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {version.requirements.map((r) => {
+                      const rMeta = r.status
+                        ? REQUIREMENT_STATUS_META[r.status]
+                        : undefined;
+                      return (
+                        <tr key={r.linkId} className="border-t border-slate-50">
+                          <td className="px-3 py-2 font-medium text-blue-600">
+                            {r.id ? r.id.slice(0, 8) : "—"}
+                          </td>
+                          <td className="px-3 py-2 text-slate-700">
+                            {r.title ?? "（需求已删除）"}
+                          </td>
+                          <td className="px-3 py-2">
+                            {rMeta ? (
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${rMeta.cls}`}
+                              >
+                                {rMeta.label}
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Section>
 
           {/* Release notes */}
@@ -203,14 +308,15 @@ export default function VersionDetailPage({
             title="发版说明（Release Notes）"
           >
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-[13px] leading-relaxed text-slate-600">
-              <p className="mb-2 font-semibold text-slate-700">
-                {version.version} 版本更新内容：
-              </p>
-              <ol className="list-decimal space-y-1 pl-5">
-                {version.releaseNotes.map((n, i) => (
-                  <li key={i}>{n}</li>
-                ))}
-              </ol>
+              {releaseNoteLines.length > 0 ? (
+                <ol className="list-decimal space-y-1 pl-5">
+                  {releaseNoteLines.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="text-slate-400">暂无发版说明</p>
+              )}
               {version.rollbackNote && (
                 <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-700">
                   <strong>回滚方案：</strong>
@@ -228,16 +334,27 @@ export default function VersionDetailPage({
             <h3 className="mb-3 text-[13px] font-semibold text-slate-700">
               发版审批流程
             </h3>
-            <div className="space-y-1.5">
-              {version.approvals.map((node, i) => (
-                <div key={i}>
-                  <ApprovalNodeRow node={node} index={i} />
-                  {i < version.approvals.length - 1 && (
-                    <div className="py-0.5 text-center text-slate-300">↓</div>
-                  )}
-                </div>
-              ))}
-            </div>
+            {version.approvals.length === 0 ? (
+              <p className="py-3 text-center text-[12px] text-slate-400">
+                暂无审批记录，点击「提交审批」发起。
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {version.approvals.map((node, i) => (
+                  <div key={node.id}>
+                    <ApprovalNodeRow
+                      node={node}
+                      index={i}
+                      busy={busy}
+                      onReview={handleReview}
+                    />
+                    {i < version.approvals.length - 1 && (
+                      <div className="py-0.5 text-center text-slate-300">↓</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Operations timeline */}
@@ -246,31 +363,8 @@ export default function VersionDetailPage({
               <History className="h-3.5 w-3.5 text-slate-400" />
               {released ? "发版时间线" : "操作记录"}
             </h3>
-            <Timeline
-              items={version.operations.map((op) => ({
-                time: op.time,
-                title: op.title,
-                desc: op.desc,
-                tone: (op.tone as TimelineTone) ?? "primary",
-              }))}
-            />
+            <Timeline items={timelineItems} />
           </div>
-
-          {/* Package info */}
-          {version.packageInfo && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5">
-              <h3 className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
-                <Package className="h-3.5 w-3.5 text-slate-400" />
-                版本包信息
-              </h3>
-              <div className="space-y-1.5 text-[12px] text-slate-500">
-                <div>构建版本：{version.packageInfo.buildVersion}</div>
-                <div>Git Tag：{version.packageInfo.gitTag}</div>
-                <div>包大小：{version.packageInfo.size}</div>
-                <div>发版耗时：{version.packageInfo.cost}</div>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>
@@ -320,22 +414,56 @@ function InfoItem({
   );
 }
 
-function ApprovalNodeRow({node, index}: {node: ApprovalNode; index: number}) {
-  const m = APPROVAL_STATE_META[node.state];
+function ApprovalNodeRow({
+  node,
+  index,
+  busy,
+  onReview,
+}: {
+  node: VersionApprovalItem;
+  index: number;
+  busy: boolean;
+  onReview: (approvalId: string, status: "approved" | "rejected") => void;
+}) {
+  const m = APPROVAL_STATUS_META[node.status];
   return (
-    <div className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 ${m.cls}`}>
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-[13px] font-semibold text-slate-600">
-        {node.state === "waiting" ? index + 1 : m.icon}
+    <div className={`rounded-lg border px-3 py-2.5 ${m.cls}`}>
+      <div className="flex items-center gap-3">
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/70 text-[13px] font-semibold text-slate-600">
+          {node.status === "pending" ? index + 1 : m.icon}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-medium text-slate-700">
+            {node.reviewerName ?? "未指派审批人"}
+          </div>
+          <div className="truncate text-[11px] text-slate-400">
+            {node.comment || formatDateTime(node.createdAt)}
+          </div>
+        </div>
+        <span
+          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${m.tagCls}`}
+        >
+          {m.label}
+        </span>
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-medium text-slate-700">{node.name}</div>
-        <div className="truncate text-[11px] text-slate-400">{node.owner}</div>
-      </div>
-      <span
-        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${m.tagCls}`}
-      >
-        {m.tag}
-      </span>
+      {node.status === "pending" && (
+        <div className="mt-2 flex justify-end gap-2">
+          <button
+            onClick={() => onReview(node.id, "rejected")}
+            disabled={busy}
+            className="rounded-md border border-rose-200 px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+          >
+            驳回
+          </button>
+          <button
+            onClick={() => onReview(node.id, "approved")}
+            disabled={busy}
+            className="rounded-md border border-emerald-200 px-2 py-1 text-[11px] font-medium text-emerald-600 hover:bg-emerald-50 disabled:opacity-50"
+          >
+            通过
+          </button>
+        </div>
+      )}
     </div>
   );
 }

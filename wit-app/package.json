@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "worker": "tsx worker.ts",
     "package": "pwsh -File ../scripts/build-package.ps1",
     "db:start": "pwsh -File ../scripts/dev-start.ps1"
   },
@@ -15,11 +16,13 @@
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.3",
     "bcryptjs": "^3.0.3",
+    "bullmq": "^5.80.9",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.45.2",
     "fast-glob": "^3.3.3",
+    "ioredis": "^5.11.1",
     "jszip": "^3.10.1",
     "lucide-react": "^1.8.0",
     "mammoth": "^1.12.0",
@@ -52,6 +55,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.4",
     "tailwindcss": "^4",
+    "tsx": "^4.20.6",
     "typescript": "^5",
     "vitest": "^4.1.4"
   }

@@ -1,27 +1,8 @@
-# 不把本地 node_modules 打进镜像（deps 阶段会在容器内重新安装 Linux 版本）
 node_modules
 .next
-
-# 开发环境配置
-.env
-.env.local
-.env.*.local
-
-# Git
 .git
-.gitignore
-
-# 编辑器
-.vscode
-.idea
-*.swp
-*.swo
-
-# 日志
+.cursor
+terminals
+agent-transcripts
 *.log
-npm-debug.log*
-pnpm-debug.log*
-
-# OS
-.DS_Store
-Thumbs.db
+*.md

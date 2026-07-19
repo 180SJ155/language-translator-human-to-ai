@@ -1,24 +1,19 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {
-  requirements,
-  conversations,
-  projects,
-  requirementAttachments,
-} from "@/lib/db/schema";
+import {requirements, projects} from "@/lib/db/schema";
 import {eq} from "drizzle-orm";
-import {chat} from "@/lib/ai/deepseek";
-import {analyzePrompt} from "@/lib/ai/prompts";
-import {buildRequirementContext} from "@/lib/requirements/context";
+import {analysisQueue} from "@/lib/queue/analysis-queue";
 
-// POST /api/requirements/[id]/analyze — initial AI analysis
+export const runtime = "nodejs";
+
+// POST /api/requirements/[id]/analyze — 将初次 AI 分析投递到异步队列，立即返回 202
 export async function POST(
   _request: Request,
   {params}: {params: Promise<{id: string}>},
 ) {
   const {id} = await params;
 
-  // Fetch the requirement
+  // 前置检查：需求与项目必须存在
   const [requirement] = await db
     .select()
     .from(requirements)
@@ -28,7 +23,6 @@ export async function POST(
     return NextResponse.json({error: "not found"}, {status: 404});
   }
 
-  // Fetch the project
   const [project] = await db
     .select()
     .from(projects)
@@ -38,124 +32,13 @@ export async function POST(
     return NextResponse.json({error: "project not found"}, {status: 404});
   }
 
-  // Update status to analyzing
+  // 标记为分析中，随后把长耗时逻辑交给队列 worker 处理
   await db
     .update(requirements)
     .set({status: "analyzing", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
-  // 统一上下文：项目基因 + 结构化分析报告 + 源码语义检索 + 知识库 RAG
-  const requirementText = `${requirement.title}\n${requirement.rawText || ""}`;
-  const ctx = await buildRequirementContext({
-    projectId: project.id,
-    query: requirementText,
-  });
+  const job = await analysisQueue.add("analyze", {requirementId: id});
 
-  // Build prompt and call AI
-  const systemPrompt = analyzePrompt(ctx.promptContext);
-
-  // Load attachments and append vision analysis to user content
-  const attachments = await db
-    .select()
-    .from(requirementAttachments)
-    .where(eq(requirementAttachments.requirementId, id));
-
-  const attachmentsSection =
-    attachments.length > 0 ? buildAttachmentsSection(attachments) : "";
-
-  const userContent =
-    `## 需求标题\n${requirement.title}\n\n## 需求描述\n${requirement.rawText || "（无详细描述）"}` +
-    (attachmentsSection ? `\n\n${attachmentsSection}` : "");
-
-  let aiResponse: string;
-  try {
-    aiResponse = await chat([
-      {role: "system", content: systemPrompt},
-      {role: "user", content: userContent},
-    ]);
-  } catch (err) {
-    console.error("[analyze] AI call failed:", err);
-    await db
-      .update(requirements)
-      .set({status: "draft", updatedAt: new Date()})
-      .where(eq(requirements.id, id));
-    return NextResponse.json(
-      {error: "AI service error", detail: String(err)},
-      {status: 502},
-    );
-  }
-
-  // Parse AI response
-  let parsed: {
-    businessLogic?: string;
-    hasAmbiguity?: boolean;
-    questions?: string[];
-    riskHints?: string[];
-  };
-
-  try {
-    // Extract JSON from possible markdown code block
-    const jsonMatch =
-      aiResponse.match(/```json\s*([\s\S]*?)\s*```/) ||
-      aiResponse.match(/\{[\s\S]*\}/);
-    parsed = JSON.parse(jsonMatch ? jsonMatch[1] || jsonMatch[0] : aiResponse);
-  } catch {
-    parsed = {businessLogic: aiResponse, hasAmbiguity: false, questions: []};
-  }
-
-  // Save conversation records
-  await db.insert(conversations).values([
-    {
-      requirementId: id,
-      role: "system",
-      content: systemPrompt,
-    },
-    {
-      requirementId: id,
-      role: "user",
-      content: userContent,
-    },
-    {
-      requirementId: id,
-      role: "assistant",
-      content: aiResponse,
-      metadata: parsed,
-    },
-  ]);
-
-  // Update status
-  const newStatus = parsed.hasAmbiguity ? "clarifying" : "confirmed";
-  await db
-    .update(requirements)
-    .set({status: newStatus, updatedAt: new Date()})
-    .where(eq(requirements.id, id));
-
-  return NextResponse.json({
-    requirementTitle: requirement.title,
-    businessLogic: parsed.businessLogic,
-    hasAmbiguity: parsed.hasAmbiguity ?? false,
-    questions: parsed.questions ?? [],
-    riskHints: parsed.riskHints ?? [],
-  });
-}
-
-// ── Helper ────────────────────────────────────────────
-
-type AttachmentRow = typeof requirementAttachments.$inferSelect;
-
-function buildAttachmentsSection(rows: AttachmentRow[]): string {
-  const lines: string[] = ["## 附件素材内容提取"];
-  rows.forEach((a, idx) => {
-    const label = a.fileName || a.filePath.split("/").pop() || `附件${idx + 1}`;
-    const vision = a.visionAnalysis as Record<string, unknown> | null;
-
-    if (vision?.description) {
-      lines.push(
-        `\n### 附件 ${idx + 1}：${label}\n${vision.description as string}`,
-      );
-    } else {
-      lines.push(`\n### 附件 ${idx + 1}：${label}\n（内容解析不可用）`);
-    }
-  });
-  return lines.join("\n");
+  return NextResponse.json({jobId: job.id}, {status: 202});
 }

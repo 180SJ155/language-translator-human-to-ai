@@ -16,14 +16,21 @@ import {Button} from "@/components/ui/button";
 import {PageHeader} from "@/components/ui/page-header";
 import {StatCard} from "@/components/ui/stat-card";
 import {FilterBar, SearchInput, FilterSelect} from "@/components/ui/filter-bar";
-import {DemoFieldTag} from "@/components/ui/demo-badge";
-import {requirementPmFields, type RequirementPmFields} from "@/lib/demo/adapters";
 
 interface Requirement {
   id: string;
   projectId: string;
+  reqNo: string | null;
   title: string;
   status: string;
+  priority: string;
+  department: string | null;
+  contact: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+  approvedHours: number | null;
+  testDate: string | null;
+  releaseDate: string | null;
   createdAt: string;
   hasKanban: boolean;
 }
@@ -39,6 +46,13 @@ const statusConfig: Record<string, {label: string; className: string}> = {
   clarifying: {label: "待澄清", className: "bg-amber-50 text-amber-700"},
   confirmed: {label: "已确认", className: "bg-emerald-50 text-emerald-700"},
   compiled: {label: "已编译", className: "bg-violet-50 text-violet-700"},
+};
+
+const priorityConfig: Record<string, {label: string; className: string}> = {
+  p0: {label: "🔴 P0", className: "bg-rose-50 text-rose-600"},
+  p1: {label: "🟠 P1", className: "bg-amber-50 text-amber-600"},
+  p2: {label: "🔵 P2", className: "bg-blue-50 text-blue-600"},
+  p3: {label: "🟢 P3", className: "bg-emerald-50 text-emerald-600"},
 };
 
 const PAGE_SIZE = 10;
@@ -78,19 +92,6 @@ function RequirementsInner() {
     [projects],
   );
 
-  // 稳定演示字段：按创建时间倒序的全量列表分配编号，保证同一需求编号恒定
-  const pmMap = useMemo(() => {
-    const sorted = [...requirements].sort(
-      (a, b) =>
-        new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-    );
-    const map = new Map<string, RequirementPmFields>();
-    sorted.forEach((r, i) => {
-      map.set(r.id, requirementPmFields(r.id, r.createdAt, i));
-    });
-    return map;
-  }, [requirements]);
-
   async function handleDelete(id: string) {
     setDeletingId(id);
     await fetch(`/api/requirements/${id}`, {method: "DELETE"});
@@ -104,16 +105,12 @@ function RequirementsInner() {
       requirements.filter((r) => {
         if (filterProjectId && r.projectId !== filterProjectId) return false;
         if (filterStatus && r.status !== filterStatus) return false;
-        if (
-          filterPriority &&
-          pmMap.get(r.id)?.priorityValue !== filterPriority
-        )
-          return false;
+        if (filterPriority && r.priority !== filterPriority) return false;
         if (search && !r.title.toLowerCase().includes(search.toLowerCase()))
           return false;
         return true;
       }),
-    [requirements, filterProjectId, filterStatus, filterPriority, search, pmMap],
+    [requirements, filterProjectId, filterStatus, filterPriority, search],
   );
 
   const stats = useMemo(() => {
@@ -207,9 +204,10 @@ function RequirementsInner() {
           aria-label="按优先级筛选"
         >
           <option value="">全部优先级</option>
-          <option value="P0">🔴 高</option>
-          <option value="P1">🔵 中</option>
-          <option value="P2">🟢 低</option>
+          <option value="p0">🔴 P0</option>
+          <option value="p1">🟠 P1</option>
+          <option value="p2">🔵 P2</option>
+          <option value="p3">🟢 P3</option>
         </FilterSelect>
       </FilterBar>
 
@@ -219,25 +217,13 @@ function RequirementsInner() {
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-slate-50 text-left text-[12px] font-medium text-slate-500">
-                <th className="px-4 py-2.5">
-                  需求编号
-                  <DemoFieldTag />
-                </th>
+                <th className="px-4 py-2.5">需求编号</th>
                 <th className="px-4 py-2.5">需求标题</th>
-                <th className="px-4 py-2.5">
-                  优先级
-                  <DemoFieldTag />
-                </th>
+                <th className="px-4 py-2.5">优先级</th>
                 <th className="px-4 py-2.5">关联项目</th>
                 <th className="px-4 py-2.5">状态</th>
-                <th className="px-4 py-2.5">
-                  经办人
-                  <DemoFieldTag />
-                </th>
-                <th className="px-4 py-2.5">
-                  核定工时
-                  <DemoFieldTag />
-                </th>
+                <th className="px-4 py-2.5">经办人</th>
+                <th className="px-4 py-2.5">核定工时</th>
                 <th className="px-4 py-2.5">创建时间</th>
                 <th className="px-4 py-2.5">操作</th>
               </tr>
@@ -258,14 +244,15 @@ function RequirementsInner() {
               ) : (
                 paged.map((r) => {
                   const status = statusConfig[r.status] || statusConfig.draft;
-                  const pm = pmMap.get(r.id);
+                  const priority =
+                    priorityConfig[r.priority] || priorityConfig.p2;
                   return (
                     <tr
                       key={r.id}
                       className="border-t border-slate-50 text-[13px] hover:bg-slate-50/60"
                     >
                       <td className="whitespace-nowrap px-4 py-3 text-[12px] font-medium text-slate-500">
-                        {pm?.shortCode ?? "—"}
+                        {r.reqNo ?? "—"}
                       </td>
                       <td className="max-w-[240px] px-4 py-3">
                         <Link
@@ -278,9 +265,9 @@ function RequirementsInner() {
                       </td>
                       <td className="px-4 py-3">
                         <span
-                          className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${pm?.priorityCls ?? ""}`}
+                          className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${priority.className}`}
                         >
-                          {pm?.priorityLabel ?? "—"}
+                          {priority.label}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-slate-500">
@@ -293,8 +280,12 @@ function RequirementsInner() {
                           {status.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-slate-500">{pm?.owner ?? "—"}</td>
-                      <td className="px-4 py-3 text-slate-500">{pm?.hours ?? "—"}</td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {r.ownerName ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-500">
+                        {r.approvedHours != null ? `${r.approvedHours}h` : "—"}
+                      </td>
                       <td className="whitespace-nowrap px-4 py-3 text-slate-400">
                         {new Date(r.createdAt).toLocaleDateString("zh-CN", {
                           month: "2-digit",
@@ -405,11 +396,6 @@ function RequirementsInner() {
           </div>
         )}
       </div>
-
-      <p className="mt-2 text-[11px] text-slate-400">
-        标注「演示」的列（需求编号、优先级、经办人、核定工时）由 typed adapter
-        依据真实创建信息稳定生成，用于原型展示，非数据库真实字段。
-      </p>
 
       {/* Delete confirm dialog */}
       {confirmDelete && (

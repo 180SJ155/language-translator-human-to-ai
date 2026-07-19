@@ -1,94 +1,76 @@
+version: '3.8'
+
 services:
-  # ── PostgreSQL 数据库 ──────────────────────────────
-  postgres:
-    image: pgvector/pgvector:pg16
-    container_name: wit-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: wit_app
-      POSTGRES_USER: wit_user
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wit_user -d wit_app"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  # ── 数据库迁移（一次性任务）──────────────────────
-  migrate:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: wit-migrate
-    environment:
-      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
-    command: >
-      sh -c "npx drizzle-kit migrate"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-
-  # ── 数据库种子（注入初始角色和管理员账号）────────
-  seed:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: wit-seed
-    environment:
-      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
-    command: >
-      sh -c "tsx src/lib/db/seed.ts"
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    restart: "no"
-
-  # ── Next.js 应用 ───────────────────────────────────
-  app:
-    build:
+  wit-app:
+    build: 
       context: .
       dockerfile: Dockerfile
     container_name: wit-app
-    restart: unless-stopped
-    environment:
-      DATABASE_URL: postgresql://wit_user:${POSTGRES_PASSWORD}@postgres:5432/wit_app
-      NEXTAUTH_URL: ${NEXTAUTH_URL}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      TEXT_AI_PROVIDER: ${TEXT_AI_PROVIDER:-deepseek}
-      VISION_AI_PROVIDER: ${VISION_AI_PROVIDER:-dashscope}
-      RYC_API_KEY: ${RYC_API_KEY:-}
-      RYC_BASE_URL: ${RYC_BASE_URL:-https://alphc.rycservice.com:13580/rycapi/v1}
-      RYC_TEXT_MODEL: ${RYC_TEXT_MODEL:-qwen3.5-plus}
-      RYC_VISION_MODEL: ${RYC_VISION_MODEL:-kimi-k2.6}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
-      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-dashscope}
-      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-text-embedding-v3}
-      REPO_CREDENTIAL_SECRET: ${REPO_CREDENTIAL_SECRET}
-      GIT_CREDENTIAL_SECRET: ${GIT_CREDENTIAL_SECRET}
-      # 本地文件存储目录（附件上传保存路径）
-      UPLOADS_DIR: /app/uploads
+    restart: always
     ports:
       - "3000:3000"
-    depends_on:
-      seed:
-        condition: service_completed_successfully
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/wit_db
+      - REDIS_URL=redis://redis:6379
+      # 添加所需的环境变量，如 NEXTAUTH_SECRET, OPENAI_API_KEY 等
+      # - NEXTAUTH_SECRET=your_secret
+      # - NEXTAUTH_URL=http://localhost:3000
+      # - OPENAI_API_KEY=your_openai_api_key
+      # - DEEPSEEK_API_KEY=your_deepseek_api_key
+      # - REPO_CREDENTIAL_SECRET=your_32_byte_secret_here
     volumes:
-      # 临时克隆的仓库持久化到宿主机，避免重启后重新克隆
-      - repo_cache:/tmp/wit-repos
-      # 附件上传文件持久化，避免容器重启后丢失
-      - uploads_data:/app/uploads
-    # 内网域名映射（容器内 DNS 无法解析内网域名时使用）
-    # 格式："域名:IP"，IP 从 .env 文件读取
-    extra_hosts:
-      - "${GITLAB_HOST:-sc.ztftx.cn}:${GITLAB_IP:-172.16.38.41}"
+      - wit-app-repositories:/app/repositories
+      - wit-app-uploads:/app/uploads
+    depends_on:
+      - db
+      - redis
+
+  wit-worker:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: wit-worker
+    restart: always
+    command: ["npx", "tsx", "worker.ts"]
+    environment:
+      - NODE_ENV=production
+      - DATABASE_URL=postgres://postgres:postgres@db:5432/wit_db
+      - REDIS_URL=redis://redis:6379
+      # - OPENAI_API_KEY=your_openai_api_key
+      # - DEEPSEEK_API_KEY=your_deepseek_api_key
+      # - REPO_CREDENTIAL_SECRET=your_32_byte_secret_here
+    volumes:
+      - wit-app-repositories:/app/repositories
+      - wit-app-uploads:/app/uploads
+    depends_on:
+      - db
+      - redis
+
+  db:
+    image: pgvector/pgvector:pg15
+    container_name: wit-db
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=wit_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - wit-db-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: wit-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - wit-redis-data:/data
 
 volumes:
-  postgres_data:
-  repo_cache:
-  uploads_data:
+  wit-app-repositories:
+  wit-app-uploads:
+  wit-db-data:
+  wit-redis-data:
