@@ -8,6 +8,47 @@ import {ChatContainer} from "@/components/chat/chat-container";
 import {Button} from "@/components/ui/button";
 import type {ChatMessageProps} from "@/components/chat/chat-message";
 
+interface AnalysisResult {
+  requirementTitle?: string;
+  businessLogic?: string;
+  hasAmbiguity?: boolean;
+  questions?: string[];
+  riskHints?: string[];
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * 轮询 bullmq 任务状态，直到完成拿到 returnvalue、失败或超时。
+ */
+async function pollJobResult(
+  jobId: string,
+  {intervalMs = 1500, timeoutMs = 5 * 60 * 1000} = {},
+): Promise<AnalysisResult> {
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const res = await fetch(`/api/jobs/${jobId}`);
+    if (!res.ok) {
+      throw new Error(`job status request failed: ${res.status}`);
+    }
+
+    const job = await res.json();
+
+    if (job.state === "completed") {
+      return (job.returnvalue ?? {}) as AnalysisResult;
+    }
+
+    if (job.state === "failed") {
+      throw new Error(job.failedReason || "analysis job failed");
+    }
+
+    await sleep(intervalMs);
+  }
+
+  throw new Error("analysis job timed out");
+}
+
 export default function ChatPage() {
   const params = useParams();
   const router = useRouter();
@@ -46,14 +87,24 @@ export default function ChatPage() {
     loadHistory();
   }, [requirementId]);
 
-  // Trigger initial analysis
+  // Trigger initial analysis (异步队列：入队后轮询任务状态)
   const handleStartAnalysis = useCallback(async () => {
     setIsThinking(true);
     try {
       const res = await fetch(`/api/requirements/${requirementId}/analyze`, {
         method: "POST",
       });
-      const data = await res.json();
+
+      if (!res.ok && res.status !== 202) {
+        throw new Error(`analyze request failed: ${res.status}`);
+      }
+
+      const {jobId} = await res.json();
+      if (!jobId) {
+        throw new Error("missing jobId");
+      }
+
+      const data = await pollJobResult(jobId);
 
       if (data.requirementTitle) {
         setRequirementTitle(data.requirementTitle);

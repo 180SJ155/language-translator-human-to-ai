@@ -13,12 +13,16 @@ import {
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Steps} from "@/components/ui/steps";
-import {DemoBadge} from "@/components/ui/demo-badge";
 
 interface ProjectOption {
   id: string;
   name: string;
   description: string | null;
+}
+
+interface MemberOption {
+  id: string;
+  username: string;
 }
 
 const WIZARD_STEPS = [
@@ -29,9 +33,10 @@ const WIZARD_STEPS = [
 ];
 
 const PRIORITY_OPTIONS = [
-  {value: "P0", label: "🔴 高" },
-  {value: "P1", label: "🔵 中"},
-  {value: "P2", label: "🟢 低"},
+  {value: "p0", label: "🔴 P0"},
+  {value: "p1", label: "🟠 P1"},
+  {value: "p2", label: "🔵 P2"},
+  {value: "p3", label: "🟢 P3"},
 ];
 
 const DEPARTMENTS = [
@@ -57,11 +62,15 @@ export default function NewRequirementPage() {
   const [localFiles, setLocalFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
-  // 管理信息（演示字段，不持久化到数据库）
-  const [priority, setPriority] = useState("P1");
-  const [owner, setOwner] = useState("");
+  // 管理信息（PM 维度，随需求持久化）
+  const [priority, setPriority] = useState("p2");
+  const [ownerId, setOwnerId] = useState("");
   const [department, setDepartment] = useState("");
-  const [expectedDate, setExpectedDate] = useState("");
+  const [contact, setContact] = useState("");
+  const [approvedHours, setApprovedHours] = useState("");
+  const [testDate, setTestDate] = useState("");
+  const [releaseDate, setReleaseDate] = useState("");
+  const [members, setMembers] = useState<MemberOption[]>([]);
 
   useEffect(() => {
     fetch("/api/projects")
@@ -69,6 +78,29 @@ export default function NewRequirementPage() {
       .then(setProjects)
       .catch(() => {});
   }, []);
+
+  // 选定项目后加载其成员，作为经办人候选；切换项目时清空已选经办人
+  useEffect(() => {
+    const pid = selectedProject?.id;
+    let active = true;
+    const load = pid
+      ? fetch(`/api/projects/${pid}/members`).then((r) =>
+          r.ok ? r.json() : {members: []},
+        )
+      : Promise.resolve({members: []});
+    load
+      .then((data: {members?: MemberOption[]}) => {
+        if (!active) return;
+        setMembers(Array.isArray(data.members) ? data.members : []);
+        setOwnerId("");
+      })
+      .catch(() => {
+        if (active) setMembers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedProject]);
 
   const filteredProjects = projects.filter(
     (p) =>
@@ -94,7 +126,7 @@ export default function NewRequirementPage() {
     setSubmitting(true);
 
     try {
-      // 1. 创建需求（管理信息为演示字段，不入库）
+      // 1. 创建需求（含 PM 管理信息，随需求持久化）
       const res = await fetch("/api/requirements", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -102,6 +134,13 @@ export default function NewRequirementPage() {
           projectId: selectedProject.id,
           title: title.trim(),
           rawText: rawText.trim() || null,
+          priority,
+          ownerId: ownerId || null,
+          department: department || null,
+          contact: contact || null,
+          approvedHours: approvedHours ? Number(approvedHours) : null,
+          testDate: testDate || null,
+          releaseDate: releaseDate || null,
         }),
       });
       if (!res.ok) throw new Error("创建需求失败");
@@ -175,12 +214,19 @@ export default function NewRequirementPage() {
             <ManagementStep
               priority={priority}
               setPriority={setPriority}
-              owner={owner}
-              setOwner={setOwner}
+              ownerId={ownerId}
+              setOwnerId={setOwnerId}
+              members={members}
               department={department}
               setDepartment={setDepartment}
-              expectedDate={expectedDate}
-              setExpectedDate={setExpectedDate}
+              contact={contact}
+              setContact={setContact}
+              approvedHours={approvedHours}
+              setApprovedHours={setApprovedHours}
+              testDate={testDate}
+              setTestDate={setTestDate}
+              releaseDate={releaseDate}
+              setReleaseDate={setReleaseDate}
             />
           )}
 
@@ -194,9 +240,14 @@ export default function NewRequirementPage() {
                 PRIORITY_OPTIONS.find((p) => p.value === priority)?.label ??
                 priority
               }
-              owner={owner}
+              owner={
+                members.find((m) => m.id === ownerId)?.username ?? ""
+              }
               department={department}
-              expectedDate={expectedDate}
+              contact={contact}
+              approvedHours={approvedHours}
+              testDate={testDate}
+              releaseDate={releaseDate}
             />
           )}
 
@@ -514,21 +565,35 @@ function AnalysisStep({
 function ManagementStep({
   priority,
   setPriority,
-  owner,
-  setOwner,
+  ownerId,
+  setOwnerId,
+  members,
   department,
   setDepartment,
-  expectedDate,
-  setExpectedDate,
+  contact,
+  setContact,
+  approvedHours,
+  setApprovedHours,
+  testDate,
+  setTestDate,
+  releaseDate,
+  setReleaseDate,
 }: {
   priority: string;
   setPriority: (v: string) => void;
-  owner: string;
-  setOwner: (v: string) => void;
+  ownerId: string;
+  setOwnerId: (v: string) => void;
+  members: MemberOption[];
   department: string;
   setDepartment: (v: string) => void;
-  expectedDate: string;
-  setExpectedDate: (v: string) => void;
+  contact: string;
+  setContact: (v: string) => void;
+  approvedHours: string;
+  setApprovedHours: (v: string) => void;
+  testDate: string;
+  setTestDate: (v: string) => void;
+  releaseDate: string;
+  setReleaseDate: (v: string) => void;
 }) {
   return (
     <div>
@@ -537,10 +602,9 @@ function ManagementStep({
         <span className="text-[13px] font-medium text-slate-700">
           管理信息（PM 维度）
         </span>
-        <DemoBadge label="演示字段 · 不入库" />
       </div>
       <p className="mb-5 text-[12px] leading-relaxed text-slate-400">
-        当前数据库未包含以下 PM 维度字段，此处填写仅用于原型演示，不会随需求持久化保存。
+        以下 PM 维度字段将随需求一并保存，可在需求详情页随时调整。
       </p>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -564,12 +628,18 @@ function ManagementStep({
           <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
             经办人
           </label>
-          <input
+          <select
             className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
-            placeholder="如：李思远"
-            value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-          />
+            value={ownerId}
+            onChange={(e) => setOwnerId(e.target.value)}
+          >
+            <option value="">未指定</option>
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.username}
+              </option>
+            ))}
+          </select>
         </div>
         <div>
           <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
@@ -590,13 +660,48 @@ function ManagementStep({
         </div>
         <div>
           <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
-            期望完成日期
+            对接人
+          </label>
+          <input
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
+            placeholder="如：陈雅琴 / 139****2345"
+            value={contact}
+            onChange={(e) => setContact(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
+            核定工时（小时）
+          </label>
+          <input
+            type="number"
+            min={0}
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
+            placeholder="如：48"
+            value={approvedHours}
+            onChange={(e) => setApprovedHours(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
+            计划提测日期
           </label>
           <input
             type="date"
             className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
-            value={expectedDate}
-            onChange={(e) => setExpectedDate(e.target.value)}
+            value={testDate}
+            onChange={(e) => setTestDate(e.target.value)}
+          />
+        </div>
+        <div>
+          <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
+            计划发版日期
+          </label>
+          <input
+            type="date"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/10"
+            value={releaseDate}
+            onChange={(e) => setReleaseDate(e.target.value)}
           />
         </div>
       </div>
@@ -612,7 +717,10 @@ function ConfirmStep({
   priority,
   owner,
   department,
-  expectedDate,
+  contact,
+  approvedHours,
+  testDate,
+  releaseDate,
 }: {
   projectName: string;
   title: string;
@@ -621,7 +729,10 @@ function ConfirmStep({
   priority: string;
   owner: string;
   department: string;
-  expectedDate: string;
+  contact: string;
+  approvedHours: string;
+  testDate: string;
+  releaseDate: string;
 }) {
   return (
     <div>
@@ -640,15 +751,17 @@ function ConfirmStep({
           label="附件"
           value={fileCount > 0 ? `${fileCount} 个文件` : "无"}
         />
-        <ConfirmRow label="优先级" value={priority} demo />
-        <ConfirmRow label="经办人" value={owner || "—"} demo />
-        <ConfirmRow label="归属部门" value={department || "—"} demo />
-        <ConfirmRow label="期望完成日期" value={expectedDate || "—"} demo last />
+        <ConfirmRow label="优先级" value={priority} />
+        <ConfirmRow label="经办人" value={owner || "—"} />
+        <ConfirmRow label="归属部门" value={department || "—"} />
+        <ConfirmRow label="对接人" value={contact || "—"} />
+        <ConfirmRow
+          label="核定工时"
+          value={approvedHours ? `${approvedHours}h` : "—"}
+        />
+        <ConfirmRow label="计划提测日期" value={testDate || "—"} />
+        <ConfirmRow label="计划发版日期" value={releaseDate || "—"} last />
       </div>
-
-      <p className="mt-3 text-[11px] text-slate-400">
-        标注「演示字段」的管理信息仅用于原型展示，不会写入数据库；需求标题、描述与附件走现有真实接口。
-      </p>
     </div>
   );
 }
@@ -656,12 +769,10 @@ function ConfirmStep({
 function ConfirmRow({
   label,
   value,
-  demo,
   last,
 }: {
   label: string;
   value: string;
-  demo?: boolean;
   last?: boolean;
 }) {
   return (
@@ -672,7 +783,6 @@ function ConfirmRow({
     >
       <div className="flex w-28 shrink-0 items-center gap-1 text-slate-400">
         {label}
-        {demo && <DemoBadge label="演示" className="px-1 py-0 text-[9px]" />}
       </div>
       <div className="min-w-0 flex-1 whitespace-pre-wrap break-words text-slate-700">
         {value}

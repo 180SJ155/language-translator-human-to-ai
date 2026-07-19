@@ -106,6 +106,20 @@
       "when": 1781300500000,
       "tag": "0014_test_management",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1781300600000,
+      "tag": "0015_version_management",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1781300700000,
+      "tag": "0016_requirement_meta",
+      "breakpoints": true
     }
   ]
 }

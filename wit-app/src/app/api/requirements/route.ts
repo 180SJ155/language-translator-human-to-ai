@@ -1,17 +1,51 @@
 import {NextResponse} from "next/server";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import {getServerSession} from "next-auth/next";
+import {authOptions} from "@/lib/auth";
 import {db} from "@/lib/db";
-import {requirements, outputs, tasks, userProjects} from "@/lib/db/schema";
+import {
+  requirements,
+  requirementHistory,
+  outputs,
+  tasks,
+  userProjects,
+  users,
+} from "@/lib/db/schema";
 import {desc, eq, inArray, and} from "drizzle-orm";
+import {isProjectMember} from "@/lib/testing/entities";
+import {
+  insertWithGeneratedReqNo,
+  parseOptionalDate,
+  parseOptionalInt,
+  parseOptionalText,
+  parsePriority,
+} from "@/lib/requirements/meta";
+
+const listSelection = {
+  id: requirements.id,
+  projectId: requirements.projectId,
+  reqNo: requirements.reqNo,
+  title: requirements.title,
+  rawText: requirements.rawText,
+  status: requirements.status,
+  priority: requirements.priority,
+  department: requirements.department,
+  contact: requirements.contact,
+  ownerId: requirements.ownerId,
+  ownerName: users.username,
+  approvedHours: requirements.approvedHours,
+  testDate: requirements.testDate,
+  releaseDate: requirements.releaseDate,
+  createdAt: requirements.createdAt,
+  updatedAt: requirements.updatedAt,
+};
 
 // GET /api/requirements?projectId=xxx
 export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({error: "Unauthorized"}, {status: 401});
   }
-  const roleName = (session.user as any).role?.name;
+  const roleName = (session.user as {role?: {name?: string}}).role?.name;
 
   const {searchParams} = new URL(request.url);
   const projectId = searchParams.get("projectId");
@@ -19,32 +53,37 @@ export async function GET(request: Request) {
   let allowedProjectIds: string[] | null = null;
   if (roleName !== "超级管理员") {
     const myProjectLinks = await db
-      .select({ projectId: userProjects.projectId })
+      .select({projectId: userProjects.projectId})
       .from(userProjects)
       .where(eq(userProjects.userId, session.user.id));
-    
-    allowedProjectIds = myProjectLinks.map(l => l.projectId);
-    
+
+    allowedProjectIds = myProjectLinks.map((l) => l.projectId);
+
     if (allowedProjectIds.length === 0) {
       return NextResponse.json([]);
     }
   }
 
-  const query = db
-    .select()
-    .from(requirements)
-    .orderBy(desc(requirements.createdAt));
-
   let condition;
   if (projectId && allowedProjectIds) {
-    condition = and(eq(requirements.projectId, projectId), inArray(requirements.projectId, allowedProjectIds));
+    condition = and(
+      eq(requirements.projectId, projectId),
+      inArray(requirements.projectId, allowedProjectIds),
+    );
   } else if (projectId) {
     condition = eq(requirements.projectId, projectId);
   } else if (allowedProjectIds) {
     condition = inArray(requirements.projectId, allowedProjectIds);
   }
 
-  const rows = condition ? await query.where(condition) : await query;
+  const base = db
+    .select(listSelection)
+    .from(requirements)
+    .leftJoin(users, eq(requirements.ownerId, users.id));
+
+  const rows = condition
+    ? await base.where(condition).orderBy(desc(requirements.createdAt))
+    : await base.orderBy(desc(requirements.createdAt));
 
   // Determine which requirements have kanban tasks generated
   // requirements → outputs → tasks
@@ -79,25 +118,93 @@ export async function GET(request: Request) {
 
 // POST /api/requirements
 export async function POST(request: Request) {
-  const body = await request.json();
-  const {projectId, title, rawText} = body;
+  const session = await getServerSession(authOptions);
+  const actorId = session?.user?.id ?? null;
 
-  if (!projectId || !title) {
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({error: "invalid JSON body"}, {status: 400});
+  }
+
+  const {projectId, title, rawText} = body as Record<string, unknown>;
+
+  if (!projectId || typeof title !== "string" || !title.trim()) {
     return NextResponse.json(
       {error: "projectId and title are required"},
       {status: 400},
     );
   }
 
-  const [row] = await db
-    .insert(requirements)
-    .values({
-      projectId,
-      title: title.trim(),
-      rawText: rawText || null,
-      status: "draft",
-    })
-    .returning();
+  const priority =
+    body.priority === undefined || body.priority === null
+      ? "p2"
+      : parsePriority(body.priority);
+  if (!priority) {
+    return NextResponse.json({error: "invalid priority"}, {status: 400});
+  }
 
-  return NextResponse.json(row, {status: 201});
+  const department = parseOptionalText(body.department);
+  if (department === undefined) {
+    return NextResponse.json({error: "invalid department"}, {status: 400});
+  }
+  const contact = parseOptionalText(body.contact);
+  if (contact === undefined) {
+    return NextResponse.json({error: "invalid contact"}, {status: 400});
+  }
+  const approvedHours = parseOptionalInt(body.approvedHours);
+  if (approvedHours === undefined) {
+    return NextResponse.json({error: "invalid approvedHours"}, {status: 400});
+  }
+  const testDate = parseOptionalDate(body.testDate);
+  if (testDate === undefined) {
+    return NextResponse.json({error: "invalid testDate"}, {status: 400});
+  }
+  const releaseDate = parseOptionalDate(body.releaseDate);
+  if (releaseDate === undefined) {
+    return NextResponse.json({error: "invalid releaseDate"}, {status: 400});
+  }
+
+  let ownerId: string | null = null;
+  if (body.ownerId !== undefined && body.ownerId !== null) {
+    if (typeof body.ownerId !== "string") {
+      return NextResponse.json({error: "invalid ownerId"}, {status: 400});
+    }
+    if (!(await isProjectMember(body.ownerId, projectId as string))) {
+      return NextResponse.json(
+        {error: "ownerId is not a project member"},
+        {status: 400},
+      );
+    }
+    ownerId = body.ownerId;
+  }
+
+  const created = await insertWithGeneratedReqNo(async (reqNo) => {
+    const [row] = await db
+      .insert(requirements)
+      .values({
+        projectId: projectId as string,
+        title: title.trim(),
+        rawText: typeof rawText === "string" ? rawText : null,
+        status: "draft",
+        reqNo,
+        priority,
+        department,
+        contact,
+        ownerId,
+        approvedHours,
+        testDate,
+        releaseDate,
+      })
+      .returning();
+    return row;
+  });
+
+  await db.insert(requirementHistory).values({
+    requirementId: created.id,
+    actorId,
+    action: "created",
+    changes: {reqNo: {from: null, to: created.reqNo}},
+  });
+
+  return NextResponse.json(created, {status: 201});
 }

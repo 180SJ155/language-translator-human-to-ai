@@ -1,9 +1,8 @@
 /**
  * Typed adapters（演示字段生成器）。
  *
- * 真实数据库缺失部分 PM 维度字段（如经办人、部门、核定工时、计划排期等）。
- * 这些 adapter 依据真实实体的稳定属性（id / createdAt / orderIndex 等）
- * 确定性地生成「演示字段」，保证同一实体每次渲染值一致，且在 UI 上标注为演示。
+ * 依据真实实体的稳定属性（id / createdAt / orderIndex 等）确定性地生成
+ * 「演示字段」，保证同一实体每次渲染值一致，且在 UI 上标注为演示。
  *
  * 注意：这些值仅用于原型对齐展示，不代表真实业务数据、也不会被持久化。
  */
@@ -16,91 +15,6 @@ function hashString(input: string): number {
     h |= 0;
   }
   return Math.abs(h);
-}
-
-function pick<T>(seed: number, arr: readonly T[]): T {
-  return arr[seed % arr.length];
-}
-
-const OWNERS = ["李思远", "王小明", "赵伟", "钱峰", "周婷", "刘伟"] as const;
-const DEPARTMENTS = [
-  "客户运营部",
-  "合同法务部",
-  "人力资源部",
-  "供应链管理部",
-  "财务结算部",
-] as const;
-const CONTACTS = [
-  "陈雅琴 / 139****2345",
-  "林晓 / 138****6789",
-  "黄磊 / 136****1122",
-  "孙悦 / 135****3344",
-] as const;
-const PRIORITIES = [
-  {label: "🔴 高", value: "P0", cls: "bg-rose-50 text-rose-600"},
-  {label: "🔵 中", value: "P1", cls: "bg-blue-50 text-blue-600"},
-  {label: "🟢 低", value: "P2", cls: "bg-emerald-50 text-emerald-600"},
-] as const;
-
-export interface RequirementPmFields {
-  /** 演示编号，如 REQ-2026-042 */
-  code: string;
-  shortCode: string;
-  priorityLabel: string;
-  priorityValue: string;
-  priorityCls: string;
-  owner: string;
-  department: string;
-  contact: string;
-  /** 核定工时，如 "48h" */
-  hours: string;
-  /** 计划提测日期 */
-  testDate: string;
-  /** 计划发版日期 */
-  releaseDate: string;
-}
-
-/**
- * 依据需求的稳定属性生成 PM 维度演示字段。
- * @param id 需求 id（真实）
- * @param createdAt 需求创建时间（真实）
- * @param index 列表中的序号，用于生成稳定递增编号
- */
-export function requirementPmFields(
-  id: string,
-  createdAt: string,
-  index: number,
-): RequirementPmFields {
-  const seed = hashString(id);
-  const year = new Date(createdAt).getFullYear() || 2026;
-  const num = String(40 + index).padStart(3, "0");
-  const priority = pick(seed, PRIORITIES);
-  const hours = 8 + (seed % 10) * 8; // 8h ~ 80h，步进 8h
-
-  const base = new Date(createdAt);
-  const valid = !Number.isNaN(base.getTime());
-  const testDate = valid
-    ? new Date(base.getTime() + (7 + (seed % 7)) * 86400000)
-    : null;
-  const releaseDate = valid
-    ? new Date(base.getTime() + (14 + (seed % 10)) * 86400000)
-    : null;
-  const fmt = (d: Date | null) =>
-    d ? d.toISOString().slice(0, 10) : "—";
-
-  return {
-    code: `REQ-${year}-${num}`,
-    shortCode: `REQ-${num}`,
-    priorityLabel: priority.label,
-    priorityValue: priority.value,
-    priorityCls: priority.cls,
-    owner: pick(seed, OWNERS),
-    department: pick(seed >> 3, DEPARTMENTS),
-    contact: pick(seed >> 5, CONTACTS),
-    hours: `${hours}h`,
-    testDate: fmt(testDate),
-    releaseDate: fmt(releaseDate),
-  };
 }
 
 // ── 甘特图排期演示 ─────────────────────────────────────

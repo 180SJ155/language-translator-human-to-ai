@@ -33,10 +33,10 @@ import {Button} from "@/components/ui/button";
 import {DemoBadge} from "@/components/ui/demo-badge";
 import {Timeline, type TimelineTone} from "@/components/ui/timeline";
 import {
-  DEMO_VERSIONS,
   VERSION_STATUS_META,
+  type VersionListItem,
   type VersionStatus,
-} from "@/lib/demo/versions";
+} from "@/lib/versions/client-types";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
 
 interface Project {
@@ -595,7 +595,7 @@ function ProjectDetailInner() {
       {activeTab === "tasks" && <TasksTab tasks={tasks} />}
 
       {activeTab === "versions" && (
-        <VersionsTab projectName={project.name} />
+        <VersionsTab projectId={projectId} />
       )}
 
       {activeTab === "testing" && <TestingTab tasks={tasks} />}
@@ -984,21 +984,55 @@ function TasksTab({tasks}: {tasks: ProjectTask[]}) {
   );
 }
 
-// ── Tab: 版本历史（演示数据） ────────────────────────────
+// ── Tab: 版本历史 ───────────────────────────────────────
 
-function VersionsTab({projectName}: {projectName: string}) {
-  const matched = DEMO_VERSIONS.filter((v) => v.projectName === projectName);
-  const list = matched.length > 0 ? matched : DEMO_VERSIONS.slice(0, 3);
+function VersionsTab({projectId}: {projectId: string}) {
+  const [list, setList] = useState<VersionListItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/versions?projectId=${encodeURIComponent(projectId)}`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`加载版本失败（${res.status}）`);
+        return res.json();
+      })
+      .then((rows: VersionListItem[]) => {
+        if (!cancelled) {
+          setList(rows);
+          setError(null);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "加载失败");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  if (error) {
+    return <div className="py-10 text-center text-[13px] text-rose-600">{error}</div>;
+  }
+
+  if (!list) {
+    return <div className="py-10 text-center text-[13px] text-slate-400">加载中...</div>;
+  }
+
+  if (list.length === 0) {
+    return (
+      <div className="py-10 text-center text-[13px] text-slate-400">
+        本项目暂无版本，前往
+        <Link href="/versions" className="mx-1 text-blue-600 hover:underline">
+          版本管理
+        </Link>
+        创建发版计划。
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 text-[13px] text-slate-500">
-        <DemoBadge />
-        <span>
-          版本历史暂未接入数据库，以下为演示数据
-          {matched.length === 0 && "（当前项目暂无匹配版本，展示示例）"}。
-        </span>
-      </div>
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <Timeline
           className="p-5"
@@ -1013,7 +1047,11 @@ function VersionsTab({projectName}: {projectName: string}) {
                     ? "warning"
                     : "primary";
             return {
-              time: v.releasedAt ?? `计划 ${v.plannedAt}`,
+              time: v.releasedAt
+                ? new Date(v.releasedAt).toLocaleString("zh-CN")
+                : v.plannedAt
+                  ? `计划 ${new Date(v.plannedAt).toLocaleString("zh-CN")}`
+                  : "未排期",
               tone,
               title: (
                 <Link
@@ -1028,7 +1066,7 @@ function VersionsTab({projectName}: {projectName: string}) {
                   </span>
                 </Link>
               ),
-              desc: v.requirementsText,
+              desc: v.requirementsText || `${v.requirementCount} 个需求`,
             };
           })}
         />

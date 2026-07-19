@@ -39,6 +39,13 @@ export const requirementStatusEnum = pgEnum("requirement_status", [
   "compiled",
 ]);
 
+export const requirementPriorityEnum = pgEnum("requirement_priority", [
+  "p0",
+  "p1",
+  "p2",
+  "p3",
+]);
+
 export const userStatusEnum = pgEnum("user_status", [
   "active",
   "pending",
@@ -141,6 +148,19 @@ export const requirements = pgTable("requirements", {
   title: text("title").notNull(),
   rawText: text("raw_text"),
   status: requirementStatusEnum("status").default("draft").notNull(),
+  // 业务编号（如 REQ-2026-001），由 API 层生成，全局唯一
+  reqNo: text("req_no").unique(),
+  priority: requirementPriorityEnum("priority").default("p2").notNull(),
+  // PM 维度：归属部门、业务对接人、经办负责人
+  department: text("department"),
+  contact: text("contact"),
+  ownerId: uuid("owner_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  // 核定工时（小时）与计划排期
+  approvedHours: integer("approved_hours"),
+  testDate: timestamp("test_date", {withTimezone: true}),
+  releaseDate: timestamp("release_date", {withTimezone: true}),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
@@ -148,6 +168,30 @@ export const requirements = pgTable("requirements", {
     .defaultNow()
     .notNull(),
 });
+
+// 需求变更历史：记录 PM 元数据/状态等字段的每次修改，供审计追溯
+export const requirementHistory = pgTable(
+  "requirement_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    actorId: uuid("actor_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // 动作类型：created | updated
+    action: text("action").notNull(),
+    // 字段级变更明细：{ field: { from, to } }
+    changes: jsonb("changes"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("requirement_history_requirement_id_idx").on(table.requirementId),
+  ],
+);
 
 export const requirementAttachments = pgTable("requirement_attachments", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -668,6 +712,98 @@ export const defectHistory = pgTable(
   (table) => [index("defect_history_defect_id_idx").on(table.defectId)],
 );
 
+// ── Version Management ────────────────────────────────
+
+// 版本状态：待审批 / 审批中 / 已发版 / 已回滚
+export const versionStatusEnum = pgEnum("version_status", [
+  "pending",
+  "reviewing",
+  "released",
+  "rolled_back",
+]);
+
+// 审批节点状态：待处理 / 通过 / 驳回
+export const approvalStatusEnum = pgEnum("approval_status", [
+  "pending",
+  "approved",
+  "rejected",
+]);
+
+// 版本/发版计划：聚合若干需求，串联审批与发布流程
+export const versions = pgTable(
+  "versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    version: text("version").notNull(),
+    status: versionStatusEnum("status").default("pending").notNull(),
+    ownerId: uuid("owner_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    plannedAt: timestamp("planned_at", {withTimezone: true}),
+    releasedAt: timestamp("released_at", {withTimezone: true}),
+    releaseNotes: text("release_notes"),
+    rollbackNote: text("rollback_note"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("versions_project_id_idx").on(table.projectId)],
+);
+
+// 版本-需求关联：一个版本可包含多个需求（多对多）
+export const versionRequirements = pgTable(
+  "version_requirements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => versions.id, {onDelete: "cascade"}),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("version_requirements_version_req_uq").on(
+      table.versionId,
+      table.requirementId,
+    ),
+    index("version_requirements_version_id_idx").on(table.versionId),
+    index("version_requirements_requirement_id_idx").on(table.requirementId),
+  ],
+);
+
+// 版本审批：记录每个审批节点的审批人、状态与意见
+export const versionApprovals = pgTable(
+  "version_approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => versions.id, {onDelete: "cascade"}),
+    reviewerId: uuid("reviewer_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    status: approvalStatusEnum("status").default("pending").notNull(),
+    comment: text("comment"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("version_approvals_version_id_idx").on(table.versionId)],
+);
+
 // ── Relations ──────────────────────────────────────────
 
 export const usersRelations = relations(users, ({one, many}) => ({
@@ -696,6 +832,35 @@ export const userProjectsRelations = relations(userProjects, ({one}) => ({
     references: [projects.id],
   }),
 }));
+
+export const requirementsRelations = relations(
+  requirements,
+  ({one, many}) => ({
+    project: one(projects, {
+      fields: [requirements.projectId],
+      references: [projects.id],
+    }),
+    owner: one(users, {
+      fields: [requirements.ownerId],
+      references: [users.id],
+    }),
+    history: many(requirementHistory),
+  }),
+);
+
+export const requirementHistoryRelations = relations(
+  requirementHistory,
+  ({one}) => ({
+    requirement: one(requirements, {
+      fields: [requirementHistory.requirementId],
+      references: [requirements.id],
+    }),
+    actor: one(users, {
+      fields: [requirementHistory.actorId],
+      references: [users.id],
+    }),
+  }),
+);
 
 export const tasksRelations = relations(tasks, ({one}) => ({
   assignee: one(users, {
@@ -817,6 +982,47 @@ export const defectHistoryRelations = relations(defectHistory, ({one}) => ({
   }),
 }));
 
+export const versionsRelations = relations(versions, ({one, many}) => ({
+  project: one(projects, {
+    fields: [versions.projectId],
+    references: [projects.id],
+  }),
+  owner: one(users, {
+    fields: [versions.ownerId],
+    references: [users.id],
+  }),
+  requirements: many(versionRequirements),
+  approvals: many(versionApprovals),
+}));
+
+export const versionRequirementsRelations = relations(
+  versionRequirements,
+  ({one}) => ({
+    version: one(versions, {
+      fields: [versionRequirements.versionId],
+      references: [versions.id],
+    }),
+    requirement: one(requirements, {
+      fields: [versionRequirements.requirementId],
+      references: [requirements.id],
+    }),
+  }),
+);
+
+export const versionApprovalsRelations = relations(
+  versionApprovals,
+  ({one}) => ({
+    version: one(versions, {
+      fields: [versionApprovals.versionId],
+      references: [versions.id],
+    }),
+    reviewer: one(users, {
+      fields: [versionApprovals.reviewerId],
+      references: [users.id],
+    }),
+  }),
+);
+
 // ── Types ──────────────────────────────────────────────
 export type Role = typeof roles.$inferSelect;
 export type NewRole = typeof roles.$inferInsert;
@@ -829,6 +1035,8 @@ export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type Requirement = typeof requirements.$inferSelect;
 export type NewRequirement = typeof requirements.$inferInsert;
+export type RequirementHistory = typeof requirementHistory.$inferSelect;
+export type NewRequirementHistory = typeof requirementHistory.$inferInsert;
 export type Conversation = typeof conversations.$inferSelect;
 export type NewConversation = typeof conversations.$inferInsert;
 export type Output = typeof outputs.$inferSelect;
@@ -857,3 +1065,9 @@ export type Defect = typeof defects.$inferSelect;
 export type NewDefect = typeof defects.$inferInsert;
 export type DefectHistory = typeof defectHistory.$inferSelect;
 export type NewDefectHistory = typeof defectHistory.$inferInsert;
+export type Version = typeof versions.$inferSelect;
+export type NewVersion = typeof versions.$inferInsert;
+export type VersionRequirement = typeof versionRequirements.$inferSelect;
+export type NewVersionRequirement = typeof versionRequirements.$inferInsert;
+export type VersionApproval = typeof versionApprovals.$inferSelect;
+export type NewVersionApproval = typeof versionApprovals.$inferInsert;
