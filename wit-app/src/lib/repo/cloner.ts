@@ -55,12 +55,28 @@ export async function cloneOrUpdate(
   const repoDir = path.join(REPOS_BASE_DIR, slug);
   const authUrl = buildAuthUrl(repoUrl, credentials);
 
+  // A valid git repo needs both `.git` and a `HEAD` file. A partial clone
+  // (e.g. interrupted by a dev-server restart) can leave an empty `.git/`
+  // directory that passes `fs.access` but is rejected by every git command
+  // with "fatal: not a git repository". Treat that as "not cloned yet" and
+  // re-clone from scratch.
   let isExisting = false;
   try {
     await fs.access(path.join(repoDir, ".git"));
+    await fs.access(path.join(repoDir, ".git", "HEAD"));
     isExisting = true;
   } catch {
-    // not cloned yet
+    isExisting = false;
+  }
+
+  // If the cached dir is broken, wipe it before re-cloning so the fresh clone
+  // doesn't collide with stale files.
+  if (!isExisting) {
+    try {
+      await fs.rm(repoDir, {recursive: true, force: true});
+    } catch {
+      // ignore — fresh clone will surface any real FS error
+    }
   }
 
   if (isExisting) {
@@ -76,8 +92,27 @@ export async function cloneOrUpdate(
       } else {
         await git.pull(["--depth", "1"]);
       }
-    } catch {
-      // Pull/checkout might fail for shallow repos; ignore and use current
+    } catch (pullErr) {
+      // Pull can fail on shallow repos or after history rewrite. Fall back to
+      // a fresh clone instead of silently leaving the cache in a broken state.
+      try {
+        await fs.rm(repoDir, {recursive: true, force: true});
+      } catch {
+        // ignore — clone will surface any real FS error
+      }
+      const freshGit = simpleGit();
+      const cloneArgs = ["--depth", "1"];
+      if (branch) cloneArgs.push("--branch", branch);
+      await freshGit.clone(authUrl, repoDir, cloneArgs);
+      // re-apply clean remote URL
+      if (credentials) {
+        try {
+          await simpleGit(repoDir).remote(["set-url", "origin", repoUrl]);
+        } catch {
+          // ignore
+        }
+      }
+      void pullErr;
     } finally {
       // Always restore clean URL so credentials are never stored on disk
       if (credentials) {
