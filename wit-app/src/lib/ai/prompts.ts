@@ -115,16 +115,49 @@ ${ANTI_HALLUCINATION_RULES}
 {
   "businessLogic": "对需求业务逻辑的结构化总结（Markdown 格式，每条结论必须带溯源标注）",
   "hasAmbiguity": true/false,
-  "questions": ["歧义问题1", "歧义问题2", ...],  // 仅当 hasAmbiguity=true 时
+  "questions": [
+    {
+      "category": "business|edgeCase|techChoice",
+      "text": "歧义描述（含必要上下文）",
+      "options": [
+        {"label": "简短选项标题（≤12字）", "value": "该选项对应的完整业务规则描述", "recommended": true},
+        {"label": "...", "value": "..."}
+      ],
+      "allowOther": true
+    }
+  ],
   "riskHints": ["风险提示1", ...]  // 可选
 }
 
-注意：
-- questions 中每个问题应包含具体的上下文和选项建议
-- 如果需求中提到的功能在已有代码中有相关实现，在 businessLogic 中指出具体的文件和模块
-- 不要提问技术实现细节，只关注业务逻辑歧义
-- 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组
-- 标注为 [AI推断] 的不确定结论应尽量转化为 questions 中的歧义问题`;
+### questions 分类定义（必须严格遵守）
+每条 question 必须归入下列三类之一，并在 \`category\` 字段标注：
+
+- \`business\`：**业务规则/流程歧义** —— 业务流程、角色权限、状态流转、字段含义等业务层面的不明确点。
+  例：「订单退款后库存何时回滚？是立即回滚还是延迟 5 分钟？」
+- \`edgeCase\`：**边界场景与异常处理** —— 空数据、并发、失败回滚、极值、跨端兼容等容易在开发中被遗漏的非主流程。
+  例：「同一用户在 1 秒内重复提交同一表单，应如何处理？是去重还是允许？」
+- \`techChoice\`：**技术方案选择** —— 涉及技术栈/架构的决策点，需要用户拍板才能继续。
+  例：「实时通知用 WebSocket 还是 SSE？是否引入新的状态管理库？」
+
+### options 填写规则（让用户能点选，而不是打字）
+1. **绝大多数 question 必须提供 options 数组**，让用户可以直接点选而非打字回答
+2. 每个 option 的 \`label\` 是按钮上的短标题（≤12 个汉字），\`value\` 是该选项对应的**完整业务规则描述**（会被原样发给 AI 作为答案）
+3. **必须且只能有一个 option 设置 \`"recommended": true\`**，作为 AI 基于项目基因和上下文的推荐选项
+4. options 数量 2-4 个，覆盖最常见的几种合理选择；不要堆砌相似选项
+5. 选项要互斥（用户选了一个就不用再选另一个）
+6. **仅在以下情况允许 \`options\` 为空数组（回退为问答）**：
+   - 答案是数字（如"超时时间多少秒？"）→ 提供常见档位的选项（30s / 60s / 300s）而不是空 options
+   - 答案是完全开放的业务参数（如"业务方期望的 SLA 是多少"）→ 可以 options 为空，但 allowOther 必须为 true
+7. \`allowOther\` 默认 true，让用户可以选"其他"并自行补充。仅当问题答案严格封闭（如"是否需要审计日志"只答是/否）才设为 false
+
+### questions 其他填写规则
+1. 每条 question 的 text 必须包含必要的上下文（让用户在不打开 options 的情况下也能理解问题）
+2. 不要把多个不相关问题合并到一条里
+3. 优先把标注为 \`[AI推断]\` 的结论转化为对应分类的 question
+4. 如果需求非常清晰，hasAmbiguity 设为 false，questions 为空数组
+5. 不要提问与需求无关的技术实现细节（如「用什么构建工具」），这类问题应转化为 techChoice 并给出推荐
+6. 如果需求中提到的功能在已有代码中有相关实现，在 businessLogic 中指出具体的文件和模块
+7. 标注为 [AI推断] 的不确定结论应尽量转化为 questions 中的歧义问题`;
 }
 
 /**
@@ -154,9 +187,30 @@ ${ANTI_HALLUCINATION_RULES}
 {
   "businessLogic": "更新后的业务逻辑总结（Markdown，每条结论带溯源标注）",
   "hasAmbiguity": true/false,
-  "questions": ["新发现的歧义问题", ...],  // 仅当 hasAmbiguity=true
+  "questions": [
+    {
+      "category": "business|edgeCase|techChoice",
+      "text": "歧义描述",
+      "options": [
+        {"label": "短标题", "value": "完整描述", "recommended": true},
+        {"label": "...", "value": "..."}
+      ],
+      "allowOther": true
+    }
+  ],
   "content": "对用户回答的简要回应"
-}`;
+}
+
+### questions 分类定义（与首轮分析保持一致）
+- \`business\`：业务规则/流程歧义（角色权限、状态流转、字段含义等）
+- \`edgeCase\`：边界场景与异常处理（空数据、并发、失败回滚等）
+- \`techChoice\`：技术方案选择（需要用户拍板的架构/选型决策）
+
+### options 填写规则（让用户能点选，而不是打字）
+1. 绝大多数 question 必须提供 options 数组（2-4 个互斥选项）
+2. 每个 option：\`label\` ≤12 字短标题，\`value\` 完整业务描述
+3. **必须且只能有一个 option 设置 \`"recommended": true\`**
+4. 仅当问题完全开放（如纯数字参数、SLA 时长）才允许 options 为空，此时 allowOther 必须为 true`;
 }
 
 /**

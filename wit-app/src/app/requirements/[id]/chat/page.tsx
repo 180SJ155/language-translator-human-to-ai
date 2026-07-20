@@ -6,17 +6,87 @@ import {ArrowLeft, Eye, Code2, MessageCircle, BookOpen, Sparkles} from "lucide-r
 import Link from "next/link";
 import {ChatContainer} from "@/components/chat/chat-container";
 import {Button} from "@/components/ui/button";
-import type {ChatMessageProps} from "@/components/chat/chat-message";
+import type {
+  ChatMessageProps,
+  ClarifyCategory,
+  ClarifyOption,
+  ClarifyAnswer,
+} from "@/components/chat/chat-message";
+
+interface CategorizedQuestion {
+  category: ClarifyCategory;
+  text: string;
+  options?: ClarifyOption[];
+  allowOther?: boolean;
+}
 
 interface AnalysisResult {
   requirementTitle?: string;
   businessLogic?: string;
   hasAmbiguity?: boolean;
-  questions?: string[];
+  questions?: Array<CategorizedQuestion | string>;
   riskHints?: string[];
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const CATEGORY_LABEL: Record<ClarifyCategory, string> = {
+  business: "业务歧义",
+  edgeCase: "边界与异常",
+  techChoice: "技术选择",
+};
+
+/**
+ * 把后端返回的 questions 规范化成前端渲染需要的形式。
+ * 兼容旧的字符串数组格式（统一归入 business 分类，无 options）。
+ */
+function toClarifyQuestions(
+  raw: Array<CategorizedQuestion | string> | undefined,
+): ChatMessageProps["clarifyQuestions"] {
+  if (!Array.isArray(raw)) return undefined;
+  const valid: ClarifyCategory[] = ["business", "edgeCase", "techChoice"];
+  return raw
+    .map((q, i): NonNullable<ChatMessageProps["clarifyQuestions"]>[number] => {
+      if (typeof q === "string") {
+        return {id: i + 1, text: q, category: "business", allowOther: true};
+      }
+      const category: ClarifyCategory = valid.includes(q.category)
+        ? q.category
+        : "business";
+      const allowOther =
+        typeof q.allowOther === "boolean" ? q.allowOther : true;
+      const result: NonNullable<ChatMessageProps["clarifyQuestions"]>[number] = {
+        id: i + 1,
+        text: q.text,
+        category,
+        allowOther,
+      };
+      if (q.options && q.options.length > 0) result.options = q.options;
+      return result;
+    })
+    .filter((q) => q.text.trim().length > 0);
+}
+
+/**
+ * 把用户在卡片上的批量作答拼成一条结构化 user message。
+ * AI 在下一轮 clarifyPrompt 中能据此精准识别每题答案。
+ */
+function answersToUserMessage(answers: ClarifyAnswer[]): string {
+  const lines: string[] = ["关于本轮澄清问题的回答：", ""];
+  for (const ans of answers) {
+    const cat = ans.question.category ?? "business";
+    const label = CATEGORY_LABEL[cat];
+    lines.push(`[${label}] ${ans.question.text}`);
+    if (ans.option) {
+      const tag = ans.option.recommended ? "（推荐）" : "";
+      lines.push(`→ ${ans.option.label}${tag}：${ans.option.value}`);
+    } else if (ans.otherText) {
+      lines.push(`→ 其他：${ans.otherText}`);
+    }
+    lines.push("");
+  }
+  return lines.join("\n").trim();
+}
 
 /**
  * 轮询 bullmq 任务状态，直到完成拿到 returnvalue、失败或超时。
@@ -56,6 +126,7 @@ export default function ChatPage() {
 
   const [messages, setMessages] = useState<ChatMessageProps[]>([]);
   const [isThinking, setIsThinking] = useState(false);
+  const [answering, setAnswering] = useState(false);
   const [requirementTitle, setRequirementTitle] = useState("需求分析");
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [canConfirm, setCanConfirm] = useState(false);
@@ -116,10 +187,7 @@ export default function ChatPage() {
         content: data.businessLogic || "已完成需求分析。",
         thinkingStatus: "DeepSeek 思考完成",
         clarifyQuestions: hasAmbiguity
-          ? data.questions?.map((q: string, i: number) => ({
-              id: i + 1,
-              text: q,
-            }))
+          ? toClarifyQuestions(data.questions)
           : undefined,
         confirmAction: !hasAmbiguity,
       };
@@ -164,10 +232,7 @@ export default function ChatPage() {
           content: data.businessLogic || data.content || "已收到你的回复。",
           thinkingStatus: "结合对话历史重新分析中",
           clarifyQuestions: hasAmbiguity
-            ? data.questions?.map((q: string, i: number) => ({
-                id: i + 1,
-                text: q,
-              }))
+            ? toClarifyQuestions(data.questions as Array<CategorizedQuestion | string> | undefined)
             : undefined,
           confirmAction: !hasAmbiguity,
         };
@@ -190,6 +255,23 @@ export default function ChatPage() {
       }
     },
     [requirementId],
+  );
+
+  // Handle batch answer submit from the clarify card.
+  // 把结构化答案拼成一条 user message，复用 handleSend 走 /api/chat 流程，
+  // 让 AI 在下一轮 clarifyPrompt 中能精准识别每题答案。
+  const handleAnswer = useCallback(
+    async (answers: ClarifyAnswer[]) => {
+      const content = answersToUserMessage(answers);
+      if (!content) return;
+      setAnswering(true);
+      try {
+        await handleSend(content);
+      } finally {
+        setAnswering(false);
+      }
+    },
+    [handleSend],
   );
 
   // Handle confirm → call confirm API then go to output page
@@ -237,6 +319,8 @@ export default function ChatPage() {
             isThinking={isThinking}
             onSend={handleSend}
             onConfirm={handleConfirm}
+            onAnswer={handleAnswer}
+            answering={answering}
             inputDisabled={!hasAnalyzed}
             headerTitle={`AI 对话 — ${requirementTitle}`}
             headerStatus="AI 在线"

@@ -43,6 +43,24 @@ describe("analyzePrompt", () => {
     expect(prompt).toContain("hasAmbiguity");
     expect(prompt).toContain("questions");
   });
+
+  it("requires questions to be categorized", () => {
+    const prompt = analyzePrompt({name: "T", techStack: []});
+    expect(prompt).toContain('"category"');
+    expect(prompt).toContain("business");
+    expect(prompt).toContain("edgeCase");
+    expect(prompt).toContain("techChoice");
+  });
+
+  it("asks AI to provide clickable options with recommended flag", () => {
+    const prompt = analyzePrompt({name: "T", techStack: []});
+    expect(prompt).toContain('"options"');
+    expect(prompt).toContain('"recommended"');
+    expect(prompt).toContain('"label"');
+    expect(prompt).toContain('"value"');
+    expect(prompt).toContain('"allowOther"');
+    expect(prompt).toContain("推荐");
+  });
 });
 
 describe("clarifyPrompt", () => {
@@ -56,6 +74,21 @@ describe("clarifyPrompt", () => {
     const prompt = clarifyPrompt("test");
     expect(prompt).toContain("JSON");
     expect(prompt).toContain("hasAmbiguity");
+  });
+
+  it("asks for categorized questions", () => {
+    const prompt = clarifyPrompt("test");
+    expect(prompt).toContain("business");
+    expect(prompt).toContain("edgeCase");
+    expect(prompt).toContain("techChoice");
+  });
+
+  it("asks AI to provide options and recommended flag in clarify round", () => {
+    const prompt = clarifyPrompt("test");
+    expect(prompt).toContain('"options"');
+    expect(prompt).toContain('"recommended"');
+    expect(prompt).toContain('"label"');
+    expect(prompt).toContain('"value"');
   });
 });
 

@@ -1,7 +1,11 @@
 "use client";
 
 import {useRef, useEffect} from "react";
-import {ChatMessage, type ChatMessageProps} from "./chat-message";
+import {
+  ChatMessage,
+  type ChatMessageProps,
+  type ClarifyAnswer,
+} from "./chat-message";
 import {ChatInput} from "./chat-input";
 
 interface ThinkingIndicatorProps {
@@ -43,6 +47,10 @@ export interface ChatContainerProps {
   isThinking: boolean;
   onSend: (message: string, attachmentIds?: string[]) => void;
   onConfirm?: () => void;
+  /** 用户在最后一条澄清卡片上批量提交作答时触发 */
+  onAnswer?: (answers: ClarifyAnswer[]) => void;
+  /** 是否正在处理批量作答（true 时禁用卡片交互） */
+  answering?: boolean;
   inputDisabled?: boolean;
   headerTitle?: string;
   headerStatus?: string;
@@ -55,6 +63,8 @@ export function ChatContainer({
   isThinking,
   onSend,
   onConfirm,
+  onAnswer,
+  answering,
   inputDisabled,
   headerTitle,
   headerStatus,
@@ -65,6 +75,14 @@ export function ChatContainer({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({behavior: "smooth"});
   }, [messages, isThinking]);
+
+  // 只在最后一条 AI 消息上挂 onAnswer，避免历史卡片被重复提交
+  const lastAssistantIdx = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant") return i;
+    }
+    return -1;
+  })();
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -84,7 +102,13 @@ export function ChatContainer({
       {/* Messages */}
       <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
         {messages.map((msg, i) => (
-          <ChatMessage key={i} {...msg} onConfirm={onConfirm} />
+          <ChatMessage
+            key={i}
+            {...msg}
+            onConfirm={onConfirm}
+            onAnswer={i === lastAssistantIdx ? onAnswer : undefined}
+            answering={answering}
+          />
         ))}
         <ThinkingIndicator visible={isThinking} />
         <div ref={messagesEndRef} />

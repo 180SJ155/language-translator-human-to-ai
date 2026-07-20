@@ -427,7 +427,7 @@ function KanbanCard({
           <option value="completed">已完成</option>
         </select>
         <div className="flex items-center gap-1.5">
-          <CopyButton text={task.cursorInstruction} />
+          {/* <CopyButton text={task.cursorInstruction} /> */}
           <Link
             href={`/tasks/${task.id}`}
             className="flex items-center gap-0.5 whitespace-nowrap text-[11px] text-blue-600 hover:underline"

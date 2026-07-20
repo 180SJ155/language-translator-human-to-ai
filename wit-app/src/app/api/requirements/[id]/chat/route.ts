@@ -9,6 +9,11 @@ import {eq, asc, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {clarifyPrompt} from "@/lib/ai/prompts";
 import {buildRequirementContext} from "@/lib/requirements/context";
+import {
+  normalizeQuestions,
+  type ClarifyCategory,
+  type ClarifyOption,
+} from "@/lib/analysis/run-analysis";
 
 // GET /api/requirements/[id]/chat — fetch existing conversation history
 export async function GET(
@@ -59,7 +64,13 @@ export async function GET(
       role: "user" | "assistant";
       content: string;
       thinkingStatus?: string;
-      clarifyQuestions?: {id: number; text: string}[];
+      clarifyQuestions?: {
+        id: number;
+        text: string;
+        category: ClarifyCategory;
+        options?: ClarifyOption[];
+        allowOther?: boolean;
+      }[];
       confirmAction?: boolean;
     };
 
@@ -70,11 +81,16 @@ export async function GET(
 
     if (m.role === "assistant") {
       msg.thinkingStatus = "AI 分析完成";
-      const questions = meta?.questions;
-      if (meta?.hasAmbiguity && Array.isArray(questions)) {
-        msg.clarifyQuestions = (questions as string[]).map((q, i) => ({
+      if (meta?.hasAmbiguity) {
+        const normalized = normalizeQuestions(meta?.questions);
+        msg.clarifyQuestions = normalized.map((q, i) => ({
           id: i + 1,
-          text: q,
+          text: q.text,
+          category: q.category,
+          ...(q.options ? {options: q.options} : {}),
+          ...(typeof q.allowOther === "boolean"
+            ? {allowOther: q.allowOther}
+            : {}),
         }));
       }
       if (isLastAI && canConfirm) {
@@ -204,7 +220,7 @@ export async function POST(
   let parsed: {
     businessLogic?: string;
     hasAmbiguity?: boolean;
-    questions?: string[];
+    questions?: unknown;
     content?: string;
   };
 
@@ -217,12 +233,14 @@ export async function POST(
     parsed = {content: aiResponse, hasAmbiguity: false, questions: []};
   }
 
+  const normalizedQuestions = normalizeQuestions(parsed.questions);
+
   // Save AI response
   await db.insert(conversations).values({
     requirementId: id,
     role: "assistant",
     content: aiResponse,
-    metadata: parsed,
+    metadata: {...parsed, questions: normalizedQuestions},
   });
 
   // Update status
@@ -236,7 +254,7 @@ export async function POST(
   return NextResponse.json({
     businessLogic: parsed.businessLogic,
     hasAmbiguity: parsed.hasAmbiguity ?? false,
-    questions: parsed.questions ?? [],
+    questions: normalizedQuestions,
     content: parsed.content,
   });
 }
