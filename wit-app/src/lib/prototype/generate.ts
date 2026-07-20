@@ -17,6 +17,7 @@ import {
   extractPrototypeSource,
 } from "@/lib/ai/prototype-prompt";
 import {buildChatContext, renderChatContext} from "@/lib/chat/context";
+import {trackAiUsage} from "@/lib/kpi/track";
 
 const MAX_SOURCE_BYTES = 200 * 1024; // 200KB 上限
 
@@ -88,6 +89,21 @@ export async function runPrototypeGeneration(prototypeId: string): Promise<void>
       })
       .where(eq(prototypes.id, prototypeId));
 
+    await trackAiUsage({
+      kind: "prototype",
+      userId: proto.creatorId || undefined,
+      projectId: proto.projectId || undefined,
+      sessionId: proto.sessionId || undefined,
+      tokensIn: completion.usage?.prompt_tokens ?? 0,
+      tokensOut: completion.usage?.completion_tokens ?? 0,
+      modelProvider: process.env.TEXT_AI_PROVIDER,
+      success: true,
+      metadata: {
+        framework: proto.framework,
+        sourceChars: source.length,
+      },
+    });
+
     console.log(
       `[prototype] id=${prototypeId} ready (${source.length} chars)`,
     );
@@ -98,5 +114,14 @@ export async function runPrototypeGeneration(prototypeId: string): Promise<void>
       .update(prototypes)
       .set({status: "error", error: message, updatedAt: new Date()})
       .where(eq(prototypes.id, prototypeId));
+    await trackAiUsage({
+      kind: "prototype",
+      userId: proto.creatorId || undefined,
+      projectId: proto.projectId || undefined,
+      sessionId: proto.sessionId || undefined,
+      modelProvider: process.env.TEXT_AI_PROVIDER,
+      success: false,
+      error: message,
+    });
   }
 }

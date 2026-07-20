@@ -169,6 +169,20 @@
       "when": 1781301400000,
       "tag": "0023_project_ai_assets",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1781301500000,
+      "tag": "0024_ai_usage_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1781301600000,
+      "tag": "0025_ai_kpi_daily",
+      "breakpoints": true
     }
   ]
 }

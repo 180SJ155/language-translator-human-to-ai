@@ -3,6 +3,7 @@ import {
   uuid,
   text,
   timestamp,
+  date,
   jsonb,
   pgEnum,
   integer,
@@ -1312,6 +1313,90 @@ export type NewMcp = typeof mcps.$inferInsert;
 export type ProjectAgent = typeof projectAgents.$inferSelect;
 export type ProjectSkill = typeof projectSkills.$inferSelect;
 export type ProjectMcp = typeof projectMcps.$inferSelect;
+
+// ── KPI & AI Usage Tracking (P5) ──────────────────────
+//   ai_usage_events: append-only 事件流；ai_kpi_daily: 按用户×项目×日汇总
+//   复合 KPI：TER（token 效率）/ ACR（会话活跃度）/ AOQ（成功率）
+
+export const aiUsageKindEnum = pgEnum("ai_usage_kind", [
+  "chat_message",
+  "prototype",
+  "analysis",
+  "tool_call",
+  "requirement_compile",
+]);
+
+export type AiUsageKind = (typeof aiUsageKindEnum.enumValues)[number];
+
+export const aiUsageEvents = pgTable(
+  "ai_usage_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: aiUsageKindEnum("kind").notNull(),
+    userId: uuid("user_id").references(() => users.id, {onDelete: "set null"}),
+    projectId: uuid("project_id"),
+    sessionId: uuid("session_id"),
+    requirementId: uuid("requirement_id"),
+    tokensIn: integer("tokens_in").default(0).notNull(),
+    tokensOut: integer("tokens_out").default(0).notNull(),
+    durationMs: integer("duration_ms"),
+    modelProvider: text("model_provider"),
+    modelName: text("model_name"),
+    agentId: uuid("agent_id"),
+    skillName: text("skill_name"),
+    success: boolean("success").default(true).notNull(),
+    error: text("error"),
+    metadata: jsonb("metadata").default({}).notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("ai_usage_user_idx").on(table.userId),
+    index("ai_usage_project_idx").on(table.projectId),
+    index("ai_usage_kind_idx").on(table.kind),
+    index("ai_usage_created_idx").on(table.createdAt),
+  ],
+);
+
+export const aiKpiDaily = pgTable(
+  "ai_kpi_daily",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    date: date("date").notNull(),
+    userId: uuid("user_id").references(() => users.id, {onDelete: "cascade"}),
+    projectId: uuid("project_id"),
+    chatMessageTotal: integer("chat_message_total").default(0).notNull(),
+    prototypeTotal: integer("prototype_total").default(0).notNull(),
+    analysisTotal: integer("analysis_total").default(0).notNull(),
+    toolCallTotal: integer("tool_call_total").default(0).notNull(),
+    tokensInTotal: integer("tokens_in_total").default(0).notNull(),
+    tokensOutTotal: integer("tokens_out_total").default(0).notNull(),
+    activeSessionCount: integer("active_session_count").default(0).notNull(),
+    successCount: integer("success_count").default(0).notNull(),
+    failureCount: integer("failure_count").default(0).notNull(),
+    ter: real("ter"),
+    acr: real("acr"),
+    aoq: real("aoq"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("ai_kpi_date_idx").on(table.date),
+    index("ai_kpi_user_idx").on(table.userId),
+    index("ai_kpi_project_idx").on(table.projectId),
+    uniqueIndex("ai_kpi_daily_uniq").on(
+      table.date,
+      table.userId,
+      table.projectId,
+    ),
+  ],
+);
+
+export type AiUsageEvent = typeof aiUsageEvents.$inferSelect;
+export type NewAiUsageEvent = typeof aiUsageEvents.$inferInsert;
+export type AiKpiDaily = typeof aiKpiDaily.$inferSelect;
 
 // ── MCP & Project AI Assets (P4) ──────────────────────
 

@@ -8,6 +8,10 @@ import {
   ListChecks,
   CheckCircle,
   ArrowRight,
+  MessageSquare,
+  Code2,
+  Gauge,
+  TrendingUp,
 } from "lucide-react";
 
 const iconMap = [
@@ -22,6 +26,24 @@ interface Stats {
   pendingRequirements: number;
   inProgressTasks: number;
   compiledOutputs: number;
+}
+
+interface KpiData {
+  date: string;
+  today: {
+    chatMessageTotal?: number;
+    prototypeTotal?: number;
+    analysisTotal?: number;
+    toolCallTotal?: number;
+    tokensInTotal?: number;
+    tokensOutTotal?: number;
+    activeSessionCount?: number;
+    successCount?: number;
+    failureCount?: number;
+    ter?: number | null;
+    acr?: number | null;
+    aoq?: number | null;
+  } | null;
 }
 
 interface Requirement {
@@ -47,6 +69,7 @@ export default function HomePage() {
     compiledOutputs: 0,
   });
   const [recentReqs, setRecentReqs] = useState<Requirement[]>([]);
+  const [kpi, setKpi] = useState<KpiData | null>(null);
 
   useEffect(() => {
     // load stats in parallel
@@ -54,8 +77,9 @@ export default function HomePage() {
       fetch("/api/projects").then((r) => r.json()),
       fetch("/api/requirements").then((r) => r.json()),
       fetch("/api/tasks").then((r) => r.json()),
+      fetch("/api/kpis").then((r) => r.json()),
     ])
-      .then(([projects, requirements, tasks]) => {
+      .then(([projects, requirements, tasks, kpiData]) => {
         setStats({
           projects: Array.isArray(projects) ? projects.length : 0,
           pendingRequirements: Array.isArray(requirements)
@@ -75,6 +99,9 @@ export default function HomePage() {
         });
         if (Array.isArray(requirements)) {
           setRecentReqs(requirements.slice(0, 5));
+        }
+        if (kpiData && typeof kpiData === "object" && "date" in kpiData) {
+          setKpi(kpiData as KpiData);
         }
       })
       .catch(() => {});
@@ -117,6 +144,89 @@ export default function HomePage() {
             </div>
           );
         })}
+      </div>
+
+      {/* AI KPI today */}
+      <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Gauge className="h-4 w-4 text-blue-600" />
+            <span className="text-[13px] font-semibold text-slate-700">
+              今日 AI 产出度量
+            </span>
+            {kpi?.date && (
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">
+                {kpi.date}
+              </span>
+            )}
+          </div>
+          <Link
+            href="/prototypes"
+            className="flex items-center gap-0.5 text-[12px] text-blue-600 hover:underline"
+          >
+            查看全部产出
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+        <div className="grid grid-cols-4 gap-3">
+          {[
+            {
+              label: "对话消息数",
+              value: kpi?.today?.chatMessageTotal ?? 0,
+              icon: MessageSquare,
+              color: "bg-blue-50 text-blue-600",
+            },
+            {
+              label: "生成原型数",
+              value: kpi?.today?.prototypeTotal ?? 0,
+              icon: Code2,
+              color: "bg-green-50 text-emerald-600",
+            },
+            {
+              label: "Token 效率 (TER)",
+              value:
+                kpi?.today?.ter != null
+                  ? kpi.today.ter.toFixed(2)
+                  : "—",
+              hint: "出 / 入",
+              icon: TrendingUp,
+              color: "bg-amber-50 text-amber-600",
+            },
+            {
+              label: "AI 输出质量 (AOQ)",
+              value:
+                kpi?.today?.aoq != null
+                  ? `${(kpi.today.aoq * 100).toFixed(0)}%`
+                  : "—",
+              hint: "成功率",
+              icon: CheckCircle,
+              color: "bg-purple-50 text-purple-600",
+            },
+          ].map((k) => {
+            const Icon = k.icon;
+            return (
+              <div
+                key={k.label}
+                className="flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50/40 p-3"
+              >
+                <div
+                  className={`flex h-8 w-8 items-center justify-center rounded-md ${k.color}`}
+                >
+                  <Icon className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-lg font-bold text-slate-900">
+                    {k.value}
+                  </div>
+                  <div className="truncate text-[11px] text-slate-500">
+                    {k.label}
+                    {"hint" in k && k.hint ? ` · ${k.hint}` : ""}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Panels */}

@@ -31,6 +31,7 @@ import {getTextClient} from "@/lib/ai/providers";
 import {buildChatContext, renderChatContext} from "./context";
 import {listActiveSkills} from "@/lib/skills/registry";
 import type {BaseSkill, SkillContext} from "@/lib/skills/base";
+import {trackAiUsage} from "@/lib/kpi/track";
 
 const SYSTEM_PROMPT_BASE = `你是 WIT 的通用 AI 助手。基于当前绑定的项目基因（技术栈 / 代码 / 知识库 / 结构化认知）回答问题。
 
@@ -405,6 +406,18 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
       toolCalls: toolCallEvents.length > 0 ? toolCallEvents : null,
     });
     await touchSession(session.id);
+    await trackAiUsage({
+      kind: "chat_message",
+      userId: opts.userId,
+      projectId: session.projectId || undefined,
+      sessionId: session.id,
+      tokensIn,
+      tokensOut,
+      modelProvider: process.env.TEXT_AI_PROVIDER,
+      agentId: session.agentId || undefined,
+      success: false,
+      error: message,
+    });
     yield {type: "error", message};
     return;
   }
@@ -422,6 +435,22 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
     .returning({id: chatMessages.id});
 
   await touchSession(session.id);
+
+  await trackAiUsage({
+    kind: "chat_message",
+    userId: opts.userId,
+    projectId: session.projectId || undefined,
+    sessionId: session.id,
+    tokensIn,
+    tokensOut,
+    modelProvider: process.env.TEXT_AI_PROVIDER,
+    agentId: session.agentId || undefined,
+    success: true,
+    metadata:
+      toolCallEvents.length > 0
+        ? {toolCalls: toolCallEvents.length}
+        : undefined,
+  });
 
   if (session.title === "新对话" || !session.title) {
     const title = lastUser.content.slice(0, 30).trim() || "新对话";

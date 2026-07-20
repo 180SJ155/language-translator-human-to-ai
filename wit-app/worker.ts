@@ -17,14 +17,19 @@ config();
 
 import type {AnalysisJobData} from "@/lib/queue/analysis-queue";
 import type {PrototypeJobData} from "@/lib/queue/prototype-queue";
+import type {KpiJobData} from "@/lib/queue/kpi-queue";
 
 async function main() {
   const {Worker} = await import("bullmq");
   const {ANALYSIS_QUEUE_NAME} = await import("@/lib/queue/analysis-queue");
   const {PROTOTYPE_QUEUE_NAME} = await import("@/lib/queue/prototype-queue");
+  const {KPI_QUEUE_NAME, scheduleDailyKpiRollup} = await import(
+    "@/lib/queue/kpi-queue"
+  );
   const {createRedisConnection} = await import("@/lib/queue/redis");
   const {runRequirementAnalysis} = await import("@/lib/analysis/run-analysis");
   const {runPrototypeGeneration} = await import("@/lib/prototype/generate");
+  const {rollupDailyKpi} = await import("@/lib/kpi/rollup");
 
   const connection = createRedisConnection();
 
@@ -52,6 +57,18 @@ async function main() {
     {connection, concurrency: 1},
   );
 
+  const kpiWorker = new Worker<KpiJobData>(
+    KPI_QUEUE_NAME,
+    async (job) => {
+      console.log(
+        `[worker] processing kpi rollup job ${job.id} date=${job.data.date || "yesterday"}`,
+      );
+      const result = await rollupDailyKpi(job.data.date);
+      return result;
+    },
+    {connection, concurrency: 1},
+  );
+
   const handleCompleted = (label: string) => (job: {id?: string}) =>
     console.log(`[worker] ${label} job ${job.id} completed`);
   const handleFailed =
@@ -68,14 +85,22 @@ async function main() {
   prototypeWorker.on("failed", handleFailed("prototype"));
   prototypeWorker.on("error", handleError("prototype"));
 
+  kpiWorker.on("completed", handleCompleted("kpi"));
+  kpiWorker.on("failed", handleFailed("kpi"));
+  kpiWorker.on("error", handleError("kpi"));
+
+  // 启动时注册每日定时任务（幂等）
+  await scheduleDailyKpiRollup();
+
   console.log(
-    `[worker] listening on queues: "${ANALYSIS_QUEUE_NAME}", "${PROTOTYPE_QUEUE_NAME}"`,
+    `[worker] listening on queues: "${ANALYSIS_QUEUE_NAME}", "${PROTOTYPE_QUEUE_NAME}", "${KPI_QUEUE_NAME}"`,
   );
 
   const shutdown = async () => {
     console.log("[worker] shutting down...");
     await analysisWorker.close();
     await prototypeWorker.close();
+    await kpiWorker.close();
     await connection.quit();
     process.exit(0);
   };
