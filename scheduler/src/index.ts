@@ -4,15 +4,24 @@ import { join, resolve } from "path";
 import { homedir } from "os";
 import cron from "node-cron";
 import express from "express";
+import postgres from "postgres";
 import { config } from "./config.js";
 import * as db from "./db.js";
 import { runAgentLoop } from "./loop/agent-loop.js";
 import { sendBatchSummary, type BatchResult } from "./notifier.js";
+import { closeMetrics } from "./metrics/sink.js";
+import { getUpstreamHealth } from "./metrics/health.js";
 
 const app = express();
 app.use(express.json());
 
 let runningCount = 0;
+
+/** 统一关闭：metrics 连接池 + db（保留接口便于未来扩展） */
+async function gracefulShutdown(): Promise<void> {
+  await closeMetrics();
+  await gracefulShutdown();
+}
 
 // --- CLI Commands ---
 
@@ -38,7 +47,7 @@ if (command === "dispatch") {
   }
 
   await runAgentLoop(task);
-  await db.sql.end();
+  await gracefulShutdown();
   process.exit(0);
 }
 
@@ -48,7 +57,7 @@ if (command === "dispatch-all") {
 
   if (tasks.length === 0) {
     console.log("[scheduler] 没有待处理的任务");
-    await db.sql.end();
+    await gracefulShutdown();
     process.exit(0);
   }
 
@@ -61,7 +70,7 @@ if (command === "dispatch-all") {
     await runAgentLoop(task);
   }
 
-  await db.sql.end();
+  await gracefulShutdown();
   process.exit(0);
 }
 
@@ -72,7 +81,7 @@ if (command === "run-tonight") {
 
   if (tasks.length === 0) {
     console.log("[scheduler] 没有待处理的任务");
-    await db.sql.end();
+    await gracefulShutdown();
     process.exit(0);
   }
 
@@ -97,7 +106,7 @@ if (command === "run-tonight") {
   const failed = results.filter((r) => r.status === "failed").length;
   console.log(`\n[scheduler] 汇总: ${succeeded} 成功, ${failed} 失败 (共 ${results.length} 个)`);
 
-  await db.sql.end();
+  await gracefulShutdown();
   process.exit(0);
 }
 
@@ -107,7 +116,7 @@ if (command === "list") {
   for (const task of tasks) {
     console.log(`  [${task.id.slice(0, 8)}] ${task.title} (项目: ${task.project?.name})`);
   }
-  await db.sql.end();
+  await gracefulShutdown();
   process.exit(0);
 }
 
@@ -180,6 +189,88 @@ if (!command || command === "serve") {
     });
   });
 
+  // ── Metrics 端点 ─────────────────────────────────────
+  // 直接连 DB 只读查询 claude_invocation，给运维/开发者排查失败与统计成本用。
+  // 不强一致（read-only，使用独立短连接）；DB 不可用时返回 503 而非崩。
+  app.get("/metrics/invocations", async (req, res) => {
+    const jobId = typeof req.query.jobId === "string" ? req.query.jobId : undefined;
+    const agent = typeof req.query.agent === "string" ? req.query.agent : undefined;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+    const limit = Math.min(
+      200,
+      parseInt(
+        typeof req.query.limit === "string" ? req.query.limit : "50",
+        10,
+      ) || 50,
+    );
+
+    if (!config.db.url) {
+      res.status(503).json({ error: "DATABASE_URL 未配置" });
+      return;
+    }
+    try {
+      const sql = postgres(config.db.url, { max: 1, connect_timeout: 5 });
+      try {
+        const rows = await sql`
+          SELECT run_id, job_id, task_id, agent, iteration,
+                 started_at, ended_at, duration_ms, exit_code,
+                 status, error_category,
+                 LEFT(error_message, 500) AS error_message_preview,
+                 upstream_status,
+                 tokens_in, tokens_out, cache_read_tokens,
+                 cost_usd, num_turns, total_events, retry_attempts,
+                 trace_path
+          FROM claude_invocation
+          WHERE (${jobId ?? null}::text IS NULL OR job_id::text = ${jobId ?? null})
+            AND (${agent ?? null}::text IS NULL OR agent = ${agent ?? null})
+            AND (${status ?? null}::text IS NULL OR status = ${status ?? null})
+          ORDER BY started_at DESC
+          LIMIT ${limit}
+        `;
+        res.json({ rows });
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    } catch (err) {
+      res.status(500).json({
+        error: "metrics 查询失败",
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get("/metrics/invocations/:runId/trace", async (req, res) => {
+    const { runId } = req.params;
+    if (!config.db.url) {
+      res.status(503).json({ error: "DATABASE_URL 未配置" });
+      return;
+    }
+    try {
+      const sql = postgres(config.db.url, { max: 1, connect_timeout: 5 });
+      try {
+        const rows = await sql`
+          SELECT trace_path FROM claude_invocation WHERE run_id::text = ${runId}
+        `;
+        if (rows.length === 0) {
+          res.status(404).json({ error: "未找到该 invocation" });
+          return;
+        }
+        res.json({ runId, tracePath: rows[0].trace_path });
+      } finally {
+        await sql.end({ timeout: 5 });
+      }
+    } catch (err) {
+      res.status(500).json({
+        error: "trace 路径查询失败",
+        detail: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
+  app.get("/metrics/upstream-health", (_req, res) => {
+    res.json(getUpstreamHealth());
+  });
+
   const PORT = process.env.SCHEDULER_PORT || 3001;
   const server = app.listen(PORT, () => {
     console.log(`[scheduler] HTTP 接口: http://localhost:${PORT}`);
@@ -196,6 +287,18 @@ if (!command || command === "serve") {
       if (runningCount >= config.polling.maxConcurrent) {
         console.log("[cron] 达到并发上限，跳过本轮");
         return;
+      }
+
+      // 上游健康门控：健康度低于阈值时跳过本轮派发，避免空烧 token。
+      // 注意：HTTP /dispatch/:taskId 的手动派发不受此门控影响（用户显式触发）。
+      if (config.health.enabled) {
+        const health = getUpstreamHealth();
+        if (!health.isHealthy) {
+          console.warn(
+            `[cron] 上游健康度过低，跳过本轮派发：成功率 ${Math.round(health.healthRate * 100)}% (阈值 ${Math.round(health.failureThreshold * 100)}%)，样本 ${health.samples}/${health.windowSize}`,
+          );
+          return;
+        }
       }
 
       try {

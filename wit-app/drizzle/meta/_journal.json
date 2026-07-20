@@ -120,6 +120,13 @@
       "when": 1781300700000,
       "tag": "0016_requirement_meta",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1781300800000,
+      "tag": "0017_claude_invocation",
+      "breakpoints": true
     }
   ]
 }

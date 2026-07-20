@@ -2,7 +2,7 @@
 import { config } from "../config.js";
 import * as gitManager from "../git-manager.js";
 import * as db from "../db.js";
-import { spawnClaude } from "../claude/runner.js";
+import { spawnClaude, ClaudeError } from "../claude/runner.js";
 import { detectHarness } from "../harness/probe.js";
 import { runVerification, summarizeVerification } from "../harness/verify.js";
 import { ensureDependencies } from "../harness/install.js";
@@ -104,7 +104,12 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
     currentAgent = "planner";
     console.log("[agent-loop] Phase: PLANNING");
     await db.updateJobStatus(job.id, "planning");
-    const planRaw = await spawnClaude("planner", buildPlannerPrompt(task, harness), targetDir);
+    const planRaw = await spawnClaude(
+      "planner",
+      buildPlannerPrompt(task, harness),
+      targetDir,
+      { jobId: job.id, taskId: task.id, iteration: 0 },
+    );
     const plan = normalizePlan(parseJson<ExecutionPlan>(planRaw));
     await db.updateJobPlan(job.id, plan);
     console.log(`[agent-loop] 执行计划: ${plan.steps.length} 个步骤`);
@@ -128,7 +133,11 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
       const implPrompt = feedback
         ? buildFixPrompt(task, plan, feedback, harness)
         : buildImplementPrompt(task, plan, harness);
-      await spawnClaude(agentName, implPrompt, targetDir);
+      await spawnClaude(agentName, implPrompt, targetDir, {
+        jobId: job.id,
+        taskId: task.id,
+        iteration: iterationNo,
+      });
 
       // 5b: commit
       phase = "commit";
@@ -177,16 +186,48 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
       }
 
       // 5e: 验证全绿 → Reviewer 评审（仅在绿后运行）
+      // 阶段级恢复：reviewer prompt 含 30k diff，触发 context overflow（permanent）
+      // 时按 30k→15k→5k 三档瘦身重试，避免因 prompt 过大直接 fail job。
       phase = "reviewing";
       currentAgent = "reviewer";
       console.log("[agent-loop] Phase: REVIEWING (验证已全绿)");
       await db.updateJobStatus(job.id, "reviewing");
       const diff = await gitManager.getDiff(targetDir, branchName);
-      const reviewRaw = await spawnClaude(
-        "reviewer",
-        buildReviewerPrompt(task, diff, plan, verification),
-        targetDir,
-      );
+
+      const SHRINK_LEVELS = [30000, 15000, 5000];
+      let reviewRaw: string | null = null;
+      let lastReviewErr: unknown = null;
+
+      for (let level = 0; level < SHRINK_LEVELS.length; level++) {
+        try {
+          reviewRaw = await spawnClaude(
+            "reviewer",
+            buildReviewerPrompt(task, diff, plan, verification, {
+              diffMaxChars: SHRINK_LEVELS[level],
+            }),
+            targetDir,
+            { jobId: job.id, taskId: task.id, iteration: iterationNo },
+          );
+          break;
+        } catch (err) {
+          lastReviewErr = err;
+          if (
+            err instanceof ClaudeError &&
+            err.category === "permanent" &&
+            level < SHRINK_LEVELS.length - 1
+          ) {
+            console.warn(
+              `[agent-loop] reviewer prompt 触发 context overflow（level ${level}），shrink diff 至 ${SHRINK_LEVELS[level + 1]} 字符重试`,
+            );
+            continue;
+          }
+          throw err; // 其他 category 直接抛给顶层 catch
+        }
+      }
+
+      if (!reviewRaw) {
+        throw lastReviewErr ?? new Error("reviewer 无输出");
+      }
       try {
         review = normalizeReview(parseJson<ReviewReport>(reviewRaw));
       } catch (parseErr) {
@@ -264,7 +305,9 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
     };
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
-    const msg = `[Phase: ${phase}]${currentAgent ? ` [Agent: ${currentAgent}]` : ""} ${rawMsg}`;
+    const categoryTag =
+      err instanceof ClaudeError ? `[Category: ${err.category}]` : "";
+    const msg = `[Phase: ${phase}]${currentAgent ? ` [Agent: ${currentAgent}]` : ""}${categoryTag ? ` ${categoryTag}` : ""} ${rawMsg}`;
     console.error(`[agent-loop] 失败:`, msg);
 
     const failureReport =

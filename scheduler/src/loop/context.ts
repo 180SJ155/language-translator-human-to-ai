@@ -119,7 +119,9 @@ export function buildReviewerPrompt(
   diff: string,
   plan: ExecutionPlan,
   verification: VerificationResult[],
+  options: { diffMaxChars?: number } = {},
 ): string {
+  const diffMax = options.diffMaxChars ?? 30000;
   const acceptance = plan.steps.map((s) => ({ file: s.file, acceptance: s.acceptance }));
 
   const parts = [
@@ -128,7 +130,7 @@ export function buildReviewerPrompt(
     formatVerificationSummary(verification) || "（无验证步骤）",
     "\n## Git Diff\n",
     "```diff",
-    diff.slice(0, 30000),
+    diff.slice(0, diffMax),
     "```\n",
     "## 执行计划（验收标准参考）\n",
     JSON.stringify(acceptance, null, 2),

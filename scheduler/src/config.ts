@@ -104,4 +104,30 @@ export const config = {
   db: {
     url: process.env.DATABASE_URL || "",
   },
+
+  // ── Metrics（claude_invocation 表写入） ─────────────
+  metrics: {
+    enabled: process.env.METRICS_ENABLED !== "false",
+  },
+
+  // ── Upstream Health（滑动窗口，cron 派发门控）─────
+  health: {
+    enabled: process.env.UPSTREAM_HEALTH_ENABLED !== "false",
+  },
+
+  // ── Trace & Diagnostics ──────────────────────────────
+  // 每次claude调用的完整事件流落盘路径（按 job 分目录）。
+  // 失败时把 tracePath 附加到 errorMessage，解决 stream-json 模式下
+  // stderr 为空、真实错误在 stdout 流中被丢弃的诊断盲点。
+  trace: {
+    enabled: process.env.TRACE_ENABLED !== "false",
+    // 日志根目录（相对 scheduler 项目根）。设为绝对路径可放到独立磁盘。
+    dir: process.env.TRACE_DIR || "logs",
+    // job 完成后日志保留天数
+    retentionDays: parseInt(process.env.TRACE_RETENTION_DAYS || "7", 10),
+    // 单个 jsonl 文件大小上限（MB），超出后停止写入并打 warning（防御性）
+    maxFileMb: parseInt(process.env.TRACE_MAX_FILE_MB || "50", 10),
+    // 是否写入 raw stream-json 事件（默认 false：只落摘要 + 关键事件）
+    rawOutput: process.env.TRACE_RAW_OUTPUT === "true",
+  },
 };

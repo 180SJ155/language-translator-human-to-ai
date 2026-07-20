@@ -1,6 +1,11 @@
 import { spawn, type ChildProcess } from "child_process";
 import readline from "readline";
 import { config } from "../config.js";
+import { EventCollector, newTrace, type ClaudeRunTrace } from "./trace.js";
+import { classifyError, ClaudeError } from "./errors.js";
+import { TraceLogger } from "./trace-logger.js";
+import { withRetry, policyFromEnv } from "./retry.js";
+import { buildRecord, recordInvocation } from "../metrics/sink.js";
 
 // Track all spawned claude children so we can kill them on process exit,
 // preventing orphaned claude.exe processes when the scheduler is terminated.
@@ -93,16 +98,41 @@ function handleStreamEvent(agent: string, evt: any, seen: { count: number }): vo
   }
 }
 
+export interface SpawnClaudeOptions {
+  /** 关联的 scheduler job id（写入 trace 目录名，便于按 job 取证） */
+  jobId?: string;
+  /** 关联的 WIT task id（写入 trace，便于跨表查询） */
+  taskId?: string;
+  /** 循环迭代号（写入 trace 文件名 <agent>-<iter>.jsonl） */
+  iteration?: number;
+}
+
 /**
  * Spawn a Claude Code CLI agent, pipe the prompt via stdin, and stream back
  * the final assistant text. Keeps idle + wall-clock watchdogs and guarantees
  * the child is killed & de-registered on any exit path.
+ *
+ * 失败时抛出 ClaudeError（带 category/tracePath/上游错误文本），而不是
+ * 裸 Error。agent-loop 据此分类处理（重试/瘦身/fail）。
+ *
+ * 这是单次执行（不含重试）。外部入口 spawnClaude 通过 withRetry 包装：
+ * transient/unknown 类错误自动指数退避重试，不消耗 agent-loop 的 iteration 预算。
+ *
+ * 返回 OnceResult（含 result 字符串、完整 trace、trace 文件路径），便于
+ * 外层 spawnClaude 把 trace 写入 metrics 表。
  */
-export async function spawnClaude(
+export interface OnceResult {
+  result: string;
+  trace: ClaudeRunTrace;
+  traceFilePath: string;
+}
+
+async function spawnClaudeOnce(
   agent: string,
   prompt: string,
   cwd: string,
-): Promise<string> {
+  options: SpawnClaudeOptions = {},
+): Promise<OnceResult> {
   // Strategy: shell:true is required on Windows for .cmd files (npm global CLIs).
   // To avoid shell mangling long prompts, we do NOT pass the prompt as a CLI arg.
   // Instead we omit -p and pipe the prompt via stdin; claude --print reads stdin
@@ -138,6 +168,22 @@ export async function spawnClaude(
       ? config.claude.developerMaxTimeoutMin
       : config.claude.maxTimeoutMin) * 60_000;
 
+  // Trace collector + logger：事件归集用于错误分类与事后取证
+  const trace: ClaudeRunTrace = newTrace({
+    agent,
+    cwd,
+    args,
+    jobId: options.jobId,
+    taskId: options.taskId,
+    iteration: options.iteration,
+  });
+  const collector = new EventCollector(trace);
+  const traceLogger = new TraceLogger({
+    jobId: options.jobId,
+    agent,
+    iteration: options.iteration,
+  });
+
   return new Promise((resolve, reject) => {
     const child = spawn(config.claude.command, args, {
       cwd,
@@ -149,9 +195,7 @@ export async function spawnClaude(
     spawnedChildren.add(child);
     const startTime = Date.now();
     let lastActivity = Date.now();
-    let finalResult = "";  // final assistant text, captured from the result event
     let fallbackText = ""; // accumulated assistant text, used if no result event
-    let stderr = "";
     let settled = false;
     const seen = { count: 0 };
 
@@ -170,6 +214,14 @@ export async function spawnClaude(
       const elapsedMin = Math.round((Date.now() - startTime) / 60_000);
       const idleSec = Math.round((Date.now() - lastActivity) / 1000);
       console.log(`[claude] ${agent} 运行中: 已 ${elapsedMin} 分钟, 距上次活动 ${idleSec} 秒, 已收到 ${seen.count} 个事件`);
+      collector.recordHeartbeat(elapsedMin, idleSec);
+      traceLogger.append({
+        type: "heartbeat",
+        elapsedMin,
+        idleSec,
+        events: seen.count,
+        at: new Date().toISOString(),
+      });
     }, 120_000);
 
     // Idle watchdog: kill if no stream events for idleTimeoutMs.
@@ -178,13 +230,21 @@ export async function spawnClaude(
         const idleMin = Math.round((Date.now() - lastActivity) / 60_000);
         console.error(`[claude] ${agent} 空闲 ${idleMin} 分钟无输出，判定卡死，终止子进程`);
         killChild(child);
-        finish(() =>
-          reject(
-            new Error(
-              `${agent} 子进程空闲超过 ${config.claude.idleTimeoutMin} 分钟无输出（疑似执行了阻塞型调用，如 dev server / watch）`,
-            ),
-          ),
-        );
+        // watchdog 触发：先 finalize trace 落盘，再构造错误（让分类器识别为 watchdog）
+        const finalTrace = collector.finalize(null);
+        traceLogger.writeSummary(finalTrace);
+        traceLogger.close();
+        const watchdogMsg =
+          `${agent} 子进程空闲超过 ${config.claude.idleTimeoutMin} 分钟无输出` +
+          `（疑似执行了阻塞型调用，如 dev server / watch）`;
+        const err = classifyError({
+          message: watchdogMsg,
+          trace: finalTrace,
+          exitCode: null,
+          traceFilePath: traceLogger.filePath,
+        });
+        err._trace = finalTrace;
+        finish(() => reject(err));
       }
     }, 10_000);
 
@@ -194,12 +254,21 @@ export async function spawnClaude(
         const runMin = Math.round((Date.now() - startTime) / 60_000);
         console.error(`[claude] ${agent} 运行 ${runMin} 分钟达到墙钟上限，终止子进程`);
         killChild(child);
+        const finalTrace = collector.finalize(null);
+        traceLogger.writeSummary(finalTrace);
+        traceLogger.close();
         const capMin = implementationAgent
           ? config.claude.developerMaxTimeoutMin
           : config.claude.maxTimeoutMin;
-        finish(() =>
-          reject(new Error(`${agent} 子进程运行超过 ${capMin} 分钟墙钟上限`)),
-        );
+        const wallClockMsg = `${agent} 子进程运行超过 ${capMin} 分钟墙钟上限`;
+        const err = classifyError({
+          message: wallClockMsg,
+          trace: finalTrace,
+          exitCode: null,
+          traceFilePath: traceLogger.filePath,
+        });
+        err._trace = finalTrace;
+        finish(() => reject(err));
       }
     }, 15_000);
 
@@ -220,9 +289,11 @@ export async function spawnClaude(
         return; // non-JSON line (stray text) — ignore
       }
       handleStreamEvent(agent, evt, seen);
-      if (evt.type === "result" && typeof evt.result === "string") {
-        finalResult = evt.result;
-      } else if (evt.type === "assistant") {
+      collector.ingest(evt);
+      traceLogger.append(evt);
+
+      // Capture fallback text from assistant events (used only if no result event)
+      if (evt.type === "assistant") {
         for (const block of evt.message?.content ?? []) {
           if (block.type === "text" && typeof block.text === "string") {
             fallbackText += block.text;
@@ -232,25 +303,145 @@ export async function spawnClaude(
     });
 
     child.stderr!.on("data", (data: Buffer) => {
-      stderr += data.toString();
+      const chunk = data.toString();
+      collector.appendStderr(chunk);
+      traceLogger.append({ type: "stderr", chunk: chunk.slice(0, 4000), at: new Date().toISOString() });
     });
 
     child.on("error", (err) => {
-      finish(() => reject(new Error(`Failed to spawn claude: ${err.message}`)));
+      const finalTrace = collector.finalize(null);
+      traceLogger.writeSummary(finalTrace);
+      traceLogger.close();
+      finish(() => {
+        // spawn 失败（ENOENT 等）— 进程级故障，归类 transient
+        const spawnErr = new ClaudeError({
+          category: "transient",
+          message: `Failed to spawn claude: ${err.message}`,
+          runId: finalTrace.runId,
+          tracePath: traceLogger.filePath,
+          cause: err,
+        });
+        spawnErr._trace = finalTrace;
+        reject(spawnErr);
+      });
     });
 
     child.on("close", (code) => {
+      const finalTrace = collector.finalize(code);
+      traceLogger.writeSummary(finalTrace);
+      traceLogger.close();
+
       finish(() => {
-        if (code === 0) {
-          resolve((finalResult || fallbackText).trim());
-        } else {
-          reject(
-            new Error(
-              `claude --agent ${agent} exited with code ${code}\nstderr: ${stderr}`,
-            ),
-          );
+        if (code === 0 && finalTrace.resultEvent && !finalTrace.resultEvent.isError) {
+          const result = finalTrace.resultEvent.result || fallbackText;
+          resolve({
+            result: result.trim(),
+            trace: finalTrace,
+            traceFilePath: traceLogger.filePath,
+          });
+          return;
         }
+
+        // 失败：构造带分类的错误对象
+        const baseMsg = `claude --agent ${agent} exited with code ${code}`;
+        const err = classifyError({
+          message: baseMsg,
+          trace: finalTrace,
+          exitCode: code,
+          traceFilePath: traceLogger.filePath,
+        });
+        err._trace = finalTrace;
+        reject(err);
       });
     });
   });
+}
+
+// 导出 ClaudeError 便于上层 catch 类型判断
+export { ClaudeError } from "./errors.js";
+export type { ClaudeErrorCategory } from "./errors.js";
+
+/**
+ * 带重试的 spawnClaude 入口（agent-loop 实际调用的 API）。
+ *
+ * 重试语义：
+ * - transient（429/503/529/overloaded/进程级故障）→ 指数退避重试
+ * - unknown → 给一次重试机会（可能是冷启动瞬时问题）
+ * - permanent/business/watchdog → 直接抛出（重试无意义，烧 token）
+ *
+ * 重试在 runner 层做，不消耗 agent-loop 的 iteration 预算——意味着上游
+ * 过载被吸收后，loop 仍能正常继续，不会因瞬时故障而提前 fail。
+ *
+ * 重试策略可通过环境变量覆盖（见 retry.ts:policyFromEnv）。
+ *
+ * 每次 attempt（无论成功失败）都会把 trace 写入 claude_invocation 表，
+ * 用于事后取证和 token/cost 聚合分析。
+ */
+export async function spawnClaude(
+  agent: string,
+  prompt: string,
+  cwd: string,
+  options: SpawnClaudeOptions = {},
+): Promise<string> {
+  const policy = policyFromEnv();
+
+  let lastResult: OnceResult | null = null;
+  let lastError: ClaudeError | null = null;
+
+  try {
+    const outcome = await withRetry(
+      async (attempt) => {
+        if (attempt > 0) {
+          console.log(
+            `[claude] ${agent} 第 ${attempt + 1}/${policy.maxAttempts} 次尝试（重试）`,
+          );
+        }
+        const r = await spawnClaudeOnce(agent, prompt, cwd, options);
+        lastResult = r;
+        return r;
+      },
+      policy,
+      ({ error, nextAttempt, backoffMs }) => {
+        console.warn(
+          `[claude] ${agent} 调用失败 [${error.category}]，${Math.round(backoffMs / 1000)}s 后重试（${nextAttempt + 1}/${policy.maxAttempts}）`,
+        );
+      },
+    );
+
+    // 成功（含重试后成功）：写 metrics
+    const finalTrace = outcome.result.trace;
+    await recordInvocation(
+      buildRecord({
+        trace: finalTrace,
+        attemptCount: outcome.attempts.length,
+        error: null,
+        traceFilePath: outcome.result.traceFilePath,
+      }),
+    );
+
+    return outcome.result.result;
+  } catch (err) {
+    if (err instanceof ClaudeError) {
+      const trace = (err._trace as ClaudeRunTrace | undefined) ?? null;
+      if (trace) {
+        // 失败也写 metrics：用最后一次 attempt 的 trace
+        const attemptCount = err.retryHistory.length + 1;
+        try {
+          await recordInvocation(
+            buildRecord({
+              trace,
+              attemptCount,
+              error: err,
+              traceFilePath: err.tracePath,
+            }),
+          );
+        } catch (metricsErr) {
+          console.warn(
+            `[metrics] 失败时写入 metrics 异常（忽略）: ${metricsErr instanceof Error ? metricsErr.message : metricsErr}`,
+          );
+        }
+      }
+    }
+    throw err;
+  }
 }
