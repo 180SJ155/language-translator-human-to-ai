@@ -18,7 +18,7 @@
 
 import OpenAI from "openai";
 import {db} from "@/lib/db";
-import {chatSessions, chatMessages} from "@/lib/db/schema";
+import {chatSessions, chatMessages, agents} from "@/lib/db/schema";
 import {and, asc, eq, lte, desc, not} from "drizzle-orm";
 import {getTextClient} from "@/lib/ai/providers";
 import {buildChatContext, renderChatContext} from "./context";
@@ -180,14 +180,37 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
   });
   const ctxText = renderChatContext(ctx.sections);
 
-  // 解析激活的 skill 列表
-  const skillMeta = (session.metadata as {skillIds?: string[]} | null) ?? null;
+  // 解析 agent（绑定时优先于 session.metadata.skillIds）
+  let agentSystemPrompt: string | null = null;
+  let agentSkillIds: string[] | null = null;
+  let agentMaxToolRounds = MAX_TOOL_ROUNDS;
+  if (session.agentId) {
+    const [agent] = await db
+      .select()
+      .from(agents)
+      .where(eq(agents.id, session.agentId))
+      .limit(1);
+    if (agent) {
+      agentSystemPrompt = agent.systemPrompt || null;
+      agentSkillIds = Array.isArray((agent.skillIds as unknown) as string[])
+        ? ((agent.skillIds as unknown) as string[])
+        : null;
+      if (typeof agent.maxToolRounds === "number" && agent.maxToolRounds > 0) {
+        agentMaxToolRounds = agent.maxToolRounds;
+      }
+    }
+  }
+
+  // 解析激活的 skill 列表：agent.skillIds 优先；否则回退到 session.metadata.skillIds
+  const fallbackMeta = (session.metadata as {skillIds?: string[]} | null) ?? null;
+  const skillMeta = agentSkillIds ? {skillIds: agentSkillIds} : fallbackMeta;
   const activeSkills = listActiveSkills(skillMeta);
   const useReAct = activeSkills.length > 0;
 
+  const baseSystem = agentSystemPrompt || SYSTEM_PROMPT_BASE;
   const systemPrompt = useReAct
-    ? `${SYSTEM_PROMPT_BASE}${REACT_SUFFIX}${ctxText ? `\n\n${ctxText}` : ""}`
-    : `${SYSTEM_PROMPT_BASE}${ctxText ? `\n\n${ctxText}` : ""}`;
+    ? `${baseSystem}${REACT_SUFFIX}${ctxText ? `\n\n${ctxText}` : ""}`
+    : `${baseSystem}${ctxText ? `\n\n${ctxText}` : ""}`;
 
   // 加载历史（剔除本轮要发的 user 消息）
   const history = await loadHistory(session.id);
@@ -221,7 +244,7 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
       const tools = buildToolDefs(activeSkills);
       const skillByName = new Map(activeSkills.map((s) => [s.name, s]));
 
-      outer: for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      outer: for (let round = 0; round < agentMaxToolRounds; round++) {
         const stream = await client.chat.completions.create({
           model,
           messages,

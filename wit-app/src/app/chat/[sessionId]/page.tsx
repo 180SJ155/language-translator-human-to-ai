@@ -13,8 +13,17 @@ import {
   Wrench,
   ChevronDown,
   X,
+  Bot,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+
+interface AgentSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  isBuiltin: boolean;
+  skillIds: string[] | null;
+}
 
 interface SkillSummary {
   id: string;
@@ -36,6 +45,7 @@ interface ChatSession {
   title: string;
   projectId: string | null;
   requirementId: string | null;
+  agentId: string | null;
   metadata: Record<string, unknown>;
   createdAt: string;
   updatedAt: string;
@@ -133,7 +143,9 @@ export default function ChatSessionPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [agentMenuOpen, setAgentMenuOpen] = useState(false);
   const [availableSkills, setAvailableSkills] = useState<SkillSummary[]>([]);
+  const [availableAgents, setAvailableAgents] = useState<AgentSummary[]>([]);
 
   const activeSkillIds: string[] = Array.isArray(
     (session?.metadata as {skillIds?: unknown} | null)?.skillIds,
@@ -179,12 +191,31 @@ export default function ChatSessionPage() {
   }, [messages, streamingText]);
 
   useEffect(() => {
-    // 拉取可用 skill 列表
+    // 拉取可用 skill 与 agent 列表
     fetch("/api/skills?enabled=true")
       .then((r) => r.json())
       .then((rows: SkillSummary[]) => setAvailableSkills(rows))
       .catch(() => setAvailableSkills([]));
+    fetch("/api/agents")
+      .then((r) => r.json())
+      .then((rows: AgentSummary[]) => setAvailableAgents(rows))
+      .catch(() => setAvailableAgents([]));
   }, []);
+
+  async function selectAgent(agentId: string | null) {
+    if (!session) return;
+    setSession({...session, agentId});
+    setAgentMenuOpen(false);
+    await fetch(`/api/chat/sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({agentId}),
+    });
+  }
+
+  const currentAgent = availableAgents.find(
+    (a) => a.id === (session?.agentId as string | null),
+  );
 
   async function toggleSkill(skillId: string) {
     if (!session) return;
@@ -405,6 +436,67 @@ export default function ChatSessionPage() {
             </div>
           </div>
           <div className="flex items-center gap-1">
+            <div className="relative">
+              <button
+                onClick={() => setAgentMenuOpen((v) => !v)}
+                className="flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-slate-600 hover:bg-slate-100"
+                title="切换 Agent"
+              >
+                <Bot className="h-3.5 w-3.5 text-violet-600" />
+                {currentAgent ? (
+                  <span className="max-w-32 truncate">{currentAgent.name}</span>
+                ) : (
+                  <span className="text-slate-500">默认</span>
+                )}
+                <ChevronDown className="h-3 w-3 text-slate-400" />
+              </button>
+              {agentMenuOpen && (
+                <div className="absolute right-0 top-8 z-30 max-h-80 w-56 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                  <button
+                    onClick={() => selectAgent(null)}
+                    className={cn(
+                      "block w-full px-3 py-1.5 text-left text-[12px] hover:bg-slate-50",
+                      !session.agentId && "bg-violet-50 text-violet-700",
+                    )}
+                  >
+                    默认（无 Agent）
+                  </button>
+                  <div className="my-1 border-t border-slate-100" />
+                  {availableAgents.map((a) => (
+                    <button
+                      key={a.id}
+                      onClick={() => selectAgent(a.id)}
+                      className={cn(
+                        "block w-full px-3 py-1.5 text-left text-[12px] hover:bg-slate-50",
+                        session.agentId === a.id && "bg-violet-50 text-violet-700",
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate">{a.name}</span>
+                        {a.isBuiltin && (
+                          <span className="rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-500">
+                            内置
+                          </span>
+                        )}
+                      </div>
+                      {a.description && (
+                        <div className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                          {a.description}
+                        </div>
+                      )}
+                    </button>
+                  ))}
+                  <div className="my-1 border-t border-slate-100" />
+                  <a
+                    href="/agents"
+                    target="_blank"
+                    className="block px-3 py-1.5 text-[12px] text-blue-600 hover:bg-blue-50"
+                  >
+                    管理 Agent →
+                  </a>
+                </div>
+              )}
+            </div>
             <button
               onClick={() => setSkillsOpen((v) => !v)}
               className={cn(

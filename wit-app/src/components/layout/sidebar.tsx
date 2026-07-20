@@ -16,6 +16,8 @@ import {
   Activity,
   BookOpen,
   MessageCircle,
+  Bot,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -51,6 +53,13 @@ const navSections: {title: string; items: NavItem[]}[] = [
     items: [
       {label: "知识库", href: "/knowledge", icon: BookOpen},
       {label: "调度中心", href: "/scheduler", icon: Activity},
+    ],
+  },
+  {
+    title: "AI 资产",
+    items: [
+      {label: "Agent 管理", href: "/agents", icon: Bot},
+      {label: "Skill 市场", href: "/skills", icon: Wrench},
     ],
   },
   {

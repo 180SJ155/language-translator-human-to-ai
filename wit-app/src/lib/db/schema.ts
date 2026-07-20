@@ -6,6 +6,7 @@ import {
   jsonb,
   pgEnum,
   integer,
+  real,
   boolean,
   index,
   uniqueIndex,
@@ -403,6 +404,41 @@ export const skills = pgTable(
   (table) => [
     index("skills_kind_idx").on(table.kind),
     index("skills_enabled_idx").on(table.isEnabled),
+  ],
+);
+
+// ── Agents (P2) ───────────────────────────────────────
+// chat_sessions.agent_id 软挂载到这里。seed 3 个内置 agent（通用助手 / 源码问答 / 业务分析师）。
+
+export const agentKindEnum = pgEnum("agent_kind", ["builtin", "custom"]);
+
+export const agents = pgTable(
+  "agents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    description: text("description"),
+    kind: agentKindEnum("kind").default("custom").notNull(),
+    systemPrompt: text("system_prompt").default("").notNull(),
+    modelProvider: text("model_provider").default("deepseek").notNull(),
+    modelName: text("model_name"),
+    temperature: real("temperature").default(0.5),
+    skillIds: jsonb("skill_ids").default([]).notNull(),
+    maxToolRounds: integer("max_tool_rounds").default(8),
+    isBuiltin: boolean("is_builtin").default(false).notNull(),
+    creatorId: uuid("creator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("agents_creator_idx").on(table.creatorId),
+    index("agents_builtin_idx").on(table.isBuiltin),
   ],
 );
 
@@ -1213,3 +1249,5 @@ export type ChatMessage = typeof chatMessages.$inferSelect;
 export type NewChatMessage = typeof chatMessages.$inferInsert;
 export type Skill = typeof skills.$inferSelect;
 export type NewSkill = typeof skills.$inferInsert;
+export type Agent = typeof agents.$inferSelect;
+export type NewAgent = typeof agents.$inferInsert;
