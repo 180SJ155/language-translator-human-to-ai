@@ -444,6 +444,60 @@ export const agents = pgTable(
 
 // ── Knowledge Base ────────────────────────────────────
 
+// ── Prototypes (P3) ───────────────────────────────────
+// AI 生成的单文件原型，通过 /preview/[id]?token=... 公开渲染（iframe sandbox="allow-scripts"）。
+
+export const prototypeFrameworkEnum = pgEnum("prototype_framework", [
+  "html",
+  "react-standalone",
+]);
+
+export const prototypeStatusEnum = pgEnum("prototype_status", [
+  "pending",
+  "generating",
+  "ready",
+  "error",
+]);
+
+export const prototypes = pgTable(
+  "prototypes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id").references(() => chatSessions.id, {
+      onDelete: "cascade",
+    }),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "set null",
+    }),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").default("未命名原型").notNull(),
+    description: text("description"),
+    framework: prototypeFrameworkEnum("framework").default("html").notNull(),
+    source: text("source").default("").notNull(),
+    previewToken: text("preview_token").notNull(),
+    status: prototypeStatusEnum("status").default("pending").notNull(),
+    error: text("error"),
+    version: integer("version").default(1).notNull(),
+    creatorId: uuid("creator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("prototypes_session_idx").on(table.sessionId),
+    index("prototypes_project_idx").on(table.projectId),
+    index("prototypes_creator_idx").on(table.creatorId),
+    uniqueIndex("prototypes_preview_token_uniq").on(table.previewToken),
+  ],
+);
+
 export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
   "code_pattern",
   "business_rule",
@@ -1251,3 +1305,5 @@ export type Skill = typeof skills.$inferSelect;
 export type NewSkill = typeof skills.$inferInsert;
 export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
+export type Prototype = typeof prototypes.$inferSelect;
+export type NewPrototype = typeof prototypes.$inferInsert;

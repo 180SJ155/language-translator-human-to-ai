@@ -16,20 +16,23 @@ config({path: ".env.local"});
 config();
 
 import type {AnalysisJobData} from "@/lib/queue/analysis-queue";
+import type {PrototypeJobData} from "@/lib/queue/prototype-queue";
 
 async function main() {
   const {Worker} = await import("bullmq");
   const {ANALYSIS_QUEUE_NAME} = await import("@/lib/queue/analysis-queue");
+  const {PROTOTYPE_QUEUE_NAME} = await import("@/lib/queue/prototype-queue");
   const {createRedisConnection} = await import("@/lib/queue/redis");
   const {runRequirementAnalysis} = await import("@/lib/analysis/run-analysis");
+  const {runPrototypeGeneration} = await import("@/lib/prototype/generate");
 
   const connection = createRedisConnection();
 
-  const worker = new Worker<AnalysisJobData>(
+  const analysisWorker = new Worker<AnalysisJobData>(
     ANALYSIS_QUEUE_NAME,
     async (job) => {
       console.log(
-        `[worker] processing job ${job.id} requirement=${job.data.requirementId}`,
+        `[worker] processing analysis job ${job.id} requirement=${job.data.requirementId}`,
       );
       return runRequirementAnalysis(job.data.requirementId, (p) =>
         job.updateProgress(p),
@@ -38,23 +41,41 @@ async function main() {
     {connection, concurrency: 2},
   );
 
-  worker.on("completed", (job) => {
-    console.log(`[worker] job ${job.id} completed`);
-  });
+  const prototypeWorker = new Worker<PrototypeJobData>(
+    PROTOTYPE_QUEUE_NAME,
+    async (job) => {
+      console.log(
+        `[worker] processing prototype job ${job.id} prototype=${job.data.prototypeId}`,
+      );
+      return runPrototypeGeneration(job.data.prototypeId);
+    },
+    {connection, concurrency: 1},
+  );
 
-  worker.on("failed", (job, err) => {
-    console.error(`[worker] job ${job?.id} failed:`, err);
-  });
+  const handleCompleted = (label: string) => (job: {id?: string}) =>
+    console.log(`[worker] ${label} job ${job.id} completed`);
+  const handleFailed =
+    (label: string) => (job: {id?: string} | undefined, err: Error) =>
+      console.error(`[worker] ${label} job ${job?.id} failed:`, err);
+  const handleError = (label: string) => (err: Error) =>
+    console.error(`[worker] ${label} error:`, err);
 
-  worker.on("error", (err) => {
-    console.error("[worker] error:", err);
-  });
+  analysisWorker.on("completed", handleCompleted("analysis"));
+  analysisWorker.on("failed", handleFailed("analysis"));
+  analysisWorker.on("error", handleError("analysis"));
 
-  console.log(`[worker] listening on queue "${ANALYSIS_QUEUE_NAME}"`);
+  prototypeWorker.on("completed", handleCompleted("prototype"));
+  prototypeWorker.on("failed", handleFailed("prototype"));
+  prototypeWorker.on("error", handleError("prototype"));
+
+  console.log(
+    `[worker] listening on queues: "${ANALYSIS_QUEUE_NAME}", "${PROTOTYPE_QUEUE_NAME}"`,
+  );
 
   const shutdown = async () => {
     console.log("[worker] shutting down...");
-    await worker.close();
+    await analysisWorker.close();
+    await prototypeWorker.close();
     await connection.quit();
     process.exit(0);
   };

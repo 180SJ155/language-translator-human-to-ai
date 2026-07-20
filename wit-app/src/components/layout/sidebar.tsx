@@ -18,6 +18,7 @@ import {
   MessageCircle,
   Bot,
   Wrench,
+  LayoutTemplate,
   type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -60,6 +61,7 @@ const navSections: {title: string; items: NavItem[]}[] = [
     items: [
       {label: "Agent 管理", href: "/agents", icon: Bot},
       {label: "Skill 市场", href: "/skills", icon: Wrench},
+      {label: "原型库", href: "/prototypes", icon: LayoutTemplate},
     ],
   },
   {
