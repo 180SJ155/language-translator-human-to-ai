@@ -21,6 +21,10 @@ import {
   CursorInstructions,
   type InstructionTask,
 } from "@/components/output/cursor-instructions";
+import {
+  ConsistencyReportView,
+  type ConsistencyReportData,
+} from "@/components/output/consistency-report";
 import {Button} from "@/components/ui/button";
 
 type TabType = "summary" | "instructions";
@@ -39,6 +43,7 @@ interface OutputData {
   riskDescription: string;
   businessSummary: string;
   tasks: InstructionTask[];
+  consistencyReport: ConsistencyReportData | null;
   confirmed: boolean;
   attachments: Attachment[];
 }
@@ -86,7 +91,14 @@ export default function OutputPage() {
       });
       const json = await res.json();
       setData((prev) =>
-        prev ? {...prev, tasks: json.tasks, confirmed: true} : prev,
+        prev
+          ? {
+              ...prev,
+              tasks: json.tasks,
+              consistencyReport: json.consistencyReport ?? null,
+              confirmed: true,
+            }
+          : prev,
       );
       setConfirmed(true);
       setShowConfirmDialog(false);
@@ -379,6 +391,11 @@ export default function OutputPage() {
             <>
               {confirmed ? (
                 <>
+                  {data.consistencyReport && (
+                    <div className="mb-4">
+                      <ConsistencyReportView report={data.consistencyReport} />
+                    </div>
+                  )}
                   <CursorInstructions tasks={data.tasks} />
                   <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
                     <Button

@@ -50,10 +50,12 @@ export async function GET(
     tagColor?: string;
     content: string;
   }[] = [];
+  let consistencyReport: unknown = null;
   if (output.cursorInstructions) {
     try {
       const parsed = JSON.parse(output.cursorInstructions);
       tasks = parsed.tasks || [];
+      consistencyReport = parsed.consistencyReport ?? null;
     } catch {
       tasks = [];
     }
@@ -72,6 +74,7 @@ export async function GET(
     riskDescription,
     businessSummary: output.businessSummary || "",
     tasks,
+    consistencyReport,
     confirmed: !!output.confirmedAt,
     attachments: attachments.map((a) => ({
       id: a.id,

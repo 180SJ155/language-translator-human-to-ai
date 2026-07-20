@@ -11,7 +11,12 @@ import {
 } from "@/lib/db/schema";
 import {eq, desc, and, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
-import {compilePrompt, type TeamMemberProfile} from "@/lib/ai/prompts";
+import {
+  compilePrompt,
+  consistencyPrompt,
+  type TeamMemberProfile,
+  type ConsistencyReport,
+} from "@/lib/ai/prompts";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
 import {searchCode} from "@/lib/repo/code-search";
 
@@ -269,5 +274,60 @@ export async function POST(
     .set({status: "compiled", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
-  return NextResponse.json({tasks: normalizedTasks});
+  // 一致性校验：比对生成 tasks 与业务确认单，输出差异报告
+  // 失败不阻断 compile 主流程，前端展示 warn 后由用户决定是否继续
+  let consistencyReport: ConsistencyReport | null = null;
+  try {
+    const reviewSys = consistencyPrompt(
+      output.businessSummary,
+      normalizedTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        content: t.content,
+        acceptanceCriteria: t.acceptanceCriteria,
+      })),
+    );
+    const reviewRes = await chat([
+      {role: "system", content: reviewSys},
+      {role: "user", content: "请出具一致性报告。"},
+    ]);
+
+    const stripped = reviewRes
+      .replace(/^```(?:json)?\s*/m, "")
+      .replace(/\s*```\s*$/m, "")
+      .trim();
+    const match = stripped.match(/\{[\s\S]*\}/);
+    if (match) {
+      const parsed = JSON.parse(match[0]) as Partial<ConsistencyReport>;
+      if (parsed && typeof parsed === "object") {
+        consistencyReport = {
+          overall: parsed.overall === "pass" || parsed.overall === "warn" || parsed.overall === "fail"
+            ? parsed.overall
+            : "warn",
+          score: typeof parsed.score === "number" ? parsed.score : 0,
+          covered: Array.isArray(parsed.covered) ? parsed.covered : [],
+          uncovered: Array.isArray(parsed.uncovered) ? parsed.uncovered : [],
+          issues: Array.isArray(parsed.issues) ? parsed.issues : [],
+          summary: typeof parsed.summary === "string" ? parsed.summary : "",
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("[compile] consistency check failed (non-blocking):", err);
+  }
+
+  // 把一致性报告随 cursorInstructions 一起持久化，避免输出页二次调用 AI
+  if (consistencyReport) {
+    await db
+      .update(outputs)
+      .set({
+        cursorInstructions: JSON.stringify({
+          tasks: normalizedTasks,
+          consistencyReport,
+        }),
+      })
+      .where(eq(outputs.id, output.id));
+  }
+
+  return NextResponse.json({tasks: normalizedTasks, consistencyReport});
 }

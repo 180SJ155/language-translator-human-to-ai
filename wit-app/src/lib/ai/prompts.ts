@@ -255,24 +255,73 @@ ${conversationSection}
 ${businessLogic}
 
 ## 输出要求
-生成一份 Markdown 格式的业务确认单，包含：
-1. **功能概述**：一段话总结整体功能
-2. **各功能模块**：每个模块用 h3 标题，下面用列表列出关键规则
-3. **涉及模块/文件**：结合「项目结构化认知」与「已有代码参考」，指出本需求会触及哪些真实模块、文件或接口（无依据则写“待定位”，不得臆造）
-4. **数据流影响**：说明本需求对现有数据流/接口的影响（新增、修改、复用）
-5. **技术约束**：路由、组件、存储方式等技术相关决策
-6. **验收要点**：3-6 条可人工验证的关键验收项
-7. **待确认项**（如有）：将业务逻辑中标注为 [AI推断] 且未经用户确认的内容，单独列为「待确认」项
+生成一份 **Markdown 格式** 的业务确认单，采用「需求（Requirement）+ 场景（Scenario）」结构（BDD 风格），便于人类阅读与后续一致性校验。
 
-## 确认单生成原则
+### Markdown 结构（严格按此层级）
+
+\`\`\`markdown
+## 功能概述
+（一段话总结整体功能与目标）
+
+## 需求与场景
+
+### Requirement: <功能名>
+<一句话用 SHALL 句式描述该功能必须达成的目标，主语用「系统」>
+
+- **关键规则**：
+  - 规则 A（带溯源标注）
+  - 规则 B
+- **关联模块**：xxx（如无则省略此行）
+
+#### Scenario: <主流程场景名>
+- **WHEN** <触发条件>
+- **THEN** <系统行为/结果>
+- **AND** <补充约束或副作用>
+
+#### Scenario: <边界或异常场景名>
+- **WHEN** <边界/异常触发条件>
+- **THEN** <系统应如何响应>
+
+### Requirement: <下一个功能名>
+...
+
+## 涉及模块/文件
+- src/xxx/yyy.tsx（修改 / 新建 / 复用）
+- ...
+
+## 数据流影响
+（说明本需求对现有数据流/接口的影响：新增、修改、复用）
+
+## 技术约束
+（路由、组件、存储方式等技术相关决策）
+
+## 验收要点
+1. <可人工验证的关键验收项>
+2. ...
+
+## 待确认项
+- ⚠️ <[AI推断] 且未经用户明确确认的结论>
+\`\`\`
+
+### Scenario 编写规则（关键）
+1. **每条 Requirement 至少 1 个主流程 Scenario**，描述正常路径
+2. **所有澄清对话中的 edgeCase 类回答必须转化为独立的 Scenario**（边界/异常/并发/失败回滚等场景）
+3. **business 类澄清的回答**应作为关键规则列在 Requirement 下，或拆为 Scenario
+4. **techChoice 类澄清的回答**应归纳到「技术约束」章节
+5. Scenario 编号顺序：主流程 → 边界 → 异常
+6. **WHEN/THEN 必须用业务语言**，不要写代码实现细节（如「调用 useEffect」）
+7. **THEN 子句必须可观测、可验收**（描述用户能看到的结果或系统的可验证状态）
+
+### 确认单生成原则
 - 确认单中的每条规则应优先基于用户原话或有代码/知识库证据的结论
-- 「涉及模块/文件」引用的路径与符号必须来自「已有代码参考」或「项目结构化认知」中真实出现的名称
-- 如果某结论仅有 [AI推断] 标注且用户未在对话中明确确认，应在该条规则后标注「⚠️ 待确认」
+- 「涉及模块/文件」引用的路径与符号必须来自「已有代码参考」或「项目结构化认知」中真实出现的名称；如无依据则写「待定位」，禁止臆造
+- 如果某结论仅有 [AI推断] 标注且用户未在对话中明确确认，应在该条规则后标注「⚠️ 待确认」，并在「待确认项」章节汇总
 - 不得在确认单中添加任何用户未提及且无代码依据的新功能点
+- Requirement 与 Scenario 的标题用业务语言，不要直接复制源码符号
 
 ## 输出格式（严格 JSON）
 {
-  "businessSummary": "Markdown 格式的业务确认单",
+  "businessSummary": "上方 Markdown 结构的完整内容（字符串）",
   "riskLevel": "low" | "medium" | "high",
   "riskDescription": "风险提示描述"
 }`;
@@ -382,3 +431,108 @@ ${businessSummary}
 - 禁止引用「已有代码参考」和「项目基因」中不存在的文件路径、组件名、函数名
 - 禁止凭空捏造具体的代码实现细节（如具体的 CSS 类名、具体的 API 响应格式），除非这些信息在已有代码参考中明确出现`;
 }
+
+/**
+ * Step 4.5: Consistency check between compiled tasks and the confirmed business summary.
+ *
+ * 校验 compile 阶段生成的 tasks 是否覆盖、对齐了业务确认单。
+ * 输出 JSON 报告，前端在用户点击「生成任务看板」前展示，提示差异与风险。
+ */
+export interface ConsistencyIssue {
+  /** 问题严重级别：error 应阻断，warn 应提示，info 仅记录 */
+  severity: "error" | "warn" | "info";
+  /** 问题分类 */
+  type:
+    | "missingRequirement" // 确认单中的某条 Requirement/Scenario 没被任何 task 覆盖
+    | "scopeCreep" // task 实现了确认单外的功能
+    | "ungroundedReference" // task 引用了确认单/代码参考中不存在的路径或符号
+    | "brokenScenario" // 边界/异常场景未被任务覆盖
+    | "crossTaskDependency" // 任务间存在隐藏依赖却拆分了
+    | "acceptanceGap"; // 验收标准无法验证确认单的 Scenario
+  /** 一句话描述问题 */
+  message: string;
+  /** 具体位置：涉及的 task id 或 Requirement 名 */
+  location?: string;
+  /** 给出修复建议（如：合并 task-X 与 task-Y / 补充 Scenario 覆盖） */
+  suggestion?: string;
+}
+
+export interface ConsistencyReport {
+  /** 整体结论：pass=可放心推进，warn=有小问题需关注，fail=必须修复 */
+  overall: "pass" | "warn" | "fail";
+  /** 0-100，越高越一致 */
+  score: number;
+  /** 已被任务覆盖的 Requirement/Scenario 名 */
+  covered: string[];
+  /** 未被任务覆盖的 Requirement/Scenario 名 */
+  uncovered: string[];
+  /** 详细问题列表 */
+  issues: ConsistencyIssue[];
+  /** 一段话总评 */
+  summary: string;
+}
+
+export function consistencyPrompt(
+  businessSummary: string,
+  tasks: Array<{
+    id: string;
+    title: string;
+    content: string;
+    acceptanceCriteria?: string[];
+  }>,
+) {
+  const tasksBlock = tasks
+    .map((t) => {
+      const ac = t.acceptanceCriteria?.length
+        ? `\n  验收标准：\n${t.acceptanceCriteria.map((c) => `    - ${c}`).join("\n")}`
+        : "";
+      return `### Task ${t.id}: ${t.title}\n  内容摘要：\n${t.content.slice(0, 1200)}${ac}`;
+    })
+    .join("\n\n");
+
+  return `你是 WIT 的一致性审查员。你的任务是核对「业务确认单」与「已编译的开发任务」，找出两者之间的偏差。
+
+## 业务确认单（已确认）
+${businessSummary}
+
+## 已编译的开发任务
+${tasksBlock}
+
+## 你的审查流程
+1. **提取确认单中的所有 Requirement 与 Scenario**，建立清单
+2. **逐条核对**每个 Requirement/Scenario 是否被某个 task 的操作步骤覆盖
+3. **检查 scope creep**：task 是否实现了确认单之外的功能
+4. **检查引用接地**：task 中的文件路径、组件名、函数名是否能从确认单的「涉及模块/文件」或任务上下文中找到依据
+5. **检查边界场景**：确认单中的 edgeCase 类 Scenario 是否被 task 的步骤或验收标准覆盖
+6. **检查拆分合理性**：是否存在被拆开但实际有依赖的 task
+
+## 输出格式（严格 JSON，不要 markdown 包裹）
+{
+  "overall": "pass" | "warn" | "fail",
+  "score": 0-100,
+  "covered": ["Requirement: xxx", "Scenario: yyy"],
+  "uncovered": ["Scenario: zzz"],
+  "issues": [
+    {
+      "severity": "error" | "warn" | "info",
+      "type": "missingRequirement" | "scopeCreep" | "ungroundedReference" | "brokenScenario" | "crossTaskDependency" | "acceptanceGap",
+      "message": "具体问题描述",
+      "location": "task-1 / Requirement: xxx",
+      "suggestion": "修复建议"
+    }
+  ],
+  "summary": "一段话总评"
+}
+
+## 判定规则
+- **pass**：所有 Requirement/Scenario 均被覆盖，无 error 级问题，score ≥ 85
+- **warn**：存在 info 或 warn 级问题，或 score 在 60-84
+- **fail**：存在 error 级问题（missingRequirement / scopeCreep / ungroundedReference），或 score < 60
+
+## 注意事项
+1. **保守判定**：如果某条 Scenario 看似被覆盖但措辞模糊，倾向标为 warn 而非 pass
+2. **不要复述原文**：message 用简短业务语言描述差异，不要复制长段落
+3. **suggestion 必须可执行**：写「合并 task-1 与 task-2」「在 task-3 步骤中补充 xxx 场景处理」，不要写「请检查」「请确认」
+4. **covered/uncovered 用确认单中的标题原文**，让前端能高亮定位`;
+}
+

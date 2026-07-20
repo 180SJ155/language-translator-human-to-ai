@@ -4,6 +4,7 @@ import {
   clarifyPrompt,
   summaryPrompt,
   compilePrompt,
+  consistencyPrompt,
 } from "@/lib/ai/prompts";
 
 describe("analyzePrompt", () => {
@@ -108,6 +109,27 @@ describe("summaryPrompt", () => {
     expect(prompt).toContain("riskLevel");
     expect(prompt).toContain("businessSummary");
   });
+
+  it("asks for BDD Requirement + Scenario Markdown structure", () => {
+    const prompt = summaryPrompt("", {name: "T", techStack: []});
+    expect(prompt).toContain("### Requirement:");
+    expect(prompt).toContain("#### Scenario:");
+    expect(prompt).toContain("SHALL");
+    expect(prompt).toContain("**WHEN**");
+    expect(prompt).toContain("**THEN**");
+  });
+
+  it("asks AI to convert edgeCase answers into Scenarios", () => {
+    const prompt = summaryPrompt("", {name: "T", techStack: []});
+    expect(prompt).toContain("edgeCase");
+    expect(prompt).toMatch(/边界.*Scenario|Scenario.*边界/);
+  });
+
+  it("keeps the output as Markdown (not raw JSON)", () => {
+    const prompt = summaryPrompt("", {name: "T", techStack: []});
+    expect(prompt).toContain("Markdown 格式");
+    expect(prompt).toContain("businessSummary");
+  });
 });
 
 describe("compilePrompt", () => {
@@ -127,5 +149,54 @@ describe("compilePrompt", () => {
     expect(prompt).toContain("tasks");
     expect(prompt).toContain("content");
     expect(prompt).toContain("title");
+  });
+});
+
+describe("consistencyPrompt", () => {
+  const sampleTasks = [
+    {
+      id: "task-1",
+      title: "Task 1: 登录页",
+      content: "新建 src/app/login.tsx ...",
+      acceptanceCriteria: ["登录页可访问", "表单可提交"],
+    },
+  ];
+
+  it("includes both the business summary and task list", () => {
+    const prompt = consistencyPrompt(
+      "### Requirement: 登录\n系统 SHALL ...",
+      sampleTasks,
+    );
+    expect(prompt).toContain("### Requirement: 登录");
+    expect(prompt).toContain("Task 1: 登录页");
+    expect(prompt).toContain("新建 src/app/login.tsx");
+    expect(prompt).toContain("登录页可访问");
+  });
+
+  it("requests structured JSON report with overall/score/issues", () => {
+    const prompt = consistencyPrompt("summary", sampleTasks);
+    expect(prompt).toContain('"overall"');
+    expect(prompt).toContain('"score"');
+    expect(prompt).toContain('"covered"');
+    expect(prompt).toContain('"uncovered"');
+    expect(prompt).toContain('"issues"');
+    expect(prompt).toContain('"summary"');
+  });
+
+  it("enumerates all consistency issue types", () => {
+    const prompt = consistencyPrompt("summary", sampleTasks);
+    expect(prompt).toContain("missingRequirement");
+    expect(prompt).toContain("scopeCreep");
+    expect(prompt).toContain("ungroundedReference");
+    expect(prompt).toContain("brokenScenario");
+    expect(prompt).toContain("crossTaskDependency");
+    expect(prompt).toContain("acceptanceGap");
+  });
+
+  it("defines pass/warn/fail thresholds based on score", () => {
+    const prompt = consistencyPrompt("summary", sampleTasks);
+    expect(prompt).toContain("score ≥ 85");
+    expect(prompt).toContain("60-84");
+    expect(prompt).toContain("score < 60");
   });
 });
