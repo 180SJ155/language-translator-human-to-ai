@@ -127,6 +127,13 @@
       "when": 1781300800000,
       "tag": "0017_claude_invocation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1781300900000,
+      "tag": "0018_chat_sessions",
+      "breakpoints": true
     }
   ]
 }

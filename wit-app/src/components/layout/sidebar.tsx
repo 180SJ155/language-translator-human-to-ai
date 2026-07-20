@@ -15,6 +15,7 @@ import {
   Users,
   Activity,
   BookOpen,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
@@ -30,7 +31,10 @@ interface NavItem {
 const navSections: {title: string; items: NavItem[]}[] = [
   {
     title: "工作台",
-    items: [{label: "首页概览", href: "/", icon: LayoutDashboard}],
+    items: [
+      {label: "首页概览", href: "/", icon: LayoutDashboard},
+      {label: "AI 对话", href: "/chat", icon: MessageCircle},
+    ],
   },
   {
     title: "核心模块",

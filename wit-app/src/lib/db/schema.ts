@@ -294,6 +294,79 @@ export const projectAnalyses = pgTable("project_analyses", {
     .notNull(),
 });
 
+// ── 通用聊天会话（P0）────────────────────────────────────
+// 解耦 requirementId 的独立会话实体；project / requirement 均可空。
+// 与 conversations 表并行（后者仅供需求 clarify 流程，不做数据迁移）。
+
+export const chatSessionVisibilityEnum = pgEnum("chat_session_visibility", [
+  "private",
+  "shared",
+]);
+
+export const chatMessageRoleEnum = pgEnum("chat_message_role", [
+  "user",
+  "assistant",
+  "tool",
+  "system",
+]);
+
+export const chatSessions = pgTable(
+  "chat_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, {onDelete: "cascade"}),
+    projectId: uuid("project_id").references(() => projects.id, {
+      onDelete: "cascade",
+    }),
+    requirementId: uuid("requirement_id").references(() => requirements.id, {
+      onDelete: "cascade",
+    }),
+    // P2 起作为外键关联 agents 表，迁移期间不约束
+    agentId: uuid("agent_id"),
+    visibility: chatSessionVisibilityEnum("visibility").default("private").notNull(),
+    // P1+ 约定：{ skillIds: string[], contextMode: 'auto' | 'none' }
+    metadata: jsonb("metadata").default({}).notNull(),
+    lastMessageAt: timestamp("last_message_at", {withTimezone: true}),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("chat_sessions_user_id_idx").on(table.userId),
+    index("chat_sessions_project_id_idx").on(table.projectId),
+    index("chat_sessions_last_message_at_idx").on(table.lastMessageAt),
+  ],
+);
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => chatSessions.id, {onDelete: "cascade"}),
+    role: chatMessageRoleEnum("role").notNull(),
+    content: text("content").notNull(),
+    // assistant tool_calls: OpenAI tool_call 数组（含 id / name / arguments）
+    toolCalls: jsonb("tool_calls"),
+    // P0 暂时内联，P3 考虑独立 attachments 表
+    attachments: jsonb("attachments"),
+    tokensIn: integer("tokens_in").default(0).notNull(),
+    tokensOut: integer("tokens_out").default(0).notNull(),
+    error: text("error"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("chat_messages_session_created_idx").on(table.sessionId, table.createdAt)],
+);
+
 // ── Knowledge Base ────────────────────────────────────
 
 export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
@@ -1023,6 +1096,26 @@ export const versionApprovalsRelations = relations(
   }),
 );
 
+export const chatSessionsRelations = relations(chatSessions, ({one, many}) => ({
+  user: one(users, {fields: [chatSessions.userId], references: [users.id]}),
+  project: one(projects, {
+    fields: [chatSessions.projectId],
+    references: [projects.id],
+  }),
+  requirement: one(requirements, {
+    fields: [chatSessions.requirementId],
+    references: [requirements.id],
+  }),
+  messages: many(chatMessages),
+}));
+
+export const chatMessagesRelations = relations(chatMessages, ({one}) => ({
+  session: one(chatSessions, {
+    fields: [chatMessages.sessionId],
+    references: [chatSessions.id],
+  }),
+}));
+
 // ── Types ──────────────────────────────────────────────
 export type Role = typeof roles.$inferSelect;
 export type NewRole = typeof roles.$inferInsert;
@@ -1071,3 +1164,7 @@ export type VersionRequirement = typeof versionRequirements.$inferSelect;
 export type NewVersionRequirement = typeof versionRequirements.$inferInsert;
 export type VersionApproval = typeof versionApprovals.$inferSelect;
 export type NewVersionApproval = typeof versionApprovals.$inferInsert;
+export type ChatSession = typeof chatSessions.$inferSelect;
+export type NewChatSession = typeof chatSessions.$inferInsert;
+export type ChatMessage = typeof chatMessages.$inferSelect;
+export type NewChatMessage = typeof chatMessages.$inferInsert;

@@ -6,20 +6,22 @@ import {projects, userProjects, type Project} from "@/lib/db/schema";
 import {desc, eq, inArray} from "drizzle-orm";
 
 // GET /api/projects — list projects isolated by user
-export async function GET() {
+//   ?lite=1  只返回 {id, name}（给 chat 页面的项目选择器用）
+export async function GET(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session?.user) {
     return NextResponse.json({error: "Unauthorized"}, {status: 401});
   }
 
+  const {searchParams} = new URL(request.url);
+  const lite = searchParams.get("lite") === "1";
+
   const roleName = session.user.role?.name;
   let rows: Project[];
 
-  // 超级管理员 看到所有项目
   if (roleName === "超级管理员") {
     rows = await db.select().from(projects).orderBy(desc(projects.createdAt));
   } else {
-    // 普通用户只看到自己关联的项目
     const myProjectLinks = await db
       .select({projectId: userProjects.projectId})
       .from(userProjects)
@@ -37,6 +39,9 @@ export async function GET() {
     }
   }
 
+  if (lite) {
+    return NextResponse.json(rows.map((r) => ({id: r.id, name: r.name})));
+  }
   return NextResponse.json(rows);
 }
 

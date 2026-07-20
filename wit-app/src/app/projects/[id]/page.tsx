@@ -28,6 +28,8 @@ import {
   Rocket,
   FlaskConical,
   BookOpen,
+  MessageCircle,
+  ExternalLink,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {DemoBadge} from "@/components/ui/demo-badge";
@@ -536,18 +538,29 @@ function ProjectDetailInner() {
               </p>
             )}
           </div>
-          {project.techStack?.length > 0 && (
-            <div className="flex flex-wrap justify-end gap-1.5">
-              {project.techStack.map((t, i) => (
-                <span
-                  key={i}
-                  className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-600"
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <Link
+              href={`/chat?projectId=${project.id}`}
+              className="flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-[12px] font-medium text-blue-700 hover:bg-blue-100"
+              title="在通用 AI 对话中基于此项目的代码 / 知识库提问"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              打开 AI 对话
+              <ExternalLink className="h-3 w-3 opacity-60" />
+            </Link>
+            {project.techStack?.length > 0 && (
+              <div className="flex flex-wrap justify-end gap-1.5">
+                {project.techStack.map((t, i) => (
+                  <span
+                    key={i}
+                    className="rounded-full bg-blue-50 px-2.5 py-0.5 text-[11px] font-medium text-blue-600"
+                  >
+                    {t}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
