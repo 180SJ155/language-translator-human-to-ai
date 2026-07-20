@@ -9,8 +9,27 @@ import {
   AlertCircle,
   Trash2,
   FolderOpen,
+  Sparkles,
+  Wrench,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+
+interface SkillSummary {
+  id: string;
+  name: string;
+  kind: "builtin" | "prompt" | "remote";
+  description: string | null;
+  isEnabled: boolean;
+  isBuiltin: boolean;
+}
+
+interface ToolCallRecord {
+  name: string;
+  input: string;
+  preview: string;
+}
 
 interface ChatSession {
   id: string;
@@ -30,6 +49,7 @@ interface ChatMessage {
   tokensIn: number;
   tokensOut: number;
   error: string | null;
+  toolCalls: ToolCallRecord[] | null;
   createdAt: string;
 }
 
@@ -109,8 +129,17 @@ export default function ChatSessionPage() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [streamingText, setStreamingText] = useState("");
+  const [streamingToolCalls, setStreamingToolCalls] = useState<ToolCallRecord[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [availableSkills, setAvailableSkills] = useState<SkillSummary[]>([]);
+
+  const activeSkillIds: string[] = Array.isArray(
+    (session?.metadata as {skillIds?: unknown} | null)?.skillIds,
+  )
+    ? ((session?.metadata as {skillIds?: string[]}).skillIds as string[])
+    : [];
 
   const abortRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -150,6 +179,29 @@ export default function ChatSessionPage() {
   }, [messages, streamingText]);
 
   useEffect(() => {
+    // 拉取可用 skill 列表
+    fetch("/api/skills?enabled=true")
+      .then((r) => r.json())
+      .then((rows: SkillSummary[]) => setAvailableSkills(rows))
+      .catch(() => setAvailableSkills([]));
+  }, []);
+
+  async function toggleSkill(skillId: string) {
+    if (!session) return;
+    const current = new Set(activeSkillIds);
+    if (current.has(skillId)) current.delete(skillId);
+    else current.add(skillId);
+    const newSkillIds = Array.from(current);
+    const newMetadata = {...(session.metadata || {}), skillIds: newSkillIds};
+    setSession({...session, metadata: newMetadata});
+    await fetch(`/api/chat/sessions/${sessionId}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({metadata: {skillIds: newSkillIds}}),
+    });
+  }
+
+  useEffect(() => {
     const el = textareaRef.current;
     if (el) {
       el.style.height = "auto";
@@ -175,6 +227,7 @@ export default function ChatSessionPage() {
       tokensIn: 0,
       tokensOut: 0,
       error: null,
+      toolCalls: null,
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUser]);
@@ -215,6 +268,23 @@ export default function ChatSessionPage() {
             const evt = JSON.parse(payload);
             if (evt.type === "token") {
               setStreamingText((prev) => prev + evt.content);
+            } else if (evt.type === "tool_call") {
+              setStreamingToolCalls((prev) => [
+                ...prev,
+                {name: evt.toolName, input: evt.toolInput, preview: ""},
+              ]);
+            } else if (evt.type === "tool_result") {
+              setStreamingToolCalls((prev) => {
+                const next = [...prev];
+                // 找最后一个同名 call，把 preview 填上
+                for (let i = next.length - 1; i >= 0; i--) {
+                  if (next[i].name === evt.toolName && !next[i].preview) {
+                    next[i] = {...next[i], preview: evt.preview};
+                    break;
+                  }
+                }
+                return next;
+              });
             } else if (evt.type === "done") {
               assistantId = evt.messageId;
             } else if (evt.type === "error") {
@@ -228,7 +298,7 @@ export default function ChatSessionPage() {
 
       // 把累积的 streamingText 落到 messages 数组
       setStreamingText((cur) => {
-        if (cur) {
+        if (cur || streamingToolCalls.length > 0) {
           setMessages((prev) => [
             ...prev,
             {
@@ -239,12 +309,14 @@ export default function ChatSessionPage() {
               tokensIn: 0,
               tokensOut: 0,
               error: null,
+              toolCalls: streamingToolCalls.length > 0 ? streamingToolCalls : null,
               createdAt: new Date().toISOString(),
             },
           ]);
         }
         return "";
       });
+      setStreamingToolCalls([]);
 
       // 重新拉历史，让 token 计数等落库字段同步
       void load();
@@ -297,8 +369,9 @@ export default function ChatSessionPage() {
   }
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-3.5rem)] max-w-5xl flex-col p-4">
-      <div className="flex flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+    <div className="mx-auto flex h-[calc(100vh-3.5rem)] max-w-6xl flex-col p-4">
+      <div className="flex flex-1 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -322,16 +395,37 @@ export default function ChatSessionPage() {
                 ) : (
                   <span>全局对话</span>
                 )}
+                {activeSkillIds.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">
+                    <Sparkles className="h-3 w-3" />
+                    {activeSkillIds.length} 个 skill
+                  </span>
+                )}
               </div>
             </div>
           </div>
-          <button
-            onClick={deleteSession}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-            title="删除对话"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setSkillsOpen((v) => !v)}
+              className={cn(
+                "flex h-7 items-center gap-1 rounded-md px-2 text-[12px]",
+                skillsOpen
+                  ? "bg-violet-50 text-violet-700"
+                  : "text-slate-500 hover:bg-slate-100",
+              )}
+              title="工具与能力"
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              Skills
+            </button>
+            <button
+              onClick={deleteSession}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+              title="删除对话"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         {/* Messages */}
@@ -390,6 +484,29 @@ export default function ChatSessionPage() {
 
         {/* Input */}
         <div className="border-t border-slate-200 px-4 py-3">
+          {activeSkillIds.length > 0 && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              {activeSkillIds.map((sid) => {
+                const def = availableSkills.find((s) => s.id === sid);
+                return (
+                  <span
+                    key={sid}
+                    className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] text-violet-700"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {def?.name || sid}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {streamingToolCalls.length > 0 && streaming && (
+            <div className="mb-2 space-y-1">
+              {streamingToolCalls.map((tc, i) => (
+                <ToolCallBubble key={i} tc={tc} streaming />
+              ))}
+            </div>
+          )}
           <div className="flex items-end gap-2">
             <textarea
               ref={textareaRef}
@@ -430,6 +547,71 @@ export default function ChatSessionPage() {
             )}
           </div>
         </div>
+        </div>
+        {skillsOpen && (
+          <aside className="flex w-72 shrink-0 flex-col border-l border-slate-200 bg-slate-50">
+            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-800">
+                <Wrench className="h-4 w-4 text-violet-600" />
+                工具与能力
+              </div>
+              <button
+                onClick={() => setSkillsOpen(false)}
+                className="flex h-6 w-6 items-center justify-center rounded text-slate-400 hover:bg-slate-200"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-3 py-3 text-[12px]">
+              <div className="mb-2 px-1 text-[11px] text-slate-500">
+                勾选后，AI 在需要时会自动调用对应工具（ReAct 模式）
+              </div>
+              {availableSkills.length === 0 && (
+                <div className="px-2 py-4 text-center text-slate-400">
+                  暂无可用 skill
+                </div>
+              )}
+              {availableSkills.map((s) => {
+                const active = activeSkillIds.includes(s.id);
+                return (
+                  <label
+                    key={s.id}
+                    className={cn(
+                      "mb-1.5 flex cursor-pointer items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors",
+                      active
+                        ? "border-violet-200 bg-white"
+                        : "border-transparent bg-white/60 hover:bg-white",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={active}
+                      onChange={() => toggleSkill(s.id)}
+                      className="mt-0.5 h-3.5 w-3.5 accent-violet-600"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-[12px] text-slate-800">
+                          {s.name}
+                        </span>
+                        {s.isBuiltin && (
+                          <span className="rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-500">
+                            内置
+                          </span>
+                        )}
+                      </div>
+                      {s.description && (
+                        <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
+                          {s.description}
+                        </div>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
@@ -474,9 +656,67 @@ function MessageBubble({msg}: {msg: ChatMessage}) {
         ) : isUser ? (
           <div className="whitespace-pre-wrap">{msg.content}</div>
         ) : (
-          <div>{renderMarkdown(msg.content)}</div>
+          <>
+            {msg.toolCalls && msg.toolCalls.length > 0 && (
+              <div className="mb-2 space-y-1">
+                {msg.toolCalls.map((tc, i) => (
+                  <ToolCallBubble key={i} tc={tc} />
+                ))}
+              </div>
+            )}
+            {msg.content ? (
+              <div>{renderMarkdown(msg.content)}</div>
+            ) : (
+              !msg.toolCalls && <div className="text-slate-400 italic">（无内容）</div>
+            )}
+          </>
         )}
       </div>
+    </div>
+  );
+}
+
+function ToolCallBubble({
+  tc,
+  streaming,
+}: {
+  tc: ToolCallRecord;
+  streaming?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50/70 text-[12px]">
+      <button
+        onClick={() => setExpanded((v) => !v)}
+        className="flex w-full items-center gap-1.5 px-2 py-1.5 text-left"
+      >
+        <Wrench className="h-3 w-3 shrink-0 text-amber-700" />
+        <span className="font-mono text-amber-800">{tc.name}</span>
+        <ChevronDown
+          className={cn(
+            "ml-auto h-3 w-3 text-amber-700 transition-transform",
+            expanded && "rotate-180",
+          )}
+        />
+      </button>
+      {expanded && (
+        <div className="border-t border-amber-200 px-2 py-1.5 font-mono text-[11px] text-amber-900">
+          <div className="mb-1">
+            <span className="text-amber-700">args:</span>{" "}
+            <span className="break-all">{tc.input || "(空)"}</span>
+          </div>
+          <div>
+            <span className="text-amber-700">result:</span>{" "}
+            {tc.preview ? (
+              <span className="break-all">{tc.preview}</span>
+            ) : streaming ? (
+              <span className="italic">执行中...</span>
+            ) : (
+              <span className="italic">（无）</span>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

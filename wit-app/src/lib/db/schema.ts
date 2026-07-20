@@ -367,6 +367,45 @@ export const chatMessages = pgTable(
   (table) => [index("chat_messages_session_created_idx").on(table.sessionId, table.createdAt)],
 );
 
+// ── Skill 框架（P1）────────────────────────────────────
+// 三种 kind：
+//   - builtin  : 代码内置的 BaseSkill 子类，DB 行只承载启用状态 + 描述
+//   - prompt   : 仅存 prompt_template，由 LLM 决定是否调用
+//   - remote   : MCP 桥接（P4），mcp_id + tool_name 定位 MCP tool
+// chat_sessions.metadata.skillIds 引用这里的 id。
+
+export const skillKindEnum = pgEnum("skill_kind", ["builtin", "prompt", "remote"]);
+
+export const skills = pgTable(
+  "skills",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").unique().notNull(),
+    kind: skillKindEnum("kind").default("builtin").notNull(),
+    description: text("description"),
+    parametersSchema: jsonb("parameters_schema").default({}).notNull(),
+    promptTemplate: text("prompt_template"),
+    config: jsonb("config").default({}).notNull(),
+    isEnabled: boolean("is_enabled").default(true).notNull(),
+    creatorId: uuid("creator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    // P4 起 MCP 桥接填这两个字段
+    mcpId: uuid("mcp_id"),
+    toolName: text("tool_name"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("skills_kind_idx").on(table.kind),
+    index("skills_enabled_idx").on(table.isEnabled),
+  ],
+);
+
 // ── Knowledge Base ────────────────────────────────────
 
 export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
@@ -1116,6 +1155,10 @@ export const chatMessagesRelations = relations(chatMessages, ({one}) => ({
   }),
 }));
 
+export const skillsRelations = relations(skills, ({one}) => ({
+  creator: one(users, {fields: [skills.creatorId], references: [users.id]}),
+}));
+
 // ── Types ──────────────────────────────────────────────
 export type Role = typeof roles.$inferSelect;
 export type NewRole = typeof roles.$inferInsert;
@@ -1168,3 +1211,5 @@ export type ChatSession = typeof chatSessions.$inferSelect;
 export type NewChatSession = typeof chatSessions.$inferInsert;
 export type ChatMessage = typeof chatMessages.$inferSelect;
 export type NewChatMessage = typeof chatMessages.$inferInsert;
+export type Skill = typeof skills.$inferSelect;
+export type NewSkill = typeof skills.$inferInsert;

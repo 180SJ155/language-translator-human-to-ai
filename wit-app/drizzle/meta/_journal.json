@@ -134,6 +134,13 @@
       "when": 1781300900000,
       "tag": "0018_chat_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1781301000000,
+      "tag": "0019_skills",
+      "breakpoints": true
     }
   ]
 }

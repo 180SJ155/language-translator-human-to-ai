@@ -1,16 +1,19 @@
 /**
- * 通用聊天运行时（P0）。
+ * 通用聊天运行时（P0+P1）。
  *
  * 流程：
  *   1. 写 user 消息（caller 已在 API 层持久化）
  *   2. 拉历史（按 token 软上限裁剪）
  *   3. buildChatContext → 拼 system prompt
- *   4. getTextClient().chat.completions.create({stream:true})
+ *   4. 解析 session.metadata.skillIds：
+ *      - 空数组 → 纯流式 chat
+ *      - 非空   → ReAct 循环（tool_calls → skill.execute → 继续）
  *   5. token 增量 yield 给 SSE 层
  *   6. 写 assistant 消息（content + tokens）
  *   7. 更新 session.last_message_at + 首条自动 title
  *
- * P1 起，当 session.metadata.skillIds 非空时改为 ReAct 循环（见 src/lib/repo/agent.ts:254-424）。
+ * ReAct 循环直接搬自 src/lib/repo/agent.ts:254-424 的结构（流式 + tool_call 累积），
+ * TOOLS 替换为 listActiveSkills 解析出的列表，executeTool 替换为 skill.execute。
  */
 
 import OpenAI from "openai";
@@ -19,6 +22,8 @@ import {chatSessions, chatMessages} from "@/lib/db/schema";
 import {and, asc, eq, lte, desc, not} from "drizzle-orm";
 import {getTextClient} from "@/lib/ai/providers";
 import {buildChatContext, renderChatContext} from "./context";
+import {listActiveSkills} from "@/lib/skills/registry";
+import type {BaseSkill, SkillContext} from "@/lib/skills/base";
 
 const SYSTEM_PROMPT_BASE = `你是 WIT 的通用 AI 助手。基于当前绑定的项目基因（技术栈 / 代码 / 知识库 / 结构化认知）回答问题。
 
@@ -28,11 +33,25 @@ const SYSTEM_PROMPT_BASE = `你是 WIT 的通用 AI 助手。基于当前绑定�
 3. **简洁**：直接给出答案，必要时附简短示例
 4. **持续上下文**：可参考本轮对话历史`;
 
+const REACT_SUFFIX = `
+
+## 工具使用原则
+1. 能从对话上下文与项目基因中直接回答的，**不要**调工具
+2. 需要联网信息或项目外知识时调 \`web_search\`
+3. 用户问到项目业务规则或历史决策时调 \`knowledge_search\`
+4. 用户问到项目代码"在哪实现"或"如何实现"时调 \`code_search\`
+5. 每轮最多 3-4 次工具调用，找到答案立即收敛
+6. 引用工具结果时必须用工具返回的文件路径 / URL 等溯源信息，禁止臆造`;
+
 /** 历史消息的 token 软上限（约 8000 token，给 system + 响应留余量） */
 const HISTORY_TOKEN_BUDGET = 8000;
+/** ReAct 循环最大轮数 */
+const MAX_TOOL_ROUNDS = 8;
 
 export type ChatEvent =
   | {type: "token"; content: string}
+  | {type: "tool_call"; toolName: string; toolInput: string}
+  | {type: "tool_result"; toolName: string; preview: string}
   | {type: "usage"; tokensIn: number; tokensOut: number}
   | {type: "done"; messageId: string}
   | {type: "error"; message: string};
@@ -45,7 +64,6 @@ export interface RunChatOptions {
 
 /**
  * 粗略估算一段文本的 token 数（中文 1 字≈1.5 token，英文按 4 字符≈1 token 折中）。
- * 用于历史裁剪与数据库统计；不追求精确。
  */
 export function approxTokens(text: string): number {
   if (!text) return 0;
@@ -58,15 +76,11 @@ export function approxTokens(text: string): number {
   return Math.ceil(cjk * 1.5 + other / 4);
 }
 
-/**
- * 拉历史消息，从最早开始累计直到达到 token 软上限；返回 OpenAI messages 数组。
- */
 async function loadHistory(sessionId: string) {
   const all = await db
     .select({
       role: chatMessages.role,
       content: chatMessages.content,
-      toolCalls: chatMessages.toolCalls,
     })
     .from(chatMessages)
     .where(
@@ -78,7 +92,6 @@ async function loadHistory(sessionId: string) {
     )
     .orderBy(asc(chatMessages.createdAt));
 
-  // 倒序累计裁剪：保留最近 N 条以满足 token 预算
   const picked: typeof all = [];
   let budget = HISTORY_TOKEN_BUDGET;
   for (let i = all.length - 1; i >= 0; i--) {
@@ -87,22 +100,47 @@ async function loadHistory(sessionId: string) {
     if (budget - t < 0 && picked.length > 0) break;
     budget -= t;
     picked.unshift(m);
-    if (picked.length >= 50) break; // 单纯消息条数硬上限
+    if (picked.length >= 50) break;
   }
 
   return picked.map((m) => {
     if (m.role === "tool") {
-      // 工具结果作为 assistant 文本回放（P0 不暴露 tool 链）
-      return {
-        role: "assistant" as const,
-        content: m.content,
-      };
+      return {role: "assistant" as const, content: m.content};
     }
     return {
       role: m.role as "user" | "assistant",
       content: m.content,
     };
   });
+}
+
+function buildToolDefs(skills: BaseSkill[]): OpenAI.Chat.Completions.ChatCompletionTool[] {
+  return skills.map((s) => ({
+    type: "function" as const,
+    function: {
+      name: s.name,
+      description: s.description,
+      parameters: s.parameters as Record<string, unknown>,
+    },
+  }));
+}
+
+async function executeSkill(
+  skill: BaseSkill,
+  rawArgs: string,
+  ctx: SkillContext,
+): Promise<string> {
+  let args: Record<string, string | number | boolean> = {};
+  try {
+    args = JSON.parse(rawArgs || "{}") as Record<string, string | number | boolean>;
+  } catch {
+    args = {};
+  }
+  try {
+    return await skill.execute(args, ctx);
+  } catch (err) {
+    return `工具执行错误: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> {
@@ -136,60 +174,153 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
     return;
   }
 
-  // 拼 system prompt（项目基因 + 反幻觉约束）
   const ctx = await buildChatContext({
     projectId: session.projectId || undefined,
     query: lastUser.content,
   });
   const ctxText = renderChatContext(ctx.sections);
-  const systemPrompt = ctxText
-    ? `${SYSTEM_PROMPT_BASE}\n\n${ctxText}`
-    : SYSTEM_PROMPT_BASE;
 
-  // 加载历史（已排除本轮要发的 user 消息）
+  // 解析激活的 skill 列表
+  const skillMeta = (session.metadata as {skillIds?: string[]} | null) ?? null;
+  const activeSkills = listActiveSkills(skillMeta);
+  const useReAct = activeSkills.length > 0;
+
+  const systemPrompt = useReAct
+    ? `${SYSTEM_PROMPT_BASE}${REACT_SUFFIX}${ctxText ? `\n\n${ctxText}` : ""}`
+    : `${SYSTEM_PROMPT_BASE}${ctxText ? `\n\n${ctxText}` : ""}`;
+
+  // 加载历史（剔除本轮要发的 user 消息）
   const history = await loadHistory(session.id);
-  // loadHistory 不排除最后一条 user，需要手动剔除
   const trimmedHistory = history.filter(
-    (h) => !(`${(h as {content?: string}).content}` === lastUser.content && h.role === "user"),
+    (h) => !(h.content === lastUser.content && h.role === "user"),
   );
 
   const {client, model} = getTextClient();
 
-  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
+  const baseMessages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
     {role: "system", content: systemPrompt},
     ...trimmedHistory,
     {role: "user", content: lastUser.content},
   ];
 
+  const skillCtx: SkillContext = {
+    projectId: session.projectId || null,
+    sessionId: session.id,
+    userId: opts.userId,
+  };
+
   let assistantContent = "";
   let tokensIn = 0;
   let tokensOut = 0;
+  const toolCallEvents: Array<{name: string; input: string; preview: string}> = [];
 
   try {
-    const stream = await client.chat.completions.create({
-      model,
-      messages,
-      stream: true,
-      stream_options: {include_usage: true},
-    });
+    if (useReAct) {
+      // ReAct 循环
+      const messages = [...baseMessages];
+      const tools = buildToolDefs(activeSkills);
+      const skillByName = new Map(activeSkills.map((s) => [s.name, s]));
 
-    for await (const chunk of stream) {
-      const delta = chunk.choices[0]?.delta;
-      if (delta?.content) {
-        assistantContent += delta.content;
-        tokensOut += approxTokens(delta.content);
-        yield {type: "token", content: delta.content};
+      outer: for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const stream = await client.chat.completions.create({
+          model,
+          messages,
+          tools,
+          tool_choice: "auto",
+          stream: true,
+          stream_options: {include_usage: true},
+        });
+
+        let finishReason: string | null = null;
+        const toolAccum = new Map<
+          number,
+          {id: string; name: string; arguments: string}
+        >();
+
+        for await (const chunk of stream) {
+          const delta = chunk.choices[0]?.delta;
+          const reason = chunk.choices[0]?.finish_reason;
+          if (reason) finishReason = reason;
+          if (delta?.content) {
+            assistantContent += delta.content;
+            tokensOut += approxTokens(delta.content);
+            yield {type: "token", content: delta.content};
+          }
+          if (delta?.tool_calls) {
+            for (const tc of delta.tool_calls) {
+              const idx = tc.index;
+              if (!toolAccum.has(idx)) {
+                toolAccum.set(idx, {id: "", name: "", arguments: ""});
+              }
+              const acc = toolAccum.get(idx)!;
+              if (tc.id) acc.id = tc.id;
+              if (tc.function?.name) acc.name = tc.function.name;
+              if (tc.function?.arguments) acc.arguments += tc.function.arguments;
+            }
+          }
+          const usage = (chunk as unknown as {usage?: {prompt_tokens?: number; completion_tokens?: number}}).usage;
+          if (usage) {
+            tokensIn = usage.prompt_tokens ?? tokensIn;
+            tokensOut = usage.completion_tokens ?? tokensOut;
+          }
+        }
+
+        if (finishReason === "tool_calls" && toolAccum.size > 0) {
+          const calls = Array.from(toolAccum.entries())
+            .sort(([a], [b]) => a - b)
+            .map(([, tc]) => ({
+              id: tc.id,
+              type: "function" as const,
+              function: {name: tc.name, arguments: tc.arguments},
+            }));
+          messages.push({role: "assistant", content: null, tool_calls: calls});
+
+          for (const tc of calls) {
+            yield {type: "tool_call", toolName: tc.function.name, toolInput: tc.function.arguments};
+            const skill = skillByName.get(tc.function.name);
+            const result = skill
+              ? await executeSkill(skill, tc.function.arguments, skillCtx)
+              : `未知工具: ${tc.function.name}`;
+            const preview = result.slice(0, 200);
+            toolCallEvents.push({name: tc.function.name, input: tc.function.arguments, preview});
+            yield {type: "tool_result", toolName: tc.function.name, preview};
+            messages.push({
+              role: "tool",
+              tool_call_id: tc.id,
+              content: result,
+            });
+          }
+          // 继续下一轮
+          continue;
+        }
+        // 没有 tool_calls，说明模型已给出最终答案，结束
+        break outer;
       }
-      // usage chunk 通常是最后一个单独 chunk
-      const usage = (chunk as unknown as {usage?: {prompt_tokens?: number; completion_tokens?: number}}).usage;
-      if (usage) {
-        tokensIn = usage.prompt_tokens ?? tokensIn;
-        tokensOut = usage.completion_tokens ?? tokensOut;
+    } else {
+      // 纯流式 chat
+      const stream = await client.chat.completions.create({
+        model,
+        messages: baseMessages,
+        stream: true,
+        stream_options: {include_usage: true},
+      });
+
+      for await (const chunk of stream) {
+        const delta = chunk.choices[0]?.delta;
+        if (delta?.content) {
+          assistantContent += delta.content;
+          tokensOut += approxTokens(delta.content);
+          yield {type: "token", content: delta.content};
+        }
+        const usage = (chunk as unknown as {usage?: {prompt_tokens?: number; completion_tokens?: number}}).usage;
+        if (usage) {
+          tokensIn = usage.prompt_tokens ?? tokensIn;
+          tokensOut = usage.completion_tokens ?? tokensOut;
+        }
       }
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    // 把错误也写入消息表，便于追溯
     await db.insert(chatMessages).values({
       sessionId: session.id,
       role: "assistant",
@@ -197,13 +328,13 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
       tokensIn,
       tokensOut,
       error: message,
+      toolCalls: toolCallEvents.length > 0 ? toolCallEvents : null,
     });
     await touchSession(session.id);
     yield {type: "error", message};
     return;
   }
 
-  // 持久化 assistant 消息
   const [inserted] = await db
     .insert(chatMessages)
     .values({
@@ -212,12 +343,12 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
       content: assistantContent,
       tokensIn,
       tokensOut,
+      toolCalls: toolCallEvents.length > 0 ? toolCallEvents : null,
     })
     .returning({id: chatMessages.id});
 
   await touchSession(session.id);
 
-  // 第一轮自动生成会话标题
   if (session.title === "新对话" || !session.title) {
     const title = lastUser.content.slice(0, 30).trim() || "新对话";
     await db
