@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen p-4 text-sm text-slate-900">
+  <div class="mb-6">
+    <h1 class="text-xl font-bold">首页概览</h1>
+    <p class="mt-1 text-sm text-slate-500">WIT 翻译器 — 人机语言翻译，让 AI 真正理解你的需求</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="grid grid-cols-4 gap-3">
+    <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
+        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <div class="text-2xl font-bold text-slate-900">12</div>
+      <div class="mt-0.5 text-xs text-slate-500">项目总数</div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </div>
+      <div class="text-2xl font-bold text-slate-900">28</div>
+      <div class="mt-0.5 text-xs text-slate-500">待处理需求</div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 text-violet-600">
+        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      </div>
+      <div class="text-2xl font-bold text-slate-900">156</div>
+      <div class="mt-0.5 text-xs text-slate-500">进行中任务</div>
+    </div>
+    <div class="rounded-xl border border-slate-200 bg-white p-4">
+      <div class="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+        <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+      </div>
+      <div class="text-2xl font-bold text-slate-900">89</div>
+      <div class="mt-0.5 text-xs text-slate-500">已完成编译</div>
+    </div>
+  </div>
+
+  <!-- AI 能力概览 -->
+  <div class="mt-4 rounded-xl border border-slate-200 bg-white">
+    <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+      <span class="text-[13px] font-semibold text-slate-700">本次升级新增的 AI 能力</span>
+      <span class="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] text-blue-600">P0-P5 规划</span>
+    </div>
+    <div class="grid grid-cols-3 gap-3 p-4">
+      <div class="group rounded-lg border border-slate-200 p-3 transition-all hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-sm">
+        <div class="mb-2 flex items-center gap-2">
+          <div class="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
+          <span class="text-[13px] font-semibold">通用 AI 对话</span>
+        </div>
+        <p class="text-[12px] leading-relaxed text-slate-500">独立会话实体、流式 SSE、可挂载项目上下文</p>
+        <button class="navigate-btn mt-2 text-[12px] font-medium text-blue-600 hover:text-blue-700" data-page="chat">立即体验 →</button>
+      </div>
+      <div class="group rounded-lg border border-slate-200 p-3 transition-all hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-sm">
+        <div class="mb-2 flex items-center gap-2">
+          <div class="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <span class="text-[13px] font-semibold">AI 产出度量</span>
+        </div>
+        <p class="text-[12px] leading-relaxed text-slate-500">Token/产出比、AI 覆盖率、产出质量三大 KPI</p>
+        <button class="navigate-btn mt-2 text-[12px] font-medium text-emerald-600 hover:text-emerald-700" data-page="metrics">查看度量 →</button>
+      </div>
+      <div class="group rounded-lg border border-slate-200 p-3 transition-all hover:-translate-y-0.5 hover:border-violet-300 hover:shadow-sm">
+        <div class="mb-2 flex items-center gap-2">
+          <div class="flex h-7 w-7 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg>
+          </div>
+          <span class="text-[13px] font-semibold">Agent / Skill / MCP</span>
+        </div>
+        <p class="text-[12px] leading-relaxed text-slate-500">配置化智能资产，多项目复用</p>
+        <button class="navigate-btn mt-2 text-[12px] font-medium text-violet-600 hover:text-violet-700" data-page="agents">管理资产 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panels -->
+  <div class="mt-4 grid grid-cols-2 gap-4">
+    <div class="rounded-xl border border-slate-200 bg-white">
+      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <span class="text-[13px] font-semibold text-slate-700">最近需求</span>
+        <button class="flex items-center gap-0.5 text-[12px] text-blue-600 hover:underline">查看全部
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+        </button>
+      </div>
+      <div class="p-4">
+        <div class="flex flex-col gap-2.5">
+          <div class="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+            <span class="text-[13px] text-slate-700">用户登录页原型生成</span>
+            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700">已编译</span>
+          </div>
+          <div class="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+            <span class="text-[13px] text-slate-700">订单批量导入功能</span>
+            <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] text-amber-700">分析中</span>
+          </div>
+          <div class="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+            <span class="text-[13px] text-slate-700">权限矩阵改造</span>
+            <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">草稿</span>
+          </div>
+          <div class="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+            <span class="text-[13px] text-slate-700">支付渠道对接</span>
+            <span class="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] text-blue-700">已确认</span>
+          </div>
+          <div class="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-slate-50">
+            <span class="text-[13px] text-slate-700">报表导出 PDF</span>
+            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-700">已编译</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rounded-xl border border-slate-200 bg-white">
+      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <span class="text-[13px] font-semibold text-slate-700">快捷操作</span>
+      </div>
+      <div class="flex flex-col gap-2 p-4">
+        <button class="navigate-btn flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50" data-page="chat">
+          <svg class="h-4 w-4 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          发起 AI 对话
+        </button>
+        <button class="navigate-btn flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50" data-page="prototypes">
+          <svg class="h-4 w-4 text-violet-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          查看已生成原型
+        </button>
+        <button class="navigate-btn flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50" data-page="metrics">
+          <svg class="h-4 w-4 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          查看本周 AI 度量
+        </button>
+        <button class="navigate-btn flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-[13px] font-medium text-slate-700 hover:bg-slate-50" data-page="projects">
+          <svg class="h-4 w-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          项目大盘
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.navigate-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: btn.dataset.page }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

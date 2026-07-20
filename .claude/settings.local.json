@@ -13,7 +13,15 @@
       "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; npx tsc --noEmit 2>&1)",
       "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm stop)",
       "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm install-agents)",
-      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm test-agent)"
+      "PowerShell(mise activate pwsh | Out-String | Invoke-Expression; Set-Location d:\\\\code\\\\language-translator-human-to-ai\\\\scheduler; pnpm test-agent)",
+      "Bash(python -m http.server 8765)",
+      "Skill(webapp-testing)",
+      "Skill(webapp-testing:*)",
+      "Bash(python 'C:\\\\Users\\\\tisson\\\\AppData\\\\Local\\\\Temp\\\\test-prototype.py')",
+      "Bash(pip install *)",
+      "Bash(python -m playwright install chromium)",
+      "Bash('D:\\\\Tools\\\\python313\\\\python.exe' -m playwright install chromium)",
+      "Bash('D:\\\\Tools\\\\python313\\\\python.exe' 'C:\\\\Users\\\\tisson\\\\AppData\\\\Local\\\\Temp\\\\test-prototype.py')"
     ]
   }
 }

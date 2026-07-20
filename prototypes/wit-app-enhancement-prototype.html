@@ -1,0 +1,2901 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>wit-app 增强方案 - 交互原型</title>
+<style>
+  :root {
+    --primary: #2563EB;
+    --primary-hover: #1D4ED8;
+    --primary-light: #EFF6FF;
+    --primary-bg: #DBEAFE;
+    --success: #10B981;
+    --success-bg: #D1FAE5;
+    --warning: #F59E0B;
+    --warning-bg: #FEF3C7;
+    --danger: #EF4444;
+    --danger-bg: #FEE2E2;
+    --purple: #8B5CF6;
+    --purple-bg: #EDE9FE;
+    --pink: #EC4899;
+    --pink-bg: #FCE7F3;
+    --text: #1E293B;
+    --text-sec: #64748B;
+    --text-muted: #94A3B8;
+    --border: #E2E8F0;
+    --border-light: #F1F5F9;
+    --bg: #F1F5F9;
+    --bg-card: #FFFFFF;
+    --bg-soft: #F8FAFC;
+    --sidebar-w: 220px;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+    --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -1px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* === Sidebar === */
+  .sidebar {
+    width: var(--sidebar-w);
+    background: #FFFFFF;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .logo {
+    padding: 18px 20px;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--primary);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: var(--primary);
+    color: white;
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .nav { padding: 12px 10px; flex: 1; overflow-y: auto; }
+  .nav-section-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+    padding: 12px 12px 6px;
+    font-weight: 600;
+  }
+  .nav-item {
+    padding: 9px 12px;
+    border-radius: 7px;
+    cursor: pointer;
+    color: var(--text-sec);
+    font-weight: 500;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    margin-bottom: 2px;
+    user-select: none;
+  }
+  .nav-item:hover { background: var(--bg-soft); color: var(--text); }
+  .nav-item.active { background: var(--primary-light); color: var(--primary); }
+  .nav-item .icon { font-size: 15px; width: 18px; text-align: center; }
+  .nav-item .badge-new {
+    margin-left: auto;
+    background: var(--danger);
+    color: white;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 9px;
+    font-weight: 700;
+  }
+  .sidebar-footer {
+    padding: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--text-sec);
+  }
+  .avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 600;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  /* === Main === */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .header {
+    height: 56px;
+    background: #FFFFFF;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .header-title {
+    font-weight: 600;
+    color: var(--text);
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .header-title .breadcrumb-prefix {
+    color: var(--text-muted);
+    font-weight: 400;
+    font-size: 13px;
+  }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  /* === Pages === */
+  .page { display: none; height: 100%; }
+  .page.active { display: flex; flex-direction: column; animation: fadeIn 0.25s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* === Common Components === */
+  .btn {
+    padding: 7px 14px;
+    border-radius: 7px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-outline { background: #fff; border-color: var(--border); color: var(--text); }
+  .btn-outline:hover { border-color: var(--primary); color: var(--primary); }
+  .btn-ghost { background: transparent; color: var(--text-sec); }
+  .btn-ghost:hover { background: var(--bg-soft); color: var(--text); }
+  .btn-danger { background: var(--danger-bg); color: var(--danger); }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-success { background: var(--success); color: white; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+    gap: 4px;
+  }
+  .badge-blue { background: var(--primary-bg); color: var(--primary-hover); }
+  .badge-green { background: var(--success-bg); color: #047857; }
+  .badge-yellow { background: var(--warning-bg); color: #B45309; }
+  .badge-red { background: var(--danger-bg); color: #991B1B; }
+  .badge-gray { background: var(--bg-soft); color: var(--text-sec); border: 1px solid var(--border); }
+  .badge-purple { background: var(--purple-bg); color: #6B21A8; }
+  .badge-pink { background: var(--pink-bg); color: #9D174D; }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .card-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .input, .textarea, .select {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 13px;
+    width: 100%;
+    outline: none;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+  }
+  .input:focus, .textarea:focus, .select:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-light);
+  }
+  .textarea { resize: vertical; min-height: 80px; line-height: 1.5; }
+  .label { font-size: 12px; color: var(--text-sec); margin-bottom: 6px; display: block; font-weight: 500; }
+  .hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+
+  .switch {
+    width: 36px; height: 20px;
+    background: #CBD5E1;
+    border-radius: 99px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    background: white;
+    border-radius: 50%;
+    transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+  }
+  .switch.on { background: var(--primary); }
+  .switch.on::after { transform: translateX(16px); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-sec);
+    font-weight: 600;
+    font-size: 12px;
+    background: var(--bg-soft);
+  }
+  td {
+    padding: 12px;
+    border-bottom: 1px solid var(--border-light);
+    font-size: 13px;
+    vertical-align: middle;
+  }
+  tr:hover td { background: var(--bg-soft); }
+  tr:last-child td { border-bottom: none; }
+
+  /* === Chat Page === */
+  .chat-layout {
+    display: flex;
+    height: 100%;
+    overflow: hidden;
+  }
+  .chat-sessions {
+    width: 220px;
+    background: #fff;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .chat-sessions-header {
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .session-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .session-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    margin-bottom: 2px;
+    transition: background 0.15s;
+    border: 1px solid transparent;
+  }
+  .session-item:hover { background: var(--bg-soft); }
+  .session-item.active { background: var(--primary-light); border-color: var(--primary-bg); }
+  .session-item-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .session-item-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .session-item.active .session-item-title { color: var(--primary); }
+
+  .chat-main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--bg);
+  }
+  .chat-toolbar {
+    height: 52px;
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 18px;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  .agent-switcher {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    padding: 5px 8px 5px 12px;
+    border-radius: 99px;
+    cursor: pointer;
+  }
+  .agent-switcher:hover { background: var(--primary-light); border-color: var(--primary-bg); }
+  .agent-switcher .agent-avatar {
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: var(--primary);
+    color: white;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .agent-switcher-name { font-size: 13px; font-weight: 500; }
+  .agent-switcher-arrow { color: var(--text-muted); font-size: 10px; }
+
+  .skill-pills {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin-left: auto;
+  }
+  .skill-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    user-select: none;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    color: var(--text-sec);
+  }
+  .skill-pill.on {
+    background: var(--primary-bg);
+    border-color: var(--primary);
+    color: var(--primary-hover);
+  }
+  .skill-pill .dot {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted);
+  }
+  .skill-pill.on .dot { background: var(--primary); }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .chat-msg {
+    display: flex;
+    gap: 12px;
+    max-width: 80%;
+  }
+  .chat-msg.user {
+    align-self: flex-end;
+    flex-direction: row-reverse;
+  }
+  .chat-msg.ai { align-self: flex-start; }
+  .chat-avatar {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .chat-avatar.ai { background: var(--primary-light); color: var(--primary); }
+  .chat-avatar.user { background: var(--bg-soft); color: var(--text-sec); }
+  .chat-avatar.tool { background: var(--purple-bg); color: var(--purple); }
+  .chat-bubble-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .chat-msg.user .chat-bubble-wrap { align-items: flex-end; }
+  .chat-bubble {
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    word-break: break-word;
+  }
+  .chat-msg.ai .chat-bubble {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-top-left-radius: 4px;
+    box-shadow: var(--shadow-sm);
+  }
+  .chat-msg.user .chat-bubble {
+    background: var(--primary);
+    color: white;
+    border-top-right-radius: 4px;
+  }
+  .chat-thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-style: italic;
+    padding: 4px 0;
+  }
+  .thinking-dots { display: inline-flex; gap: 3px; }
+  .thinking-dots span {
+    width: 4px; height: 4px;
+    background: var(--text-muted);
+    border-radius: 50%;
+    animation: bounce 1.4s infinite;
+  }
+  .thinking-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .thinking-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+    30% { transform: translateY(-4px); opacity: 1; }
+  }
+
+  /* Tool call bubble */
+  .tool-call {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+    font-size: 12px;
+  }
+  .tool-call-header {
+    padding: 10px 14px;
+    background: var(--bg-soft);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+  }
+  .tool-call-header:hover { background: var(--primary-light); }
+  .tool-icon {
+    width: 22px; height: 22px;
+    background: var(--purple-bg);
+    color: var(--purple);
+    border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .tool-icon.web { background: var(--success-bg); color: #047857; }
+  .tool-icon.knowledge { background: var(--warning-bg); color: #B45309; }
+  .tool-icon.code { background: var(--primary-bg); color: var(--primary-hover); }
+  .tool-name { font-weight: 600; color: var(--text); }
+  .tool-args {
+    color: var(--text-sec);
+    font-family: 'Consolas', 'Monaco', monospace;
+    background: rgba(0,0,0,0.04);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+  }
+  .tool-status {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+    color: var(--success);
+  }
+  .tool-body {
+    padding: 12px 14px;
+    max-height: 200px;
+    overflow-y: auto;
+    color: var(--text-sec);
+    line-height: 1.6;
+  }
+  .tool-body.collapsed { display: none; }
+  .tool-body .result-item {
+    padding: 6px 0;
+    border-bottom: 1px dashed var(--border-light);
+  }
+  .tool-body .result-item:last-child { border-bottom: none; }
+  .tool-body .result-title { font-weight: 500; color: var(--text); margin-bottom: 2px; }
+  .tool-body .result-url {
+    font-size: 10px;
+    color: var(--primary);
+    font-family: monospace;
+    word-break: break-all;
+  }
+  .tool-body .result-snippet { font-size: 11px; color: var(--text-sec); margin-top: 4px; }
+
+  .source-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    margin-right: 4px;
+    vertical-align: 1px;
+  }
+  .source-tag.code { background: var(--primary-bg); color: var(--primary-hover); }
+  .source-tag.knowledge { background: var(--warning-bg); color: #B45309; }
+  .source-tag.web { background: var(--success-bg); color: #047857; }
+  .source-tag.user { background: var(--bg-soft); color: var(--text-sec); border: 1px solid var(--border); }
+
+  /* Prototype card in chat */
+  .prototype-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    margin-top: 4px;
+  }
+  .prototype-card-header {
+    padding: 12px 16px;
+    background: linear-gradient(135deg, var(--primary-light), var(--purple-bg));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .prototype-card-thumb {
+    width: 36px; height: 36px;
+    background: var(--primary);
+    color: white;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 16px;
+  }
+  .prototype-card-info { flex: 1; }
+  .prototype-card-title { font-size: 13px; font-weight: 600; }
+  .prototype-card-meta { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+  .prototype-card-body {
+    background: white;
+    border-bottom: 1px solid var(--border);
+  }
+  .prototype-card-preview {
+    height: 200px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    position: relative;
+  }
+  .prototype-card-preview .preview-mockup {
+    background: white;
+    border-radius: 8px;
+    padding: 16px 24px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    color: var(--text);
+    font-size: 12px;
+    text-align: center;
+  }
+  .prototype-card-preview .preview-mockup .mockup-title {
+    font-weight: 700;
+    margin-bottom: 10px;
+    font-size: 14px;
+  }
+  .prototype-card-preview .preview-mockup .mockup-input {
+    background: var(--bg-soft);
+    padding: 5px 10px;
+    border-radius: 4px;
+    margin-bottom: 6px;
+    width: 180px;
+    font-size: 11px;
+    color: var(--text-sec);
+  }
+  .prototype-card-preview .preview-mockup .mockup-btn {
+    background: var(--primary);
+    color: white;
+    padding: 5px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    margin-top: 6px;
+    display: inline-block;
+  }
+  .prototype-card-actions {
+    padding: 10px 16px;
+    background: var(--bg-soft);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* Chat input */
+  .chat-input-area {
+    padding: 14px 24px 18px;
+    background: var(--bg);
+    flex-shrink: 0;
+  }
+  .chat-input-wrap {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    box-shadow: var(--shadow);
+    max-width: 900px;
+    margin: 0 auto;
+  }
+  .chat-input-skills {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px 4px;
+    flex-wrap: wrap;
+  }
+  .chat-input-textarea {
+    width: 100%;
+    border: none;
+    outline: none;
+    padding: 8px 12px;
+    font-size: 13px;
+    resize: none;
+    min-height: 40px;
+    max-height: 140px;
+    font-family: inherit;
+    background: transparent;
+  }
+  .chat-input-toolbar {
+    display: flex;
+    align-items: center;
+    padding: 6px 10px 8px;
+    gap: 8px;
+  }
+  .chat-input-tool-btn {
+    width: 30px; height: 30px;
+    border-radius: 6px;
+    background: var(--bg-soft);
+    color: var(--text-sec);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    border: 1px solid transparent;
+  }
+  .chat-input-tool-btn:hover { background: var(--primary-light); color: var(--primary); }
+  .chat-input-send {
+    margin-left: auto;
+    background: var(--primary);
+    color: white;
+    border: none;
+    padding: 7px 16px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .chat-input-send:hover { background: var(--primary-hover); }
+
+  /* Skill side panel */
+  .chat-side {
+    width: 280px;
+    background: white;
+    border-left: 1px solid var(--border);
+    padding: 16px;
+    overflow-y: auto;
+    flex-shrink: 0;
+  }
+  .side-section-title {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .skill-card {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .skill-card:hover { border-color: var(--primary); }
+  .skill-card.active {
+    background: var(--primary-light);
+    border-color: var(--primary);
+  }
+  .skill-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .skill-card-icon {
+    width: 22px; height: 22px;
+    border-radius: 5px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .skill-card-name { font-size: 12px; font-weight: 600; flex: 1; }
+  .skill-card-desc {
+    font-size: 11px;
+    color: var(--text-sec);
+    line-height: 1.5;
+    margin-top: 2px;
+  }
+
+  /* === Agent / Skill / MCP list === */
+  .grid-page {
+    padding: 24px;
+    overflow-y: auto;
+  }
+  .page-header {
+    margin-bottom: 20px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .page-title-main {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .page-desc-sub {
+    color: var(--text-sec);
+    font-size: 13px;
+  }
+
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .stat-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    box-shadow: var(--shadow-sm);
+  }
+  .stat-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .stat-value { font-size: 22px; font-weight: 700; color: var(--text); }
+  .stat-meta { font-size: 11px; color: var(--text-sec); margin-top: 4px; }
+
+  .filter-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+  .search-box {
+    flex: 1;
+    max-width: 320px;
+    position: relative;
+  }
+  .search-box input {
+    padding-left: 32px;
+  }
+  .search-box::before {
+    content: '🔍';
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 12px;
+    opacity: 0.5;
+  }
+
+  .grid-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 14px;
+  }
+  .asset-card {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    box-shadow: var(--shadow-sm);
+  }
+  .asset-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    border-color: var(--primary);
+  }
+  .asset-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .asset-card-icon {
+    width: 40px; height: 40px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+  }
+  .icon-blue { background: var(--primary-light); color: var(--primary); }
+  .icon-purple { background: var(--purple-bg); color: var(--purple); }
+  .icon-green { background: var(--success-bg); color: #047857; }
+  .icon-orange { background: var(--warning-bg); color: #B45309; }
+  .icon-pink { background: var(--pink-bg); color: #9D174D; }
+
+  .asset-card-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 2px;
+    flex: 1;
+  }
+  .asset-card-desc {
+    font-size: 12px;
+    color: var(--text-sec);
+    line-height: 1.5;
+    margin-bottom: 10px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .asset-card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-light);
+  }
+  .asset-card-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  /* === Agent Editor === */
+  .editor-layout {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 18px;
+    padding: 24px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .editor-section {
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .editor-section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .prompt-editor {
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 12px;
+    min-height: 220px;
+    line-height: 1.6;
+    background: #FAFAFA;
+  }
+  .skill-multiselect {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .skill-check-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .skill-check-item:hover { background: var(--bg-soft); }
+  .skill-check-item.checked {
+    background: var(--primary-light);
+    border-color: var(--primary);
+  }
+  .skill-check-box {
+    width: 16px; height: 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .skill-check-item.checked .skill-check-box {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: white;
+  }
+  .skill-check-box::after {
+    content: '✓';
+    font-size: 10px;
+    color: transparent;
+  }
+  .skill-check-item.checked .skill-check-box::after { color: white; }
+  .skill-check-info { flex: 1; }
+  .skill-check-name { font-size: 13px; font-weight: 500; }
+  .skill-check-desc { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+
+  /* === MCP Editor === */
+  .transport-tabs {
+    display: flex;
+    gap: 0;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  .transport-tab {
+    padding: 10px 18px;
+    font-size: 13px;
+    color: var(--text-sec);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .transport-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .transport-tab:hover { color: var(--primary); }
+  .transport-content { display: none; }
+  .transport-content.active { display: block; }
+
+  .code-block {
+    background: #1E293B;
+    color: #A5F3FC;
+    padding: 12px 14px;
+    border-radius: 7px;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 12px;
+    overflow-x: auto;
+    line-height: 1.6;
+  }
+  .code-block .prompt { color: #94A3B8; }
+  .code-block .flag { color: #FCD34D; }
+  .code-block .str { color: #86EFAC; }
+
+  .conn-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: var(--success-bg);
+    border: 1px solid #6EE7B7;
+    border-radius: 8px;
+    font-size: 12px;
+    color: #047857;
+  }
+  .conn-status .dot {
+    width: 8px; height: 8px;
+    background: var(--success);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+
+  /* === Prototype preview page === */
+  .preview-page {
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .preview-header {
+    height: 60px;
+    background: white;
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .preview-title-block { flex: 1; }
+  .preview-h1 { font-size: 16px; font-weight: 600; }
+  .preview-meta { font-size: 11px; color: var(--text-sec); margin-top: 2px; }
+  .preview-frame-wrap {
+    flex: 1;
+    padding: 24px;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .preview-frame {
+    width: 100%;
+    max-width: 1100px;
+    height: 700px;
+    background: white;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+  }
+
+  /* === Project AI Assets === */
+  .project-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: white;
+    padding: 0 24px;
+  }
+  .project-tab {
+    padding: 14px 18px;
+    font-size: 13px;
+    color: var(--text-sec);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    font-weight: 500;
+  }
+  .project-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .project-tab:hover { color: var(--primary); }
+  .project-tab .new-pill {
+    background: var(--danger);
+    color: white;
+    font-size: 9px;
+    padding: 1px 5px;
+    border-radius: 9px;
+    margin-left: 6px;
+    font-weight: 700;
+  }
+
+  /* === Generic helpers === */
+  .row { display: flex; align-items: center; gap: 8px; }
+  .col { display: flex; flex-direction: column; gap: 8px; }
+  .between { justify-content: space-between; }
+  .end { justify-content: flex-end; }
+  .wrap { flex-wrap: wrap; }
+  .mt-8 { margin-top: 8px; }
+  .mt-16 { margin-top: 16px; }
+  .mb-8 { margin-bottom: 8px; }
+  .mb-16 { margin-bottom: 16px; }
+  .mb-24 { margin-bottom: 24px; }
+  .text-muted { color: var(--text-muted); }
+  .text-sec { color: var(--text-sec); }
+  .text-sm { font-size: 12px; }
+  .text-xs { font-size: 11px; }
+  .text-success { color: var(--success); }
+  .text-danger { color: var(--danger); }
+  .text-primary { color: var(--primary); }
+  .fw-600 { font-weight: 600; }
+  .gap-4 { gap: 4px; }
+  .gap-6 { gap: 6px; }
+  .gap-12 { gap: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+
+  /* === Demo banner === */
+  .demo-banner {
+    background: linear-gradient(90deg, var(--primary), var(--purple));
+    color: white;
+    padding: 8px 20px;
+    font-size: 12px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .demo-banner strong { font-weight: 700; }
+  .demo-banner a {
+    color: white;
+    text-decoration: underline;
+    margin-left: 10px;
+    cursor: pointer;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--text);
+    color: white;
+    padding: 12px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    box-shadow: var(--shadow-md);
+    z-index: 100;
+    opacity: 0;
+    transform: translateY(20px);
+    transition: all 0.25s;
+    pointer-events: none;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<!-- ============== SIDEBAR ============== -->
+<div class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">W</div>
+    <div>WIT 研发平台</div>
+  </div>
+  <div class="nav">
+    <div class="nav-section-title">工作台</div>
+    <div class="nav-item active" data-page="chat" onclick="switchPage('chat', this)">
+      <span class="icon">💬</span> AI 助手
+      <span class="badge-new">NEW</span>
+    </div>
+    <div class="nav-item" data-page="projects" onclick="switchPage('projects', this)">
+      <span class="icon">📁</span> 项目大盘
+    </div>
+    <div class="nav-item" data-page="prototypes" onclick="switchPage('prototypes', this)">
+      <span class="icon">🎨</span> 原型库
+      <span class="badge-new">NEW</span>
+    </div>
+
+    <div class="nav-section-title">AI 资产</div>
+    <div class="nav-item" data-page="agents" onclick="switchPage('agents', this)">
+      <span class="icon">🤖</span> Agent 管理
+      <span class="badge-new">NEW</span>
+    </div>
+    <div class="nav-item" data-page="skills" onclick="switchPage('skills', this)">
+      <span class="icon">⚡</span> Skill 市场
+      <span class="badge-new">NEW</span>
+    </div>
+    <div class="nav-item" data-page="mcps" onclick="switchPage('mcps', this)">
+      <span class="icon">🔌</span> MCP 连接
+      <span class="badge-new">NEW</span>
+    </div>
+
+    <div class="nav-section-title">研发流</div>
+    <div class="nav-item" data-page="requirements" onclick="switchPage('requirements', this)">
+      <span class="icon">📝</span> 需求管理
+    </div>
+    <div class="nav-item" data-page="tasks" onclick="switchPage('tasks', this)">
+      <span class="icon">✅</span> 任务看板
+    </div>
+    <div class="nav-item" data-page="scheduler" onclick="switchPage('scheduler', this)">
+      <span class="icon">⏰</span> 调度器
+    </div>
+  </div>
+  <div class="sidebar-footer">
+    <div class="avatar">王</div>
+    <div style="flex:1; overflow: hidden;">
+      <div style="color: var(--text); font-weight: 500; font-size: 12px;">王 PM</div>
+      <div class="text-xs">产品组</div>
+    </div>
+    <span style="font-size: 14px; cursor: pointer;">⚙️</span>
+  </div>
+</div>
+
+<!-- ============== MAIN ============== -->
+<div class="main">
+  <div class="demo-banner">
+    <strong>原型演示</strong> — 此页面为 wit-app 增强方案的交互原型（非真实功能）
+    <a onclick="switchPage('chat', document.querySelector('[data-page=chat]'))">查看完整方案文档 →</a>
+  </div>
+
+  <div class="header">
+    <div class="header-title" id="header-title">
+      <span class="breadcrumb-prefix">工作台 /</span>
+      <span id="header-current">AI 助手</span>
+    </div>
+    <div class="header-actions">
+      <button class="btn btn-outline btn-sm" onclick="showToast('已复制会话链接')">🔗 分享</button>
+      <button class="btn btn-outline btn-sm" onclick="showToast('打开帮助')">📖 帮助</button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ============== PAGE: CHAT ============== -->
+    <div id="page-chat" class="page active">
+      <div class="chat-layout">
+        <!-- Sessions list -->
+        <div class="chat-sessions">
+          <div class="chat-sessions-header">
+            <button class="btn btn-primary" style="width:100%;" onclick="showToast('已新建会话')">
+              + 新建会话
+            </button>
+          </div>
+          <div class="session-list">
+            <div class="session-item active">
+              <div class="session-item-title">v0 竞品分析 + 登录页原型</div>
+              <div class="session-item-meta">
+                <span class="badge badge-blue" style="padding:1px 6px; font-size:10px;">电商系统</span>
+                <span>2 分钟前</span>
+              </div>
+            </div>
+            <div class="session-item">
+              <div class="session-item-title">Next.js 16 升级风险评估</div>
+              <div class="session-item-meta">
+                <span class="badge badge-blue" style="padding:1px 6px; font-size:10px;">门户重构</span>
+                <span>昨天</span>
+              </div>
+            </div>
+            <div class="session-item">
+              <div class="session-item-title">用户权限模型设计讨论</div>
+              <div class="session-item-meta">
+                <span class="badge badge-blue" style="padding:1px 6px; font-size:10px;">电商系统</span>
+                <span>3 天前</span>
+              </div>
+            </div>
+            <div class="session-item">
+              <div class="session-item-title">技术选型：状态管理库对比</div>
+              <div class="session-item-meta">
+                <span style="padding:1px 6px; font-size:10px;">—</span>
+                <span>1 周前</span>
+              </div>
+            </div>
+            <div class="session-item">
+              <div class="session-item-title">git 大文件清理流程</div>
+              <div class="session-item-meta">
+                <span style="padding:1px 6px; font-size:10px;">—</span>
+                <span>2 周前</span>
+              </div>
+            </div>
+            <div class="session-item">
+              <div class="session-item-title">Spring Boot 项目改造方案</div>
+              <div class="session-item-meta">
+                <span class="badge badge-blue" style="padding:1px 6px; font-size:10px;">gzmcg</span>
+                <span>3 周前</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat main -->
+        <div class="chat-main">
+          <div class="chat-toolbar">
+            <div class="agent-switcher" onclick="showToast('切换 Agent（下拉选择）')">
+              <div class="agent-avatar">研</div>
+              <div class="agent-switcher-name">产品研究员</div>
+              <span class="agent-switcher-arrow">▼</span>
+            </div>
+            <div class="badge badge-gray">
+              📁 电商系统
+            </div>
+            <div class="skill-pills">
+              <div class="skill-pill on" onclick="toggleSkill(this)">
+                <span class="dot"></span> 🌐 web_search
+              </div>
+              <div class="skill-pill on" onclick="toggleSkill(this)">
+                <span class="dot"></span> 📚 knowledge_search
+              </div>
+              <div class="skill-pill" onclick="toggleSkill(this)">
+                <span class="dot"></span> 💻 code_search
+              </div>
+              <div class="skill-pill" onclick="toggleSkill(this)">
+                <span class="dot"></span> 🎨 generate_prototype
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-messages">
+            <!-- User message -->
+            <div class="chat-msg user">
+              <div class="chat-avatar user">王</div>
+              <div class="chat-bubble-wrap">
+                <div class="chat-bubble">
+                  帮我调研一下 v0.dev 这类 AI 原型生成工具的产品定位和核心交互，然后基于调研结果给我设计一个登录页原型，要有现代感、支持第三方登录入口。
+                </div>
+              </div>
+            </div>
+
+            <!-- Thinking -->
+            <div class="chat-msg ai">
+              <div class="chat-avatar ai">AI</div>
+              <div class="chat-bubble-wrap">
+                <div class="chat-bubble" style="padding: 8px 14px;">
+                  <div class="chat-thinking">
+                    正在调用 web_search 检索最新资料
+                    <span class="thinking-dots"><span></span><span></span><span></span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tool call: web_search -->
+            <div class="chat-msg ai">
+              <div class="chat-avatar tool">🔧</div>
+              <div class="chat-bubble-wrap">
+                <div class="tool-call">
+                  <div class="tool-call-header" onclick="toggleToolBody(this)">
+                    <div class="tool-icon web">W</div>
+                    <div>
+                      <div class="tool-name">web_search</div>
+                      <div class="text-xs text-muted">参数</div>
+                    </div>
+                    <div class="tool-args">query: "v0.dev product positioning prototype generation"</div>
+                    <div class="tool-status">
+                      <span>✓</span> 5 条结果 · 1.2s
+                    </div>
+                  </div>
+                  <div class="tool-body">
+                    <div class="result-item">
+                      <div class="result-title">v0 by Vercel - AI-powered UI generation</div>
+                      <div class="result-url">v0.dev</div>
+                      <div class="result-snippet">v0 使用 AI 生成 React + Tailwind + shadcn/ui 代码。用户输入文本或上传图片即可获得可复用的 React 组件，支持流式编辑与版本管理...</div>
+                    </div>
+                    <div class="result-item">
+                      <div class="result-title">Bolt.new - Full-stack web apps in browser</div>
+                      <div class="result-url">bolt.new</div>
+                      <div class="result-snippet">StackBlitz 推出，支持在浏览器中运行完整 Node.js 环境，AI 可生成可部署的 Web 应用...</div>
+                    </div>
+                    <div class="result-item">
+                      <div class="result-title">Lovable.dev - AI Software Engineer</div>
+                      <div class="result-url">lovable.dev</div>
+                      <div class="result-snippet">主打"超级工程师"概念，从需求描述直接生成完整可上线产品，集成 GitHub 与 Supabase...</div>
+                    </div>
+                    <div class="result-item">
+                      <div class="result-title">对比：v0 vs Bolt vs Lovable (2026 Q2)</div>
+                      <div class="result-url">tech-radar.com/2026/ai-prototype</div>
+                      <div class="result-snippet">三家定位差异：v0 偏组件级、Bolt 偏工程级、Lovable 偏产品级。共享设计：实时预览 + 自然语言迭代...</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tool call: knowledge_search -->
+            <div class="chat-msg ai">
+              <div class="chat-avatar tool">🔧</div>
+              <div class="chat-bubble-wrap">
+                <div class="tool-call">
+                  <div class="tool-call-header" onclick="toggleToolBody(this)">
+                    <div class="tool-icon knowledge">K</div>
+                    <div>
+                      <div class="tool-name">knowledge_search</div>
+                      <div class="text-xs text-muted">本地知识库</div>
+                    </div>
+                    <div class="tool-args">query: "登录页设计规范 + 项目 UI 风格"</div>
+                    <div class="tool-status">
+                      <span>✓</span> 3 条 · 0.4s
+                    </div>
+                  </div>
+                  <div class="tool-body collapsed">
+                    <div class="result-item">
+                      <div class="result-title">[设计规范] 品牌色与字体系统</div>
+                      <div class="result-snippet">主色 #2563EB，圆角 8-12px，字体 PingFang SC... 来源：design-system.md</div>
+                    </div>
+                    <div class="result-item">
+                      <div class="result-title">[决策记录] 第三方登录优先级</div>
+                      <div class="result-snippet">企业微信 > 钉钉 > 飞书，登录页必须三项全展示...</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- AI analysis -->
+            <div class="chat-msg ai">
+              <div class="chat-avatar ai">AI</div>
+              <div class="chat-bubble-wrap">
+                <div class="chat-bubble">
+                  <div style="font-weight:600; margin-bottom:8px;">📊 调研结论</div>
+                  <div style="margin-bottom:8px;">
+                    主流 AI 原型工具的<strong>核心交互</strong>可归纳为 4 点：
+                  </div>
+                  <ol style="padding-left: 20px; margin-bottom: 10px;">
+                    <li><span class="source-tag web">联网</span><strong>自然语言输入</strong>：用户用一句话描述需求，AI 直接产出可视化结果</li>
+                    <li><span class="source-tag web">联网</span><strong>实时预览</strong>：右侧 iframe 即时渲染，所见即所得</li>
+                    <li><span class="source-tag web">联网</span><strong>迭代式编辑</strong>：支持"把按钮换成蓝色"这种细粒度指令</li>
+                    <li><span class="source-tag web">联网</span><strong>代码可见</strong>：底层 React 代码可一键复制到工程</li>
+                  </ol>
+                  <div style="margin-bottom:8px;">
+                    结合项目知识库<span class="source-tag knowledge">本地</span>，登录页应该：
+                  </div>
+                  <ul style="padding-left: 20px;">
+                    <li>主色 <code style="background:#FEF3C7;padding:1px 4px;border-radius:3px;font-size:11px;">#2563EB</code>，圆角 12px</li>
+                    <li>顶部品牌 Logo + 标语</li>
+                    <li>账号密码 + 企业微信/钉钉/飞书 三入口</li>
+                    <li>底部法律声明 + ICP 备案号</li>
+                  </ul>
+                  <div style="margin-top: 12px; padding: 10px; background: var(--primary-light); border-radius: 8px; font-size: 12px;">
+                    💡 接下来我调用 <code style="background:white;padding:1px 5px;border-radius:3px;font-size:11px;">generate_prototype</code> 生成单文件 React 原型，预计 8-12 秒...
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Prototype card -->
+            <div class="chat-msg ai">
+              <div class="chat-avatar ai">🎨</div>
+              <div class="chat-bubble-wrap">
+                <div class="prototype-card">
+                  <div class="prototype-card-header">
+                    <div class="prototype-card-thumb">🎨</div>
+                    <div class="prototype-card-info">
+                      <div class="prototype-card-title">登录页原型 v1</div>
+                      <div class="prototype-card-meta">React 单文件 · 12.4 KB · 生成耗时 9.2s</div>
+                    </div>
+                    <span class="badge badge-green">✓ Ready</span>
+                  </div>
+                  <div class="prototype-card-body">
+                    <div class="prototype-card-preview">
+                      <div class="preview-mockup">
+                        <div class="mockup-title">📋 电商管理后台</div>
+                        <div class="mockup-input">👤 账号 / 邮箱</div>
+                        <div class="mockup-input">🔒 密码</div>
+                        <div class="mockup-btn">登 录</div>
+                        <div style="margin-top: 10px; font-size: 10px; color: var(--text-muted);">— 或使用 —</div>
+                        <div style="display: flex; gap: 6px; margin-top: 6px;">
+                          <div style="background: var(--bg-soft); padding: 4px 10px; border-radius: 4px; font-size: 10px;">企业微信</div>
+                          <div style="background: var(--bg-soft); padding: 4px 10px; border-radius: 4px; font-size: 10px;">钉钉</div>
+                          <div style="background: var(--bg-soft); padding: 4px 10px; border-radius: 4px; font-size: 10px;">飞书</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="prototype-card-actions">
+                    <button class="btn btn-primary btn-sm" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+                      🔗 全屏预览
+                    </button>
+                    <button class="btn btn-outline btn-sm" onclick="showToast('源码已展开')">📜 查看源码</button>
+                    <button class="btn btn-outline btn-sm" onclick="showToast('已开始重新生成')">🔁 重新生成</button>
+                    <button class="btn btn-ghost btn-sm" onclick="showToast('已复制 Markdown 链接')">📋 复制链接</button>
+                    <span style="margin-left: auto; font-size: 11px; color: var(--text-muted);">v1 · 刚刚</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="chat-input-area">
+            <div class="chat-input-wrap">
+              <div class="chat-input-skills">
+                <div class="skill-pill on">
+                  <span class="dot"></span> 🌐 web_search
+                </div>
+                <div class="skill-pill on">
+                  <span class="dot"></span> 📚 knowledge_search
+                </div>
+                <div class="skill-pill on">
+                  <span class="dot"></span> 🎨 generate_prototype
+                </div>
+              </div>
+              <textarea class="chat-input-textarea" placeholder="输入消息，可 @ 调用 skill、/ 切换 agent、拖入附件..."></textarea>
+              <div class="chat-input-toolbar">
+                <div class="chat-input-tool-btn" title="上传附件" onclick="showToast('选择附件')">📎</div>
+                <div class="chat-input-tool-btn" title="截图" onclick="showToast('截图工具')">✂️</div>
+                <div class="chat-input-tool-btn" title="skill" onclick="showToast('选择 skill')">⚡</div>
+                <div class="chat-input-tool-btn" title="清空" onclick="showToast('清空输入')">🗑️</div>
+                <button class="chat-input-send" onclick="showToast('已发送（演示）')">
+                  发送 ➤
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Skill side panel -->
+        <div class="chat-side">
+          <div class="side-section-title">激活的 Skills</div>
+          <div class="skill-card active" onclick="this.classList.toggle('active')">
+            <div class="skill-card-head">
+              <div class="skill-card-icon" style="background: var(--success-bg); color: #047857;">W</div>
+              <div class="skill-card-name">web_search</div>
+              <div class="switch on"></div>
+            </div>
+            <div class="skill-card-desc">联网搜索，默认返回 5 条带摘要的结果（Tavily）</div>
+          </div>
+          <div class="skill-card active" onclick="this.classList.toggle('active')">
+            <div class="skill-card-head">
+              <div class="skill-card-icon" style="background: var(--warning-bg); color: #B45309;">K</div>
+              <div class="skill-card-name">knowledge_search</div>
+              <div class="switch on"></div>
+            </div>
+            <div class="skill-card-desc">向量 + 关键词混合检索本项目知识库（RRF 融合）</div>
+          </div>
+          <div class="skill-card" onclick="this.classList.toggle('active')">
+            <div class="skill-card-head">
+              <div class="skill-card-icon" style="background: var(--primary-bg); color: var(--primary-hover);">C</div>
+              <div class="skill-card-name">code_search</div>
+              <div class="switch"></div>
+            </div>
+            <div class="skill-card-desc">语义检索源码（pgvector 优先 + grep 兜底）</div>
+          </div>
+          <div class="skill-card active" onclick="this.classList.toggle('active')">
+            <div class="skill-card-head">
+              <div class="skill-card-icon" style="background: var(--purple-bg); color: var(--purple);">🎨</div>
+              <div class="skill-card-name">generate_prototype</div>
+              <div class="switch on"></div>
+            </div>
+            <div class="skill-card-desc">生成单文件 HTML/React 原型，沙箱预览</div>
+          </div>
+
+          <div class="side-section-title" style="margin-top: 20px;">会话上下文</div>
+          <div style="font-size: 12px; color: var(--text-sec); line-height: 1.7;">
+            <div class="row between" style="margin-bottom: 6px;">
+              <span>项目</span>
+              <span class="badge badge-blue">电商系统</span>
+            </div>
+            <div class="row between" style="margin-bottom: 6px;">
+              <span>消息数</span>
+              <span class="text-xs">12 条</span>
+            </div>
+            <div class="row between" style="margin-bottom: 6px;">
+              <span>Token 用量</span>
+              <span class="text-xs">8,432 / 32K</span>
+            </div>
+            <div class="row between">
+              <span>工具调用</span>
+              <span class="text-xs">3 次</span>
+            </div>
+            <div style="height: 4px; background: var(--border); border-radius: 2px; margin-top: 8px; overflow: hidden;">
+              <div style="width: 26%; height: 100%; background: var(--primary);"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: AGENTS ============== -->
+    <div id="page-agents" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">Agent 管理</div>
+            <div class="page-desc-sub">把 systemPrompt + 模型偏好 + Skills 打包成可命名的 AI 角色，支持多项目复用</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-outline">📥 导入</button>
+            <button class="btn btn-primary" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">+ 新建 Agent</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-label">总 Agent 数</div>
+            <div class="stat-value">12</div>
+            <div class="stat-meta">含 3 个内置</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">本周调用</div>
+            <div class="stat-value">248</div>
+            <div class="stat-meta">↑ 32% 较上周</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">活跃项目</div>
+            <div class="stat-value">5</div>
+            <div class="stat-meta">挂载了自定义 Agent</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">平均轮次</div>
+            <div class="stat-value">3.2</div>
+            <div class="stat-meta">单次会话工具调用</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <input class="input" placeholder="搜索 Agent 名称或描述...">
+          </div>
+          <select class="select" style="width: 150px;">
+            <option>全部类型</option>
+            <option>内置 Agent</option>
+            <option>自定义</option>
+          </select>
+          <select class="select" style="width: 150px;">
+            <option>全部模型</option>
+            <option>DeepSeek Chat</option>
+            <option>Qwen 3.5 Plus</option>
+          </select>
+          <div style="margin-left: auto;" class="text-xs text-muted">排序：最近使用 ▼</div>
+        </div>
+
+        <div class="grid-cards">
+          <!-- Agent card: 通用助手 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-blue">💡</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">通用助手 <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">默认 · DeepSeek Chat</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">日常问答、文本生成、代码解释。不绑定工具，最快速的对话体验。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 0 skills</span>
+                <span>·</span>
+                <span>本周 86 次</span>
+              </div>
+              <span class="badge badge-blue">默认</span>
+            </div>
+          </div>
+
+          <!-- Agent card: 产品研究员 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-purple">🔬</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">产品研究员</div>
+                <div class="text-xs text-muted">联网调研 · DeepSeek Chat</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">擅长产品调研、竞品分析、技术选型。激活 web_search + knowledge_search。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 2 skills</span>
+                <span>·</span>
+                <span>本周 64 次</span>
+              </div>
+              <span class="badge badge-purple">活跃</span>
+            </div>
+          </div>
+
+          <!-- Agent card: 源码问答 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-green">💻</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">源码问答 <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">代码导航 · Qwen 3.5 Plus</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">在项目代码库内回答"XX 函数在哪""这段逻辑做什么"。激活 code_search + read_file。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 4 skills</span>
+                <span>·</span>
+                <span>本周 42 次</span>
+              </div>
+              <span class="badge badge-green">项目基因</span>
+            </div>
+          </div>
+
+          <!-- Agent card: 业务分析师 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-orange">📊</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">业务分析师</div>
+                <div class="text-xs text-muted">需求挖掘 · DeepSeek R1</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">从 PM 口语/截图/Excel 中提炼结构化业务逻辑，识别边界与风险。继承现有需求流水线。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 3 skills</span>
+                <span>·</span>
+                <span>本周 28 次</span>
+              </div>
+              <span class="badge badge-yellow">需求专属</span>
+            </div>
+          </div>
+
+          <!-- Agent card: 原型设计师 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-pink">🎨</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">原型设计师</div>
+                <div class="text-xs text-muted">UI 生成 · DeepSeek Chat</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">把自然语言需求转单文件 React/HTML 原型，沙箱预览，支持迭代修改。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 1 skill</span>
+                <span>·</span>
+                <span>本周 18 次</span>
+              </div>
+              <span class="badge badge-pink">创意</span>
+            </div>
+          </div>
+
+          <!-- Agent card: 代码评审 -->
+          <div class="asset-card" onclick="switchPage('agent-editor', document.querySelector('[data-page=agents]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-blue">🔍</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">代码评审员</div>
+                <div class="text-xs text-muted">CR · Qwen 3.5 Plus</div>
+              </div>
+            </div>
+            <div class="asset-card-desc">对照验收标准评审 git diff，关注安全、性能、可读性。激活 code_search。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚡ 1 skill</span>
+                <span>·</span>
+                <span>本周 10 次</span>
+              </div>
+              <span class="badge badge-gray">低频</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: AGENT EDITOR ============== -->
+    <div id="page-agent-editor" class="page">
+      <div class="header" style="padding-left: 0;">
+        <button class="btn btn-ghost" onclick="switchPage('agents', document.querySelector('[data-page=agents]'))">← 返回</button>
+        <span style="color: var(--text-muted);">/</span>
+        <span class="fw-600">产品研究员</span>
+        <span class="badge badge-purple" style="margin-left: 8px;">未保存</span>
+        <div style="margin-left: auto;" class="row">
+          <button class="btn btn-outline btn-sm" onclick="showToast('已复制 Agent 配置')">📤 导出</button>
+          <button class="btn btn-outline btn-sm" onclick="showToast('已复制为副本')">📋 复制</button>
+          <button class="btn btn-primary btn-sm" onclick="showToast('已保存')">💾 保存</button>
+        </div>
+      </div>
+
+      <div class="editor-layout">
+        <div>
+          <div class="editor-section">
+            <div class="editor-section-title">基本信息</div>
+            <div class="grid-2 mb-16">
+              <div>
+                <label class="label">名称</label>
+                <input class="input" value="产品研究员">
+              </div>
+              <div>
+                <label class="label">头像 emoji</label>
+                <input class="input" value="🔬">
+              </div>
+            </div>
+            <div class="mb-16">
+              <label class="label">描述（一句话，用于切换器提示）</label>
+              <input class="input" value="擅长产品调研、竞品分析、技术选型。激活 web_search + knowledge_search。">
+            </div>
+            <div>
+              <label class="label">System Prompt</label>
+              <textarea class="textarea prompt-editor"># 角色
+你是一名经验丰富的产品研究员，擅长快速消化新领域的资料并产出结构化结论。
+
+# 工作原则
+1. 任何结论必须有依据：联网资料用 [web]、知识库用 [knowledge]、源码用 [code]、用户原话用 [user]、AI 推断用 [infer]
+2. 优先使用 web_search 工具获取最新信息（截至 2026 年）
+3. 涉及到本项目的设计规范、历史决策时，调用 knowledge_search
+4. 输出结构化为：调研结论 / 关键洞察 / 推荐方案
+5. 避免编造数据，宁可说"我没有找到相关资料"
+
+# 输出格式
+## 调研结论
+（一段话总结，引用至少 2 个信息源）
+
+## 关键洞察
+- 洞察 1 [source]
+- 洞察 2 [source]
+
+## 推荐方案
+基于以上结论，建议...
+              </textarea>
+              <div class="hint">提示：服务端会自动在 system prompt 之前注入"项目基因"上下文，不可禁用。</div>
+            </div>
+          </div>
+
+          <div class="editor-section">
+            <div class="editor-section-title">模型偏好</div>
+            <div class="grid-2">
+              <div>
+                <label class="label">Text 服务商</label>
+                <select class="select">
+                  <option>deepseek（默认）</option>
+                  <option>ryc 网关</option>
+                </select>
+              </div>
+              <div>
+                <label class="label">模型</label>
+                <select class="select">
+                  <option>deepseek-chat</option>
+                  <option>deepseek-reasoner (R1)</option>
+                  <option>qwen3.5-plus</option>
+                </select>
+              </div>
+              <div>
+                <label class="label">Temperature</label>
+                <input class="input" type="number" step="0.05" min="0" max="2" value="0.7">
+              </div>
+              <div>
+                <label class="label">最大工具调用轮次</label>
+                <input class="input" type="number" value="8">
+                <div class="hint">超过此值会降级为纯对话</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Skills multi-select -->
+        <div>
+          <div class="editor-section" style="position: sticky; top: 0;">
+            <div class="editor-section-title">
+              <span>激活的 Skills</span>
+              <span class="badge badge-blue">2</span>
+            </div>
+            <div class="skill-multiselect">
+              <div class="skill-check-item checked" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">🌐 web_search</div>
+                  <div class="skill-check-desc">联网搜索（Tavily）</div>
+                </div>
+              </div>
+              <div class="skill-check-item checked" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">📚 knowledge_search</div>
+                  <div class="skill-check-desc">项目知识库 RAG</div>
+                </div>
+              </div>
+              <div class="skill-check-item" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">💻 code_search</div>
+                  <div class="skill-check-desc">源码语义检索</div>
+                </div>
+              </div>
+              <div class="skill-check-item" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">🎨 generate_prototype</div>
+                  <div class="skill-check-desc">生成单文件原型</div>
+                </div>
+              </div>
+              <div class="skill-check-item" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">📄 read_file</div>
+                  <div class="skill-check-desc">读取项目内文件</div>
+                </div>
+              </div>
+              <div class="skill-check-item" onclick="this.classList.toggle('checked')">
+                <div class="skill-check-box"></div>
+                <div class="skill-check-info">
+                  <div class="skill-check-name">🗂️ list_directory</div>
+                  <div class="skill-check-desc">列目录</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="side-section-title" style="margin-top: 20px;">使用范围</div>
+            <div class="row" style="font-size: 12px;">
+              <div class="badge badge-blue">电商系统</div>
+              <div class="badge badge-blue">门户重构</div>
+              <button class="btn btn-outline btn-sm">+ 挂载</button>
+            </div>
+
+            <div class="side-section-title" style="margin-top: 20px;">调试</div>
+            <textarea class="textarea" placeholder="输入测试消息..." style="font-size: 12px; min-height: 60px;">Next.js 16 升级有哪些 breaking changes？</textarea>
+            <button class="btn btn-outline btn-sm" style="width: 100%; margin-top: 8px;" onclick="showToast('调试运行中...')">▶ 运行测试</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: SKILLS ============== -->
+    <div id="page-skills" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">Skill 市场</div>
+            <div class="page-desc-sub">可复用的工具能力单元：内置代码工具、自定义 Prompt 模板、MCP 远程工具</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-outline">🔌 浏览 MCP</button>
+            <button class="btn btn-primary">+ 新建 Prompt Skill</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-label">总 Skill 数</div>
+            <div class="stat-value">9</div>
+            <div class="stat-meta">4 内置 + 4 Prompt + 1 MCP</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">本周调用</div>
+            <div class="stat-value">512</div>
+            <div class="stat-meta">web_search 占 58%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">平均耗时</div>
+            <div class="stat-value">1.4s</div>
+            <div class="stat-meta">P95: 3.2s</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">失败率</div>
+            <div class="stat-value">0.8%</div>
+            <div class="stat-meta">↓ 较上周 -0.3%</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <input class="input" placeholder="搜索 Skill...">
+          </div>
+          <div class="row" style="gap: 4px;">
+            <button class="btn btn-primary btn-sm">全部</button>
+            <button class="btn btn-outline btn-sm">⚡ 内置</button>
+            <button class="btn btn-outline btn-sm">📝 Prompt</button>
+            <button class="btn btn-outline btn-sm">🔌 MCP</button>
+          </div>
+        </div>
+
+        <div class="grid-cards">
+          <!-- web_search -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-green">🌐</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">web_search <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">kind: builtin · Tavily</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">联网搜索互联网，返回带 URL + 摘要的多条结果。默认 5 条，可配置 maxResults。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 296 次/周</span>
+                <span>·</span>
+                <span>⏱ 1.2s</span>
+              </div>
+              <button class="btn btn-outline btn-sm">调试</button>
+            </div>
+          </div>
+
+          <!-- knowledge_search -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-orange">📚</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">knowledge_search <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">kind: builtin · RAG</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">向量 + 关键词混合检索项目知识库（pgvector + RRF K=60 融合）。返回溯源标签。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 128 次/周</span>
+                <span>·</span>
+                <span>⏱ 0.4s</span>
+              </div>
+              <button class="btn btn-outline btn-sm">调试</button>
+            </div>
+          </div>
+
+          <!-- code_search -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-blue">💻</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">code_search <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">kind: builtin · pgvector</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">语义检索项目源码（按函数/类切块，向量优先 + grep 兜底）。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 64 次/周</span>
+                <span>·</span>
+                <span>⏱ 0.8s</span>
+              </div>
+              <button class="btn btn-outline btn-sm">调试</button>
+            </div>
+          </div>
+
+          <!-- generate_prototype -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-purple">🎨</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">generate_prototype <span class="badge badge-gray">内置</span></div>
+                <div class="text-xs text-muted">kind: builtin · BullMQ</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">生成单文件 HTML/React 原型，沙箱预览。长任务异步执行，结果入库并推送 SSE。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 24 次/周</span>
+                <span>·</span>
+                <span>⏱ 9.2s</span>
+              </div>
+              <button class="btn btn-outline btn-sm">调试</button>
+            </div>
+          </div>
+
+          <!-- prompt skill: 邮件润色 -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-pink">📧</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">邮件润色 <span class="badge badge-purple">Prompt</span></div>
+                <div class="text-xs text-muted">kind: prompt · 自定义</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">把口语化的内部沟通改写为得体的客户邮件。参数：tone (formal/friendly)。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 18 次/周</span>
+                <span>·</span>
+                <span>👤 王 PM</span>
+              </div>
+              <button class="btn btn-outline btn-sm">编辑</button>
+            </div>
+          </div>
+
+          <!-- prompt skill: SQL 生成 -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-blue">🗄️</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">SQL 生成 <span class="badge badge-purple">Prompt</span></div>
+                <div class="text-xs text-muted">kind: prompt · 自定义</div>
+              </div>
+              <div class="switch"></div>
+            </div>
+            <div class="asset-card-desc">基于业务问题描述生成 PostgreSQL 查询，自动注入表结构上下文。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 8 次/周</span>
+                <span>·</span>
+                <span>👤 李 DBA</span>
+              </div>
+              <button class="btn btn-outline btn-sm">编辑</button>
+            </div>
+          </div>
+
+          <!-- mcp skill: filesystem -->
+          <div class="asset-card">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-green">📁</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">filesystem <span class="badge badge-pink">MCP</span></div>
+                <div class="text-xs text-muted">mcp__filesystem__* · 6 tools</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+            <div class="asset-card-desc">来自 @modelcontextprotocol/server-filesystem。包含 read_file / write_file / list_directory 等。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>📞 12 次/周</span>
+                <span>·</span>
+                <span class="badge badge-green" style="padding: 1px 6px;">● 在线</span>
+              </div>
+              <button class="btn btn-outline btn-sm">查看工具</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: MCPS ============== -->
+    <div id="page-mcps" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">MCP 连接</div>
+            <div class="page-desc-sub">Model Context Protocol 客户端管理 — 接入任意外部工具服务（stdio / SSE / HTTP）</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-outline">📚 浏览官方 MCP</button>
+            <button class="btn btn-primary" onclick="switchPage('mcp-editor', document.querySelector('[data-page=mcps]'))">+ 新建连接</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-label">已配置</div>
+            <div class="stat-value">3</div>
+            <div class="stat-meta">2 在线 · 1 离线</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">暴露工具总数</div>
+            <div class="stat-value">18</div>
+            <div class="stat-meta">自动注册为 Skill</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">子进程内存</div>
+            <div class="stat-value">142 MB</div>
+            <div class="stat-meta">2 个 stdio 进程</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">本周调用</div>
+            <div class="stat-value">36</div>
+            <div class="stat-meta">filesystem 占 60%</div>
+          </div>
+        </div>
+
+        <div class="grid-cards">
+          <!-- filesystem MCP -->
+          <div class="asset-card" onclick="switchPage('mcp-editor', document.querySelector('[data-page=mcps]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-green">📁</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">filesystem</div>
+                <div class="text-xs text-muted">transport: stdio · 6 tools</div>
+              </div>
+              <span class="badge badge-green">● 在线</span>
+            </div>
+            <div class="asset-card-desc">官方文件系统 MCP，挂载到 /workspace。暴露 read_file / write_file / list_directory / search_files 等。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⏱ 上次活动 12s 前</span>
+                <span>·</span>
+                <span>📞 22 次/周</span>
+              </div>
+              <button class="btn btn-ghost btn-sm">⚙ 配置</button>
+            </div>
+          </div>
+
+          <!-- github MCP -->
+          <div class="asset-card" onclick="switchPage('mcp-editor', document.querySelector('[data-page=mcps]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-purple">🐙</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">github</div>
+                <div class="text-xs text-muted">transport: stdio · 8 tools</div>
+              </div>
+              <span class="badge badge-green">● 在线</span>
+            </div>
+            <div class="asset-card-desc">GitHub 官方 MCP。支持搜索仓库 / 读 issue / 创建 PR。凭证已加密存储。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⏱ 上次活动 3 分钟前</span>
+                <span>·</span>
+                <span>📞 10 次/周</span>
+              </div>
+              <button class="btn btn-ghost btn-sm">⚙ 配置</button>
+            </div>
+          </div>
+
+          <!-- brave-search MCP -->
+          <div class="asset-card" onclick="switchPage('mcp-editor', document.querySelector('[data-page=mcps]'))">
+            <div class="asset-card-head">
+              <div class="asset-card-icon icon-orange">🛡️</div>
+              <div style="flex:1;">
+                <div class="asset-card-title">brave-search</div>
+                <div class="text-xs text-muted">transport: sse · 4 tools</div>
+              </div>
+              <span class="badge badge-red">● 离线</span>
+            </div>
+            <div class="asset-card-desc">Brave Search MCP（远程）。web_search 内置 Skill 完成后可改用此 MCP 替代。</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>⚠ 缺 API Key</span>
+                <span>·</span>
+                <span>📞 4 次/周</span>
+              </div>
+              <button class="btn btn-ghost btn-sm">⚙ 配置</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: MCP EDITOR ============== -->
+    <div id="page-mcp-editor" class="page">
+      <div class="header" style="padding-left: 0;">
+        <button class="btn btn-ghost" onclick="switchPage('mcps', document.querySelector('[data-page=mcps]'))">← 返回</button>
+        <span style="color: var(--text-muted);">/</span>
+        <span class="fw-600">filesystem</span>
+        <span class="badge badge-green" style="margin-left: 8px;">● 在线</span>
+        <div style="margin-left: auto;" class="row">
+          <button class="btn btn-outline btn-sm" onclick="showToast('测试中...')">🔍 测试连接</button>
+          <button class="btn btn-danger btn-sm">🗑 删除</button>
+          <button class="btn btn-primary btn-sm" onclick="showToast('已保存')">💾 保存</button>
+        </div>
+      </div>
+
+      <div class="editor-layout">
+        <div>
+          <div class="editor-section">
+            <div class="editor-section-title">基本信息</div>
+            <div class="mb-16">
+              <label class="label">名称（全局唯一）</label>
+              <input class="input" value="filesystem">
+            </div>
+            <div class="mb-16">
+              <label class="label">描述</label>
+              <input class="input" value="官方文件系统 MCP，挂载到 /workspace">
+            </div>
+          </div>
+
+          <div class="editor-section">
+            <div class="editor-section-title">Transport 配置</div>
+            <div class="transport-tabs">
+              <div class="transport-tab active" onclick="switchTransport(this, 'stdio')">⚡ stdio（本地子进程）</div>
+              <div class="transport-tab" onclick="switchTransport(this, 'sse')">🌐 SSE（远程）</div>
+              <div class="transport-tab" onclick="switchTransport(this, 'http')">📡 HTTP（远程）</div>
+            </div>
+
+            <div id="transport-stdio" class="transport-content active">
+              <div class="mb-16">
+                <label class="label">启动命令</label>
+                <input class="input" value="npx">
+                <div class="hint">在 PATH 中的可执行文件，或绝对路径</div>
+              </div>
+              <div class="mb-16">
+                <label class="label">参数（每行一个）</label>
+                <textarea class="textarea" style="font-family: monospace; font-size: 12px;">-y
+@modelcontextprotocol/server-filesystem
+/workspace</textarea>
+              </div>
+              <div class="mb-16">
+                <label class="label">环境变量（加密存储）</label>
+                <textarea class="textarea" style="font-family: monospace; font-size: 12px;">NODE_ENV=production
+LOG_LEVEL=info</textarea>
+                <div class="hint">🔒 API Key 等敏感信息使用 AES-256-GCM 加密入库，运行时解密注入子进程</div>
+              </div>
+              <div>
+                <label class="label">实际启动命令预览</label>
+                <div class="code-block">
+                  <span class="prompt">$</span> npx <span class="flag">-y</span> <span class="str">@modelcontextprotocol/server-filesystem</span> <span class="str">/workspace</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="transport-sse" class="transport-content">
+              <div class="mb-16">
+                <label class="label">SSE URL</label>
+                <input class="input" placeholder="https://mcp.example.com/sse">
+              </div>
+              <div class="mb-16">
+                <label class="label">认证 Header</label>
+                <textarea class="textarea" style="font-family: monospace; font-size: 12px;" placeholder="Authorization: Bearer xxx"></textarea>
+              </div>
+            </div>
+
+            <div id="transport-http" class="transport-content">
+              <div class="mb-16">
+                <label class="label">HTTP Endpoint</label>
+                <input class="input" placeholder="https://mcp.example.com/mcp">
+              </div>
+              <div class="mb-16">
+                <label class="label">Headers</label>
+                <textarea class="textarea" style="font-family: monospace; font-size: 12px;" placeholder="Authorization: Bearer xxx"></textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="editor-section">
+            <div class="editor-section-title">
+              <span>连接状态</span>
+              <span class="badge badge-green">● 在线</span>
+            </div>
+            <div class="conn-status">
+              <div class="dot"></div>
+              <div>
+                <div style="font-weight: 600;">已连接 · 6 个工具已注册</div>
+                <div class="text-xs">PID: 18472 · 内存: 48 MB · 上次活动 12s 前</div>
+              </div>
+            </div>
+            <div style="margin-top: 12px;">
+              <button class="btn btn-outline btn-sm">🔄 重启进程</button>
+              <button class="btn btn-outline btn-sm">📊 查看日志</button>
+            </div>
+          </div>
+
+          <div class="editor-section">
+            <div class="editor-section-title">
+              <span>暴露的工具</span>
+              <span class="badge badge-blue">6</span>
+            </div>
+            <table style="font-size: 12px;">
+              <tr>
+                <td><code>mcp__filesystem__read_file</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+              <tr>
+                <td><code>mcp__filesystem__write_file</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+              <tr>
+                <td><code>mcp__filesystem__list_directory</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+              <tr>
+                <td><code>mcp__filesystem__search_files</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+              <tr>
+                <td><code>mcp__filesystem__move_file</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+              <tr>
+                <td><code>mcp__filesystem__get_file_info</code></td>
+                <td><span class="badge badge-green">已注册</span></td>
+              </tr>
+            </table>
+          </div>
+
+          <div class="editor-section">
+            <div class="editor-section-title">使用范围</div>
+            <div class="row" style="font-size: 12px;">
+              <div class="badge badge-blue">电商系统</div>
+              <div class="badge badge-blue">门户重构</div>
+              <button class="btn btn-outline btn-sm">+ 挂载到项目</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: PROTOTYPES ============== -->
+    <div id="page-prototypes" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">原型库</div>
+            <div class="page-desc-sub">所有 AI 生成的可视化原型，支持在线预览、迭代、分享、下载源码</div>
+          </div>
+          <div class="row">
+            <select class="select" style="width: 150px;">
+              <option>全部项目</option>
+              <option>电商系统</option>
+              <option>门户重构</option>
+            </select>
+            <button class="btn btn-primary">🎨 新建原型</button>
+          </div>
+        </div>
+
+        <div class="stats-row">
+          <div class="stat-card">
+            <div class="stat-label">总原型数</div>
+            <div class="stat-value">24</div>
+            <div class="stat-meta">本周新增 6</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">平均大小</div>
+            <div class="stat-value">14.2 KB</div>
+            <div class="stat-meta">单文件</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">分享次数</div>
+            <div class="stat-value">38</div>
+            <div class="stat-meta">本周</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">迭代版本</div>
+            <div class="stat-value">2.4</div>
+            <div class="stat-meta">平均每个</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <input class="input" placeholder="搜索原型标题...">
+          </div>
+          <div class="row" style="gap: 4px;">
+            <button class="btn btn-primary btn-sm">网格视图</button>
+            <button class="btn btn-outline btn-sm">列表视图</button>
+          </div>
+          <select class="select" style="width: 150px;">
+            <option>最近更新</option>
+            <option>创建时间</option>
+            <option>名称</option>
+          </select>
+        </div>
+
+        <div class="grid-cards">
+          <!-- Prototype 1 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px; cursor: pointer;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">📋 登录页</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">登录页原型</div>
+              <span class="badge badge-purple">React</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自会话 "v0 竞品分析 + 登录页原型"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v3</span>
+                <span>·</span>
+                <span>12.4 KB</span>
+                <span>·</span>
+                <span>2 分钟前</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prototype 2 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">📊 数据看板</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">销售数据看板</div>
+              <span class="badge badge-blue">HTML</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自需求 "REQ-2026-024"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v2</span>
+                <span>·</span>
+                <span>18.7 KB</span>
+                <span>·</span>
+                <span>昨天</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prototype 3 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">📑 表单页</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">订单录入表单</div>
+              <span class="badge badge-purple">React</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自会话 "订单模块设计"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v1</span>
+                <span>·</span>
+                <span>9.8 KB</span>
+                <span>·</span>
+                <span>2 天前</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prototype 4 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">📋 列表页</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">商品列表（带筛选）</div>
+              <span class="badge badge-purple">React</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自需求 "REQ-2026-019"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v4</span>
+                <span>·</span>
+                <span>22.1 KB</span>
+                <span>·</span>
+                <span>3 天前</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prototype 5 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">👤 详情页</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">用户中心详情</div>
+              <span class="badge badge-blue">HTML</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自会话 "权限模型设计"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v2</span>
+                <span>·</span>
+                <span>15.3 KB</span>
+                <span>·</span>
+                <span>5 天前</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Prototype 6 -->
+          <div class="asset-card" onclick="switchPage('preview', document.querySelector('[data-page=prototypes]'))">
+            <div style="background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%); height: 140px; border-radius: 8px; display: flex; align-items: center; justify-content: center; margin-bottom: 12px;">
+              <div style="background: white; padding: 10px 16px; border-radius: 6px; font-size: 11px; color: var(--text); font-weight: 600;">🔔 通知中心</div>
+            </div>
+            <div class="asset-card-head" style="margin-bottom: 6px;">
+              <div class="asset-card-title" style="font-size: 13px;">站内通知中心</div>
+              <span class="badge badge-purple">React</span>
+            </div>
+            <div class="text-xs text-muted mb-8">来自会话 "通知模块设计"</div>
+            <div class="asset-card-footer">
+              <div class="asset-card-meta">
+                <span>v1</span>
+                <span>·</span>
+                <span>11.2 KB</span>
+                <span>·</span>
+                <span>1 周前</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: PREVIEW ============== -->
+    <div id="page-preview" class="page preview-page">
+      <div class="preview-header">
+        <button class="btn btn-ghost" onclick="switchPage('prototypes', document.querySelector('[data-page=prototypes]'))">← 返回原型库</button>
+        <div class="preview-title-block">
+          <div class="preview-h1">登录页原型 v3</div>
+          <div class="preview-meta">
+            <span class="badge badge-purple">React standalone</span>
+            <span class="badge badge-blue">12.4 KB</span>
+            <span class="badge badge-gray">生成于 2 分钟前</span>
+            <span style="margin-left: 8px;">token: a8f3d2e1-...</span>
+          </div>
+        </div>
+        <div class="row">
+          <button class="btn btn-outline btn-sm" onclick="showToast('源码已展开')">📜 源码</button>
+          <button class="btn btn-outline btn-sm" onclick="showToast('已下载 HTML')">⬇ 下载</button>
+          <button class="btn btn-outline btn-sm" onclick="showToast('链接已复制：https://wit.app/preview/a8f3d2e1')">🔗 复制链接</button>
+          <button class="btn btn-primary btn-sm">🔁 迭代修改</button>
+        </div>
+      </div>
+
+      <div class="preview-frame-wrap">
+        <iframe class="preview-frame" srcdoc="
+          &lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;style&gt;
+            body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+                   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+            .card { background: white; padding: 40px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); width: 360px; }
+            .logo { text-align: center; margin-bottom: 24px; }
+            .logo-icon { width: 56px; height: 56px; background: #2563EB; color: white; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; margin-bottom: 12px; }
+            .logo-title { font-size: 18px; font-weight: 700; color: #1E293B; }
+            .logo-subtitle { font-size: 12px; color: #64748B; margin-top: 4px; }
+            .form-group { margin-bottom: 14px; }
+            .form-label { font-size: 12px; color: #64748B; margin-bottom: 6px; display: block; font-weight: 500; }
+            .form-input { width: 100%; padding: 10px 12px; border: 1px solid #E2E8F0; border-radius: 8px; font-size: 13px; box-sizing: border-box; }
+            .form-input:focus { outline: none; border-color: #2563EB; box-shadow: 0 0 0 3px #EFF6FF; }
+            .btn-primary { width: 100%; padding: 11px; background: #2563EB; color: white; border: none; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+            .btn-primary:hover { background: #1D4ED8; }
+            .divider { text-align: center; color: #94A3B8; font-size: 11px; margin: 20px 0 14px; position: relative; }
+            .divider::before, .divider::after { content: ''; position: absolute; top: 50%; width: 35%; height: 1px; background: #E2E8F0; }
+            .divider::before { left: 0; }
+            .divider::after { right: 0; }
+            .oauth-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+            .oauth-btn { padding: 8px; border: 1px solid #E2E8F0; border-radius: 7px; background: white; cursor: pointer; font-size: 11px; color: #475569; }
+            .oauth-btn:hover { background: #F8FAFC; }
+            .footer { text-align: center; margin-top: 20px; font-size: 10px; color: #94A3B8; line-height: 1.6; }
+            .checkbox-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #64748B; margin-bottom: 4px; }
+            .checkbox-row a { color: #2563EB; text-decoration: none; }
+          &lt;/style&gt;&lt;/head&gt;&lt;body&gt;
+            &lt;div class='card'&gt;
+              &lt;div class='logo'&gt;
+                &lt;div class='logo-icon'&gt;W&lt;/div&gt;
+                &lt;div class='logo-title'&gt;WIT 电商管理后台&lt;/div&gt;
+                &lt;div class='logo-subtitle'&gt;v2.3.2 · 企业级研发协作平台&lt;/div&gt;
+              &lt;/div&gt;
+              &lt;div class='form-group'&gt;
+                &lt;label class='form-label'&gt;账号 / 邮箱&lt;/label&gt;
+                &lt;input class='form-input' placeholder='输入您的账号'&gt;
+              &lt;/div&gt;
+              &lt;div class='form-group'&gt;
+                &lt;label class='form-label'&gt;密码&lt;/label&gt;
+                &lt;input class='form-input' type='password' placeholder='••••••••'&gt;
+              &lt;/div&gt;
+              &lt;div class='checkbox-row'&gt;
+                &lt;label&gt;&lt;input type='checkbox'&gt; 记住我&lt;/label&gt;
+                &lt;a href='#'&gt;忘记密码？&lt;/a&gt;
+              &lt;/div&gt;
+              &lt;button class='btn-primary'&gt;登 录&lt;/button&gt;
+              &lt;div class='divider'&gt;— 或使用第三方 —&lt;/div&gt;
+              &lt;div class='oauth-row'&gt;
+                &lt;button class='oauth-btn'&gt;💬 企业微信&lt;/button&gt;
+                &lt;button class='oauth-btn'&gt;📱 钉钉&lt;/button&gt;
+                &lt;button class='oauth-btn'&gt;🐦 飞书&lt;/button&gt;
+              &lt;/div&gt;
+              &lt;div class='footer'&gt;
+                登录即代表同意 &lt;a href='#' style='color:#2563EB;'&gt;服务条款&lt;/a&gt; 与 &lt;a href='#' style='color:#2563EB;'&gt;隐私政策&lt;/a&gt;&lt;br&gt;
+                © 2026 WIT 研发平台 · 京ICP备 2026XXXXXX号
+              &lt;/div&gt;
+            &lt;/div&gt;
+          &lt;/body&gt;&lt;/html&gt;
+        " sandbox="allow-scripts"></iframe>
+      </div>
+    </div>
+
+    <!-- ============== PAGE: PROJECTS (AI Assets tab) ============== -->
+    <div id="page-projects" class="page">
+      <div class="project-tabs">
+        <div class="project-tab">📊 基本信息</div>
+        <div class="project-tab">📝 需求</div>
+        <div class="project-tab">✅ 任务</div>
+        <div class="project-tab">🔀 版本</div>
+        <div class="project-tab">🧪 测试</div>
+        <div class="project-tab">💬 代码问答</div>
+        <div class="project-tab active">🤖 AI 资产 <span class="new-pill">NEW</span></div>
+        <div class="project-tab">📚 知识库</div>
+      </div>
+
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">电商系统 / AI 资产</div>
+            <div class="page-desc-sub">本项目挂载的 Agent / Skill / MCP — 切换到其他项目时，资产隔离互不影响</div>
+          </div>
+          <button class="btn btn-outline">📋 查看挂载规则</button>
+        </div>
+
+        <!-- Mounted Agents -->
+        <div class="card mb-24">
+          <div class="card-title">
+            <span>🤖 挂载的 Agents <span class="badge badge-blue">3</span></span>
+            <button class="btn btn-primary btn-sm" onclick="showToast('打开 Agent 选择器')">+ 挂载 Agent</button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Agent</th>
+                <th>描述</th>
+                <th>Skills</th>
+                <th>是否默认</th>
+                <th>本周调用</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><div class="row"><div class="asset-card-icon icon-purple" style="width: 32px; height: 32px;">🔬</div><div><div class="fw-600">产品研究员</div><div class="text-xs text-muted">自定义</div></div></div></td>
+                <td>产品调研、竞品分析</td>
+                <td><span class="badge badge-blue">web</span> <span class="badge badge-blue">knowledge</span></td>
+                <td><span class="badge badge-green">默认</span></td>
+                <td>42 次</td>
+                <td><button class="btn btn-ghost btn-sm">⚙</button> <button class="btn btn-ghost btn-sm">✕</button></td>
+              </tr>
+              <tr>
+                <td><div class="row"><div class="asset-card-icon icon-green" style="width: 32px; height: 32px;">💻</div><div><div class="fw-600">源码问答</div><div class="text-xs text-muted">内置</div></div></div></td>
+                <td>代码导航、源码解释</td>
+                <td><span class="badge badge-blue">code</span> <span class="badge badge-blue">read_file</span></td>
+                <td><span class="badge badge-gray">—</span></td>
+                <td>28 次</td>
+                <td><button class="btn btn-ghost btn-sm">⚙</button> <button class="btn btn-ghost btn-sm">✕</button></td>
+              </tr>
+              <tr>
+                <td><div class="row"><div class="asset-card-icon icon-pink" style="width: 32px; height: 32px;">🎨</div><div><div class="fw-600">原型设计师</div><div class="text-xs text-muted">自定义</div></div></div></td>
+                <td>UI 原型生成</td>
+                <td><span class="badge badge-blue">generate_prototype</span></td>
+                <td><span class="badge badge-gray">—</span></td>
+                <td>16 次</td>
+                <td><button class="btn btn-ghost btn-sm">⚙</button> <button class="btn btn-ghost btn-sm">✕</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Mounted Skills -->
+        <div class="card mb-24">
+          <div class="card-title">
+            <span>⚡ 挂载的 Skills <span class="badge badge-blue">5</span></span>
+            <button class="btn btn-primary btn-sm">+ 挂载 Skill</button>
+          </div>
+          <div class="row wrap gap-6">
+            <div class="badge badge-blue" style="padding: 6px 12px; font-size: 12px;">🌐 web_search</div>
+            <div class="badge badge-blue" style="padding: 6px 12px; font-size: 12px;">📚 knowledge_search</div>
+            <div class="badge badge-blue" style="padding: 6px 12px; font-size: 12px;">💻 code_search</div>
+            <div class="badge badge-blue" style="padding: 6px 12px; font-size: 12px;">🎨 generate_prototype</div>
+            <div class="badge badge-blue" style="padding: 6px 12px; font-size: 12px;">📧 邮件润色</div>
+          </div>
+          <div class="hint" style="margin-top: 10px;">挂载后，本项目所有会话默认激活这些 Skills（用户仍可在 chat 内单独关闭）。</div>
+        </div>
+
+        <!-- Mounted MCPs -->
+        <div class="card mb-24">
+          <div class="card-title">
+            <span>🔌 挂载的 MCP <span class="badge badge-blue">2</span></span>
+            <button class="btn btn-primary btn-sm">+ 挂载 MCP</button>
+          </div>
+          <div class="grid-cards">
+            <div class="asset-card">
+              <div class="asset-card-head">
+                <div class="asset-card-icon icon-green">📁</div>
+                <div style="flex:1;">
+                  <div class="asset-card-title">filesystem</div>
+                  <div class="text-xs text-muted">stdio · 6 tools · ● 在线</div>
+                </div>
+                <button class="btn btn-ghost btn-sm">✕</button>
+              </div>
+              <div class="asset-card-desc">官方文件系统 MCP。本项目挂载到 <code>/workspace/ecommerce</code>。</div>
+            </div>
+            <div class="asset-card">
+              <div class="asset-card-head">
+                <div class="asset-card-icon icon-purple">🐙</div>
+                <div style="flex:1;">
+                  <div class="asset-card-title">github</div>
+                  <div class="text-xs text-muted">stdio · 8 tools · ● 在线</div>
+                </div>
+                <button class="btn btn-ghost btn-sm">✕</button>
+              </div>
+              <div class="asset-card-desc">GitHub 官方 MCP。已绑定本项目的仓库 owner/repo，可直接读 issue/PR。</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mount rules -->
+        <div class="card">
+          <div class="card-title">📋 挂载规则说明</div>
+          <ul style="padding-left: 20px; color: var(--text-sec); font-size: 13px; line-height: 1.8;">
+            <li><strong>项目隔离</strong>：项目 A 挂载的资产不会出现在项目 B 的会话中</li>
+            <li><strong>继承全局</strong>：所有项目默认继承"内置 Agent + 内置 Skill"</li>
+            <li><strong>会话级覆盖</strong>：用户在 chat 内手动切换 Agent / 关闭 Skill，仅影响当前会话</li>
+            <li><strong>MCP 数量上限</strong>：单项目最多 10 个 stdio MCP（防止内存压力）</li>
+            <li><strong>凭证隔离</strong>：MCP 配置中的 API Key 按项目加密存储，互不可见</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============== PLACEHOLDER PAGES ============== -->
+    <div id="page-requirements" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">需求管理</div>
+            <div class="page-desc-sub">现有功能 — 详见 wit-app/src/app/requirements/</div>
+          </div>
+        </div>
+        <div class="card" style="text-align: center; padding: 80px 20px;">
+          <div style="font-size: 64px; margin-bottom: 16px;">📝</div>
+          <div style="font-size: 18px; font-weight: 600; margin-bottom: 8px;">现有功能，本原型不重复展示</div>
+          <div class="text-sec text-sm">需求管理 / 任务看板 / 调度器 已存在，请在 wit-app 中体验真实功能</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-tasks" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">任务看板</div>
+            <div class="page-desc-sub">现有功能 — 详见 wit-app/src/app/tasks/</div>
+          </div>
+        </div>
+        <div class="card" style="text-align: center; padding: 80px 20px;">
+          <div style="font-size: 64px; margin-bottom: 16px;">✅</div>
+          <div style="font-size: 18px; font-weight: 600; margin-bottom: 8px;">现有功能，本原型不重复展示</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="page-scheduler" class="page">
+      <div class="grid-page">
+        <div class="page-header">
+          <div>
+            <div class="page-title-main">调度器</div>
+            <div class="page-desc-sub">现有功能 — 详见 wit-app/src/app/scheduler/</div>
+          </div>
+        </div>
+        <div class="card" style="text-align: center; padding: 80px 20px;">
+          <div style="font-size: 64px; margin-bottom: 16px;">⏰</div>
+          <div style="font-size: 18px; font-weight: 600; margin-bottom: 8px;">现有功能，本原型不重复展示</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast">提示信息</div>
+
+<script>
+  const pageTitles = {
+    'chat': 'AI 助手',
+    'agents': 'Agent 管理',
+    'agent-editor': 'Agent 编辑器',
+    'skills': 'Skill 市场',
+    'mcps': 'MCP 连接',
+    'mcp-editor': 'MCP 编辑器',
+    'prototypes': '原型库',
+    'preview': '原型预览',
+    'projects': '项目 / AI 资产',
+    'requirements': '需求管理',
+    'tasks': '任务看板',
+    'scheduler': '调度器'
+  };
+
+  function switchPage(name, el) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    const target = document.getElementById('page-' + name);
+    if (target) target.classList.add('active');
+
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    if (el && el.classList.contains('nav-item')) {
+      el.classList.add('active');
+    } else {
+      const navItem = document.querySelector(`.nav-item[data-page="${name}"]`);
+      if (navItem) navItem.classList.add('active');
+    }
+
+    document.getElementById('header-current').textContent = pageTitles[name] || name;
+
+    const content = document.querySelector('.content');
+    if (content) content.scrollTop = 0;
+  }
+
+  function toggleSkill(el) {
+    el.classList.toggle('on');
+  }
+
+  function toggleToolBody(headerEl) {
+    const body = headerEl.nextElementSibling;
+    if (body) body.classList.toggle('collapsed');
+  }
+
+  function switchTransport(tabEl, transport) {
+    tabEl.parentElement.querySelectorAll('.transport-tab').forEach(t => t.classList.remove('active'));
+    tabEl.classList.add('active');
+    document.querySelectorAll('.transport-content').forEach(c => c.classList.remove('active'));
+    const target = document.getElementById('transport-' + transport);
+    if (target) target.classList.add('active');
+  }
+
+  function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+  }
+
+  document.querySelectorAll('.switch').forEach(s => {
+    s.addEventListener('click', e => {
+      e.stopPropagation();
+      s.classList.toggle('on');
+    });
+  });
+</script>
+
+</body>
+</html>

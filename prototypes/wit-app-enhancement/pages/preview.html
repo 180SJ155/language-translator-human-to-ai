@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .pane-tab {
+      padding: 8px 14px; font-size: 12px; color: #64748b;
+      border-bottom: 2px solid transparent; cursor: pointer;
+    }
+    .pane-tab.active { color: #2563eb; border-bottom-color: #2563eb; font-weight: 500; }
+    .pane { display: none; }
+    .pane.active { display: block; }
+  </style>
+</head>
+<body class="flex h-screen flex-col overflow-hidden text-sm text-slate-900">
+  <!-- Top toolbar -->
+  <div class="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-2.5">
+    <div class="flex items-center gap-3">
+      <button class="navigate-btn flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50" data-page="prototypes" title="返回">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-[14px] font-semibold">SaaS 登录页原型</span>
+          <span class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600">已就绪</span>
+          <span class="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">v1</span>
+          <span class="rounded bg-violet-50 px-2 py-0.5 text-[11px] text-violet-600">React</span>
+        </div>
+        <div class="mt-0.5 text-[11px] text-slate-500">
+          prototype id: prt_8e4f2a1c · preview token: 7f3a* · 创建 10:32 · tisson
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-1.5">
+      <button class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-600 hover:bg-slate-50">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        复制链接
+      </button>
+      <button class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-600 hover:bg-slate-50">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        新窗口
+      </button>
+      <button class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[12px] text-slate-600 hover:bg-slate-50">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+        重新生成
+      </button>
+      <button class="rounded-lg bg-blue-600 px-2.5 py-1.5 text-[12px] font-medium text-white hover:bg-blue-700">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        编辑源码
+      </button>
+    </div>
+  </div>
+
+  <!-- Body -->
+  <div class="flex flex-1 overflow-hidden">
+    <!-- Preview area -->
+    <div class="flex flex-1 flex-col overflow-hidden bg-slate-200/50">
+      <!-- browser chrome -->
+      <div class="flex items-center gap-2 border-b border-slate-300 bg-slate-100 px-4 py-2">
+        <div class="flex gap-1.5">
+          <span class="h-3 w-3 rounded-full bg-rose-400"></span>
+          <span class="h-3 w-3 rounded-full bg-amber-400"></span>
+          <span class="h-3 w-3 rounded-full bg-emerald-400"></span>
+        </div>
+        <div class="flex flex-1 items-center gap-2 rounded-md bg-white px-3 py-1 text-[11px] text-slate-500">
+          <svg class="h-3 w-3 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          wit.internal/preview/prt_8e4f2a1c?token=7f3a****
+          <span class="ml-auto rounded bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">sandbox: allow-scripts</span>
+        </div>
+        <div class="flex items-center gap-1">
+          <button class="rounded p-1 text-slate-400 hover:bg-slate-200">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="rounded p-1 text-slate-400 hover:bg-slate-200">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+          <button class="rounded p-1 text-slate-400 hover:bg-slate-200">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- iframe container -->
+      <div class="flex flex-1 items-center justify-center p-4">
+        <iframe
+          id="preview-frame"
+          class="preview-frame h-full w-full max-w-4xl rounded-lg bg-white shadow-2xl"
+          sandbox="allow-scripts"
+          srcdoc="<%= PROTOTYPE_SRC %>"
+        ></iframe>
+      </div>
+
+      <!-- footer hint -->
+      <div class="flex items-center justify-between border-t border-slate-300 bg-slate-100 px-4 py-1.5 text-[11px] text-slate-500">
+        <span class="flex items-center gap-1.5">
+          <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          iframe sandbox 严格隔离，AI 原型无法访问父页面 cookie / localStorage
+        </span>
+        <span>响应式：<button class="ml-1 underline hover:text-blue-600">桌面</button> · <button class="hover:text-blue-600">平板</button> · <button class="hover:text-blue-600">手机</button></span>
+      </div>
+    </div>
+
+    <!-- Right side: source + meta -->
+    <aside class="flex w-96 flex-col overflow-hidden border-l border-slate-200 bg-white">
+      <div class="flex border-b border-slate-100">
+        <div class="pane-tab active" data-pane="source">源码</div>
+        <div class="pane-tab" data-pane="meta">元数据</div>
+        <div class="pane-tab" data-pane="history">历史版本</div>
+      </div>
+
+      <!-- source pane -->
+      <div class="pane active flex-1 overflow-auto" data-pane="source">
+        <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2 text-[11px]">
+          <span class="text-slate-500">12.4 KB · HTML 单文件</span>
+          <button class="text-blue-600 hover:underline">复制全部</button>
+        </div>
+        <pre class="p-3 font-mono text-[10px] leading-relaxed text-slate-700"><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="zh-CN"&gt;
+&lt;head&gt;
+  &lt;meta charset="UTF-8" /&gt;
+  &lt;script src="https://cdn.tailwindcss.com"&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div class="flex min-h-screen"&gt;
+    &lt;!-- 品牌区 --&gt;
+    &lt;aside class="flex w-1/2 flex-col
+      justify-center bg-gradient-to-br
+      from-blue-700 to-blue-900 p-12
+      text-white"&gt;
+      &lt;div class="mb-8 flex items-center gap-3"&gt;
+        &lt;div class="flex h-10 w-10 items-center
+          justify-center rounded-lg bg-white/20
+          text-2xl font-black"&gt;W&lt;/div&gt;
+        &lt;span class="text-xl font-bold"&gt;
+          WIT SaaS Platform&lt;/span&gt;
+      &lt;/div&gt;
+      &lt;h1 class="mb-4 text-3xl font-bold"&gt;
+        Welcome back&lt;/h1&gt;
+      &lt;p class="mb-8 text-blue-200"&gt;
+        Sign in to access your dashboard,
+        projects, and AI-powered insights.
+      &lt;/p&gt;
+      &lt;div class="flex gap-6"&gt;
+        &lt;div&gt;
+          &lt;div class="text-2xl font-bold"&gt;
+            99.9%&lt;/div&gt;
+          &lt;div class="text-xs text-blue-200"&gt;
+            Uptime&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;div&gt;
+          &lt;div class="text-2xl font-bold"&gt;
+            50K+&lt;/div&gt;
+          &lt;div class="text-xs text-blue-200"&gt;
+            Active users&lt;/div&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/aside&gt;
+
+    &lt;!-- 表单区 --&gt;
+    &lt;main class="flex w-1/2 items-center
+      justify-center p-12"&gt;
+      &lt;div class="w-full max-w-sm"&gt;
+        &lt;h2 class="mb-1 text-2xl font-bold
+          text-slate-900"&gt;登录&lt;/h2&gt;
+        &lt;p class="mb-6 text-sm text-slate-500"&gt;
+          请输入您的账号信息&lt;/p&gt;
+
+        &lt;form id="loginForm"
+          class="space-y-4"&gt;
+          &lt;div&gt;
+            &lt;label class="mb-1 block text-sm
+              font-medium text-slate-700"&gt;
+              邮箱&lt;/label&gt;
+            &lt;input type="email"
+              required
+              class="w-full rounded-lg border
+              border-slate-200 px-3 py-2.5"
+              placeholder="you@example.com" /&gt;
+          &lt;/div&gt;
+          &lt;div&gt;
+            &lt;label class="mb-1 block text-sm
+              font-medium text-slate-700"&gt;
+              密码&lt;/label&gt;
+            &lt;input type="password" required
+              class="w-full rounded-lg border
+              border-slate-200 px-3 py-2.5"
+              placeholder="••••••••" /&gt;
+          &lt;/div&gt;
+          &lt;button type="submit"
+            class="w-full rounded-lg bg-blue-600
+            py-2.5 font-medium text-white
+            hover:bg-blue-700"&gt;
+            登录
+          &lt;/button&gt;
+        &lt;/form&gt;
+
+        &lt;div class="my-4 flex items-center gap-2"&gt;
+          &lt;div class="h-px flex-1 bg-slate-200"&gt;&lt;/div&gt;
+          &lt;span class="text-xs text-slate-400"&gt;
+            或使用以下方式&lt;/span&gt;
+          &lt;div class="h-px flex-1 bg-slate-200"&gt;&lt;/div&gt;
+        &lt;/div&gt;
+
+        &lt;div class="grid grid-cols-3 gap-2"&gt;
+          &lt;button class="rounded-lg border
+            border-slate-200 py-2 text-sm"&gt;
+            微信
+          &lt;/button&gt;
+          &lt;button class="rounded-lg border
+            border-slate-200 py-2 text-sm"&gt;
+            GitHub
+          &lt;/button&gt;
+          &lt;button class="rounded-lg border
+            border-slate-200 py-2 text-sm"&gt;
+            SSO
+          &lt;/button&gt;
+        &lt;/div&gt;
+
+        &lt;p class="mt-6 text-center text-xs
+          text-slate-500"&gt;
+          还没有账号？
+          &lt;a href="#" class="font-medium
+            text-blue-600"&gt;立即注册&lt;/a&gt;
+        &lt;/p&gt;
+      &lt;/div&gt;
+    &lt;/main&gt;
+  &lt;/div&gt;
+
+  &lt;script&gt;
+    document.getElementById('loginForm')
+      .addEventListener('submit', (e) =&gt; {
+        e.preventDefault();
+        alert('登录成功（demo）');
+      });
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+      </div>
+
+      <!-- meta pane -->
+      <div class="pane flex-1 overflow-auto p-4 text-[12px]" data-pane="meta">
+        <div class="mb-3">
+          <div class="mb-1 text-[10px] uppercase tracking-wider text-slate-400">生成来源</div>
+          <div class="rounded-md bg-slate-50 p-2.5">
+            <div class="flex items-center gap-2">
+              <div class="flex h-6 w-6 items-center justify-center rounded bg-blue-50 text-[10px] font-semibold text-blue-600">AI</div>
+              <div class="text-[12px] text-slate-700">由 chat 会话生成</div>
+            </div>
+            <div class="mt-1.5 truncate text-[11px] text-slate-500">会话：登录页原型生成 · #chat_8e4f2a1c</div>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="mb-1 text-[10px] uppercase tracking-wider text-slate-400">生成参数</div>
+          <div class="space-y-1.5 rounded-md bg-slate-50 p-2.5 font-mono text-[11px]">
+            <div class="flex justify-between"><span class="text-slate-500">framework:</span><span class="text-slate-700">html</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">model:</span><span class="text-slate-700">deepseek-chat V3</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">temperature:</span><span class="text-slate-700">0.3</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">prompt:</span><span class="text-slate-700">412 tokens</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">completion:</span><span class="text-slate-700">2,435 tokens</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">耗时:</span><span class="text-slate-700">8.2s</span></div>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <div class="mb-1 text-[10px] uppercase tracking-wider text-slate-400">项目上下文（已注入）</div>
+          <div class="rounded-md bg-slate-50 p-2.5 text-[11px]">
+            <div class="text-slate-700">综合业务管理系统</div>
+            <div class="mt-0.5 text-slate-500">设计语言：主色 #2563EB · 圆角 12px · 字号梯度 13/12/11px</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="mb-1 text-[10px] uppercase tracking-wider text-slate-400">质量评估</div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between rounded-md bg-emerald-50 px-2.5 py-1.5">
+              <span class="text-[12px] text-emerald-700">无外部 API 调用</span>
+              <span class="text-[10px] text-emerald-600">通过</span>
+            </div>
+            <div class="flex items-center justify-between rounded-md bg-emerald-50 px-2.5 py-1.5">
+              <span class="text-[12px] text-emerald-700">CSS/JS 全部内联</span>
+              <span class="text-[10px] text-emerald-600">通过</span>
+            </div>
+            <div class="flex items-center justify-between rounded-md bg-emerald-50 px-2.5 py-1.5">
+              <span class="text-[12px] text-emerald-700">体积 &lt; 50KB</span>
+              <span class="text-[10px] text-emerald-600">通过</span>
+            </div>
+            <div class="flex items-center justify-between rounded-md bg-amber-50 px-2.5 py-1.5">
+              <span class="text-[12px] text-amber-700">使用 Tailwind CDN（建议自托管）</span>
+              <span class="text-[10px] text-amber-600">警告</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- history pane -->
+      <div class="pane flex-1 overflow-auto p-4" data-pane="history">
+        <div class="space-y-2 text-[12px]">
+          <div class="rounded-lg border border-slate-200 p-2.5">
+            <div class="mb-1 flex items-center justify-between">
+              <span class="font-medium text-slate-700">v1（当前）</span>
+              <span class="text-[11px] text-slate-400">10:32</span>
+            </div>
+            <p class="text-[11px] text-slate-500">AI 首次生成</p>
+          </div>
+          <p class="py-4 text-center text-[11px] text-slate-400">仅 1 个版本，重新生成会创建 v2</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Real HTML for iframe (login page demo)
+    const PROTOTYPE_SRC = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8" /><script src="https://cdn.tailwindcss.com"><\/script></head>
+<body>
+<div class="flex min-h-screen">
+  <aside class="hidden md:flex w-1/2 flex-col justify-center bg-gradient-to-br from-blue-700 to-blue-900 p-12 text-white">
+    <div class="mb-8 flex items-center gap-3">
+      <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 text-2xl font-black">W</div>
+      <span class="text-xl font-bold">WIT SaaS Platform</span>
+    </div>
+    <h1 class="mb-4 text-4xl font-bold leading-tight">Welcome back</h1>
+    <p class="mb-8 text-blue-200">Sign in to access your dashboard, projects, and AI-powered insights.</p>
+    <div class="flex gap-8">
+      <div><div class="text-3xl font-bold">99.9%</div><div class="text-xs text-blue-200">Uptime</div></div>
+      <div><div class="text-3xl font-bold">50K+</div><div class="text-xs text-blue-200">Active users</div></div>
+      <div><div class="text-3xl font-bold">AI</div><div class="text-xs text-blue-200">Built-in</div></div>
+    </div>
+  </aside>
+  <main class="flex w-full md:w-1/2 items-center justify-center bg-slate-50 p-6 md:p-12">
+    <div class="w-full max-w-sm">
+      <h2 class="mb-1 text-2xl font-bold text-slate-900">登录</h2>
+      <p class="mb-6 text-sm text-slate-500">请输入您的账号信息</p>
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="mb-1 block text-sm font-medium text-slate-700">邮箱</label>
+          <input type="email" required value="tisson@wit.dev" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 outline-none focus:border-blue-600" placeholder="you@example.com" />
+        </div>
+        <div>
+          <div class="mb-1 flex items-center justify-between">
+            <label class="block text-sm font-medium text-slate-700">密码</label>
+            <a href="#" class="text-xs text-blue-600">忘记密码？</a>
+          </div>
+          <input type="password" required value="demopass" class="w-full rounded-lg border border-slate-200 px-3 py-2.5 outline-none focus:border-blue-600" placeholder="••••••••" />
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-600">
+          <input type="checkbox" checked class="rounded" /> 7 天内自动登录
+        </label>
+        <button type="submit" class="w-full rounded-lg bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700 transition-colors">登录</button>
+      </form>
+      <div class="my-5 flex items-center gap-2">
+        <div class="h-px flex-1 bg-slate-200"></div>
+        <span class="text-xs text-slate-400">或使用以下方式</span>
+        <div class="h-px flex-1 bg-slate-200"></div>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        <button class="flex items-center justify-center rounded-lg border border-slate-200 bg-white py-2.5 text-sm hover:bg-slate-50">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#07c160"><path d="M8.5 8.5C7.5 8.5 6.5 9.5 6.5 10.5S7.5 12.5 8.5 12.5 10.5 11.5 10.5 10.5 9.5 8.5 8.5 8.5zM15.5 8.5C14.5 8.5 13.5 9.5 13.5 10.5S14.5 12.5 15.5 12.5 17.5 11.5 17.5 10.5 16.5 8.5 15.5 8.5z"/></svg>
+        </button>
+        <button class="flex items-center justify-center rounded-lg border border-slate-200 bg-white py-2.5 text-sm hover:bg-slate-50">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#181717"><path d="M12 0C5.4 0 0 5.4 0 12c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.2C5.7 21.4 5 19.4 5 19.4c-.5-1.4-1.3-1.8-1.3-1.8-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2 1-.3 2-.4 3-.4s2 .1 3 .4c2.3-1.5 3.3-1.2 3.3-1.2.6 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6C20.6 21.8 24 17.3 24 12c0-6.6-5.4-12-12-12z"/></svg>
+        </button>
+        <button class="flex items-center justify-center rounded-lg border border-slate-200 bg-white py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">SSO</button>
+      </div>
+      <p class="mt-6 text-center text-xs text-slate-500">还没有账号？<a href="#" class="font-medium text-blue-600">立即注册</a></p>
+    </div>
+  </main>
+</div>
+<script>
+  document.getElementById('loginForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var btn = e.target.querySelector('button[type=submit]');
+    var orig = btn.textContent;
+    btn.textContent = '登录中...';
+    btn.disabled = true;
+    setTimeout(function() {
+      btn.textContent = '✓ 登录成功（demo）';
+      btn.style.background = '#10b981';
+    }, 600);
+  });
+<\/script>
+</body>
+</html>`;
+
+    document.getElementById('preview-frame').srcdoc = PROTOTYPE_SRC;
+
+    document.querySelectorAll('.pane-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const p = tab.dataset.pane;
+        document.querySelectorAll('.pane-tab').forEach((t) => t.classList.toggle('active', t === tab));
+        document.querySelectorAll('.pane').forEach((x) => x.classList.toggle('active', x.dataset.pane === p));
+      });
+    });
+    document.querySelectorAll('.navigate-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: btn.dataset.page }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .transport-tab {
+      padding: 10px 18px; font-size: 13px; color: #64748b;
+      border-bottom: 2px solid transparent; cursor: pointer; transition: all 0.15s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .transport-tab:hover { color: #2563eb; }
+    .transport-tab.active { color: #2563eb; border-bottom-color: #2563eb; font-weight: 500; }
+    .transport-pane { display: none; }
+    .transport-pane.active { display: block; }
+
+    .kv-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  </style>
+</head>
+<body class="min-h-screen p-4 text-sm text-slate-900">
+  <!-- Top bar -->
+  <div class="mb-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <button class="navigate-btn flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50" data-page="mcps" title="返回">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl font-bold">filesystem</h1>
+          <span class="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            在线
+          </span>
+        </div>
+        <p class="mt-1 text-[12px] text-slate-500">MCP ID: mcp_a8f3e2b1 · Transport: stdio · 上次心跳：8s 前</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-50">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+        重启进程
+      </button>
+      <button class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[13px] font-medium text-emerald-700 hover:bg-emerald-100">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        测试连接
+      </button>
+      <button class="rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700">保存</button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-[1fr_320px] gap-4">
+    <!-- Left: config -->
+    <div class="space-y-4">
+      <!-- Basic info -->
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="mb-3 text-[13px] font-semibold text-slate-700">基本信息</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">名称</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600" value="filesystem" />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">显示名称</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600" value="本地文件系统" />
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="mb-1.5 block text-[12px] font-medium text-slate-700">描述</label>
+          <textarea class="min-h-[50px] w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600">@modelcontextprotocol/server-filesystem · 让 AI 能读写本地目录文件</textarea>
+        </div>
+      </div>
+
+      <!-- Transport tabs -->
+      <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-100 px-4 pt-2">
+          <div class="flex">
+            <div class="transport-tab active" data-transport="stdio">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              STDIO
+            </div>
+            <div class="transport-tab" data-transport="sse">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              SSE
+            </div>
+            <div class="transport-tab" data-transport="http">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              HTTP
+            </div>
+          </div>
+        </div>
+
+        <!-- STDIO pane -->
+        <div class="transport-pane active p-4" data-transport="stdio">
+          <div class="mb-3 rounded-lg bg-blue-50 p-2.5 text-[11px] leading-relaxed text-blue-700">
+            STDIO 模式：wit-app 启动一个子进程，通过 stdin/stdout 通信。适合本地工具，延迟低、无网络。子进程 60s 无活动自动退出。
+          </div>
+
+          <div class="mb-3">
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">命令 (command)</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-600" value="npx" />
+          </div>
+
+          <div class="mb-3">
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">参数 (args，每行一个)</label>
+            <textarea class="min-h-[60px] w-full resize-y rounded-lg border border-slate-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-600">-y
+@modelcontextprotocol/server-filesystem
+/tmp
+/workspace/projects</textarea>
+          </div>
+
+          <div class="mb-3">
+            <div class="mb-1.5 flex items-center justify-between">
+              <label class="text-[12px] font-medium text-slate-700">环境变量 (env)</label>
+              <button class="text-[11px] text-blue-600 hover:underline">+ 添加</button>
+            </div>
+            <div class="space-y-2">
+              <div class="kv-row">
+                <input class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-blue-600" value="NODE_ENV" />
+                <input class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-blue-600" value="production" />
+                <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-500" title="删除">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+              <div class="kv-row">
+                <input class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-blue-600" value="API_TOKEN" />
+                <input type="password" class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px] outline-none focus:border-blue-600" value="encrypted:abc..." />
+                <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-500" title="删除">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+            <p class="mt-1.5 text-[10px] text-slate-400">含密钥字段自动用 AES-256-GCM 加密入库</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="mb-1.5 block text-[12px] font-medium text-slate-700">超时 (ms)</label>
+              <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[12px] outline-none focus:border-blue-600" value="30000" />
+            </div>
+            <div>
+              <label class="mb-1.5 block text-[12px] font-medium text-slate-700">空闲退出 (s)</label>
+              <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[12px] outline-none focus:border-blue-600" value="60" />
+            </div>
+          </div>
+        </div>
+
+        <!-- SSE pane -->
+        <div class="transport-pane p-4" data-transport="sse">
+          <div class="mb-3 rounded-lg bg-blue-50 p-2.5 text-[11px] leading-relaxed text-blue-700">
+            SSE 模式：长连接到远程 MCP server，适合 SaaS 提供的 MCP（如 GitHub、Sentry 官方）。需要网络可达。
+          </div>
+          <div class="mb-3">
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Server URL</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-600" placeholder="https://mcp.example.dev/sse" />
+          </div>
+          <div class="mb-3">
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">认证 Token</label>
+            <input type="password" class="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-600" placeholder="Bearer token..." />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">额外 Headers</label>
+            <div class="space-y-2">
+              <div class="kv-row">
+                <input class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px]" placeholder="X-Org-Id" />
+                <input class="rounded-md border border-slate-200 px-2.5 py-1.5 font-mono text-[12px]" placeholder="value" />
+                <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-500">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HTTP pane -->
+        <div class="transport-pane p-4" data-transport="http">
+          <div class="mb-3 rounded-lg bg-blue-50 p-2.5 text-[11px] leading-relaxed text-blue-700">
+            HTTP 模式：每条 tool call 单独发 HTTP 请求，适合自建 MCP server。建议配合 API Gateway 限流。
+          </div>
+          <div class="mb-3">
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Base URL</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[12px] outline-none focus:border-blue-600" placeholder="https://mcp.internal.company.com" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="mb-1.5 block text-[12px] font-medium text-slate-700">认证方式</label>
+              <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[12px] outline-none">
+                <option>Bearer Token</option>
+                <option>Basic Auth</option>
+                <option>API Key (Header)</option>
+                <option>无</option>
+              </select>
+            </div>
+            <div>
+              <label class="mb-1.5 block text-[12px] font-medium text-slate-700">超时 (ms)</label>
+              <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[12px] outline-none" value="15000" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tools list -->
+      <div class="rounded-xl border border-slate-200 bg-white">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <div>
+            <span class="text-[13px] font-semibold text-slate-700">已注册工具</span>
+            <span class="ml-2 text-[11px] text-slate-400">3 个工具已自动注册为 Skill</span>
+          </div>
+          <button class="rounded-md bg-slate-100 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-200">
+            <svg class="mr-1 inline h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+            刷新
+          </button>
+        </div>
+        <div class="divide-y divide-slate-100">
+          <div class="flex items-start gap-3 px-4 py-3">
+            <div class="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+            </div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <code class="text-[12px] font-semibold text-slate-800">mcp__filesystem__read_file</code>
+                <span class="rounded bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已注册</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">读取指定路径的文件内容</p>
+              <div class="mt-1 font-mono text-[10px] text-slate-400">{ "path": "string" } → string</div>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">调用 312 次</span>
+          </div>
+          <div class="flex items-start gap-3 px-4 py-3">
+            <div class="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+            </div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <code class="text-[12px] font-semibold text-slate-800">mcp__filesystem__write_file</code>
+                <span class="rounded bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已注册</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">写入文件（受沙箱目录限制）</p>
+              <div class="mt-1 font-mono text-[10px] text-slate-400">{ "path": "string", "content": "string" } → void</div>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">调用 89 次</span>
+          </div>
+          <div class="flex items-start gap-3 px-4 py-3">
+            <div class="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+            </div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <code class="text-[12px] font-semibold text-slate-800">mcp__filesystem__list_dir</code>
+                <span class="rounded bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已注册</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">列出目录下的文件与子目录</p>
+              <div class="mt-1 font-mono text-[10px] text-slate-400">{ "path": "string" } → Entry[]</div>
+            </div>
+            <span class="font-mono text-[11px] text-slate-400">调用 22 次</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: status + projects -->
+    <div class="space-y-4">
+      <!-- Status -->
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-[13px] font-semibold text-slate-700">运行状态</span>
+          <span class="flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></span>
+            健康
+          </span>
+        </div>
+        <div class="space-y-2 text-[12px]">
+          <div class="flex justify-between">
+            <span class="text-slate-500">进程 PID</span>
+            <span class="font-mono text-slate-700">38274</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">内存占用</span>
+            <span class="font-mono text-slate-700">42.3 MB</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">启动时间</span>
+            <span class="font-mono text-slate-700">2h 18m</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">最近调用</span>
+            <span class="font-mono text-slate-700">8s 前</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-500">错误次数</span>
+            <span class="font-mono text-emerald-600">0 / 7d</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mounted projects -->
+      <div class="rounded-xl border border-slate-200 bg-white">
+        <div class="border-b border-slate-100 px-4 py-3">
+          <span class="text-[13px] font-semibold text-slate-700">挂载到项目</span>
+        </div>
+        <div class="divide-y divide-slate-100">
+          <div class="flex items-center justify-between px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-blue-500 text-[11px] font-semibold text-white">综</div>
+              <div>
+                <div class="text-[12px] font-medium text-slate-700">综合业务系统</div>
+                <div class="text-[10px] text-slate-400">默认启用</div>
+              </div>
+            </div>
+            <button class="text-[11px] text-rose-500 hover:underline">卸载</button>
+          </div>
+          <div class="flex items-center justify-between px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-violet-500 text-[11px] font-semibold text-white">移</div>
+              <div>
+                <div class="text-[12px] font-medium text-slate-700">移动端 App</div>
+                <div class="text-[10px] text-slate-400">默认启用</div>
+              </div>
+            </div>
+            <button class="text-[11px] text-rose-500 hover:underline">卸载</button>
+          </div>
+          <div class="flex items-center justify-between px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500 text-[11px] font-semibold text-white">数</div>
+              <div>
+                <div class="text-[12px] font-medium text-slate-700">数据中台</div>
+                <div class="text-[10px] text-slate-400">默认启用</div>
+              </div>
+            </div>
+            <button class="text-[11px] text-rose-500 hover:underline">卸载</button>
+          </div>
+          <div class="flex items-center justify-between px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-amber-500 text-[11px] font-semibold text-white">报</div>
+              <div>
+                <div class="text-[12px] font-medium text-slate-700">报表系统</div>
+                <div class="text-[10px] text-slate-400">手动启用</div>
+              </div>
+            </div>
+            <button class="text-[11px] text-rose-500 hover:underline">卸载</button>
+          </div>
+        </div>
+        <div class="border-t border-slate-100 px-4 py-2">
+          <button class="flex w-full items-center justify-center gap-1 rounded-md py-1.5 text-[12px] text-blue-600 hover:bg-blue-50">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            挂载到更多项目
+          </button>
+        </div>
+      </div>
+
+      <!-- Warning -->
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
+        <div class="mb-1 flex items-center gap-1.5 font-semibold">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          安全提示
+        </div>
+        <ul class="ml-4 list-disc space-y-0.5">
+          <li>stdio 子进程继承 wit-app 权限，谨慎配置工作目录</li>
+          <li>env 中的密钥加密入库，日志不会打印</li>
+          <li>本连接已限制可访问目录到 /tmp 与 /workspace/projects</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.transport-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const t = tab.dataset.transport;
+        document.querySelectorAll('.transport-tab').forEach((x) => x.classList.toggle('active', x === tab));
+        document.querySelectorAll('.transport-pane').forEach((p) => p.classList.toggle('active', p.dataset.transport === t));
+      });
+    });
+    document.querySelectorAll('.navigate-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: btn.dataset.page }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

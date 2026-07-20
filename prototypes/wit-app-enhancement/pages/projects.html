@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .tab-btn {
+      padding: 10px 18px;
+      border-bottom: 2px solid transparent;
+      color: #64748b;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .tab-btn:hover { color: #1e293b; }
+    .tab-btn.active {
+      color: #2563eb;
+      border-bottom-color: #2563eb;
+    }
+
+    .filter-chip {
+      padding: 4px 12px;
+      border-radius: 9999px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s;
+      border: 1px solid #e2e8f0;
+      background: #fff;
+      color: #64748b;
+    }
+    .filter-chip:hover { border-color: #94a3b8; }
+    .filter-chip.active {
+      background: #eff6ff;
+      border-color: #3b82f6;
+      color: #2563eb;
+      font-weight: 500;
+    }
+
+    .asset-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid #f1f5f9;
+      transition: background 0.15s;
+    }
+    .asset-row:hover { background: #f8fafc; }
+    .asset-row:last-child { border-bottom: none; }
+
+    .switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      background: #cbd5e1;
+      border-radius: 9999px;
+      cursor: pointer;
+      transition: background 0.15s;
+      flex-shrink: 0;
+    }
+    .switch::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.15s;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+    .switch.on { background: #10b981; }
+    .switch.on::after { transform: translateX(16px); }
+
+    .star-btn {
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      color: #cbd5e1;
+      transition: all 0.15s;
+      cursor: pointer;
+    }
+    .star-btn:hover { background: #fef3c7; color: #f59e0b; }
+    .star-btn.active { color: #f59e0b; }
+
+    .ai-tab-content { display: none; }
+    .ai-tab-content.active { display: block; }
+  </style>
+</head>
+<body class="min-h-screen p-5 text-sm text-slate-900">
+
+  <!-- Header -->
+  <div class="mb-5 flex items-start justify-between">
+    <div>
+      <h1 class="text-xl font-bold">项目大盘</h1>
+      <p class="mt-1 text-[13px] text-slate-500">管理研发项目，并把 Agent / Skill / MCP 等智能资产挂载到项目里复用</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-500">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="bg-transparent outline-none w-32" placeholder="搜索项目..." />
+      </div>
+      <button class="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        新建项目
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter chips -->
+  <div class="mb-4 flex items-center gap-2">
+    <span class="filter-chip active">全部 12</span>
+    <span class="filter-chip">我创建的 4</span>
+    <span class="filter-chip">我参与的 6</span>
+    <span class="filter-chip">已归档 2</span>
+    <span class="ml-auto text-[11px] text-slate-400">按更新时间排序</span>
+  </div>
+
+  <div class="grid grid-cols-[1fr_360px] gap-4">
+
+    <!-- Left: project list -->
+    <div class="space-y-3">
+      <!-- Active project card (selected) -->
+      <div class="project-card group cursor-pointer overflow-hidden rounded-xl border-2 border-blue-500 bg-white shadow-sm" data-pid="ts-saas">
+        <div class="flex">
+          <div class="flex w-14 items-center justify-center bg-gradient-to-br from-blue-500 to-blue-700 text-white">
+            <span class="text-lg font-black">TS</span>
+          </div>
+          <div class="flex-1 p-4">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-[15px] font-bold text-slate-800">TS-SaaS 商城后台</h3>
+                  <span class="rounded bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-600">进行中</span>
+                  <span class="rounded bg-emerald-50 px-1.5 py-0 text-[10px] font-medium text-emerald-600">已选中</span>
+                </div>
+                <p class="mt-1 text-[12px] text-slate-500">面向 B 端商家的多租户 SaaS 平台 · 含订单 / 商品 / 权限 / 报表</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-400">更新于 2 小时前</div>
+                <div class="mt-1 text-[10px] text-slate-400">由 @tisson 创建</div>
+              </div>
+            </div>
+            <div class="mt-3 flex items-center gap-4 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1">
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                12,847 文件
+              </span>
+              <span class="flex items-center gap-1">
+                <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                342 需求
+              </span>
+              <span class="flex items-center gap-1">
+                <svg class="h-3 w-3 text-violet-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/></svg>
+                3 Agent
+              </span>
+              <span class="flex items-center gap-1">
+                <svg class="h-3 w-3 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                5 Skill
+              </span>
+              <span class="flex items-center gap-1">
+                <svg class="h-3 w-3 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg>
+                2 MCP
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Other project cards -->
+      <div class="project-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:border-blue-300 hover:shadow-sm" data-pid="data-platform">
+        <div class="flex">
+          <div class="flex w-14 items-center justify-center bg-gradient-to-br from-violet-500 to-violet-700 text-white">
+            <span class="text-lg font-black">DP</span>
+          </div>
+          <div class="flex-1 p-4">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-[15px] font-bold text-slate-800">DataPlatform 数据中台</h3>
+                  <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] font-medium text-slate-600">维护中</span>
+                </div>
+                <p class="mt-1 text-[12px] text-slate-500">公司内部数据看板与 ETL 平台 · 含调度 / 元数据 / BI</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-400">更新于 昨天</div>
+                <div class="mt-1 text-[10px] text-slate-400">由 @mira 创建</div>
+              </div>
+            </div>
+            <div class="mt-3 flex items-center gap-4 text-[11px] text-slate-500">
+              <span>8,234 文件</span>
+              <span>156 需求</span>
+              <span class="text-violet-500">2 Agent</span>
+              <span class="text-amber-500">3 Skill</span>
+              <span class="text-rose-500">0 MCP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="project-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:border-blue-300 hover:shadow-sm" data-pid="mobile-app">
+        <div class="flex">
+          <div class="flex w-14 items-center justify-center bg-gradient-to-br from-emerald-500 to-emerald-700 text-white">
+            <span class="text-lg font-black">MA</span>
+          </div>
+          <div class="flex-1 p-4">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-[15px] font-bold text-slate-800">Mobile App iOS</h3>
+                  <span class="rounded bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-600">进行中</span>
+                </div>
+                <p class="mt-1 text-[12px] text-slate-500">Swift / SwiftUI 重构版本 · 与 H5 主站功能对齐</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-400">更新于 3 天前</div>
+                <div class="mt-1 text-[10px] text-slate-400">由 @carl 创建</div>
+              </div>
+            </div>
+            <div class="mt-3 flex items-center gap-4 text-[11px] text-slate-500">
+              <span>4,562 文件</span>
+              <span>89 需求</span>
+              <span class="text-violet-500">1 Agent</span>
+              <span class="text-amber-500">2 Skill</span>
+              <span class="text-rose-500">1 MCP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="project-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:border-blue-300 hover:shadow-sm" data-pid="legacy-admin">
+        <div class="flex">
+          <div class="flex w-14 items-center justify-center bg-gradient-to-br from-slate-500 to-slate-700 text-white">
+            <span class="text-lg font-black">LA</span>
+          </div>
+          <div class="flex-1 p-4">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-[15px] font-bold text-slate-800">Legacy Admin PHP</h3>
+                  <span class="rounded bg-amber-50 px-1.5 py-0 text-[10px] font-medium text-amber-700">迁移中</span>
+                </div>
+                <p class="mt-1 text-[12px] text-slate-500">老版 PHP 后台 · 正在逐步迁移到 Next.js</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-400">更新于 上周</div>
+                <div class="mt-1 text-[10px] text-slate-400">由 @tisson 创建</div>
+              </div>
+            </div>
+            <div class="mt-3 flex items-center gap-4 text-[11px] text-slate-500">
+              <span>22,891 文件</span>
+              <span>412 需求</span>
+              <span class="text-violet-500">0 Agent</span>
+              <span class="text-amber-500">0 Skill</span>
+              <span class="text-rose-500">0 MCP</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="project-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:border-blue-300 hover:shadow-sm opacity-70" data-pid="poc-mvp">
+        <div class="flex">
+          <div class="flex w-14 items-center justify-center bg-gradient-to-br from-slate-300 to-slate-400 text-white">
+            <span class="text-lg font-black">PO</span>
+          </div>
+          <div class="flex-1 p-4">
+            <div class="flex items-start justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-[15px] font-bold text-slate-800">POC 实验项目</h3>
+                  <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] font-medium text-slate-500">已归档</span>
+                </div>
+                <p class="mt-1 text-[12px] text-slate-500">2025 Q3 概念验证 · 不再维护</p>
+              </div>
+              <div class="text-right">
+                <div class="text-[11px] text-slate-400">归档于 2025-10-15</div>
+                <div class="mt-1 text-[10px] text-slate-400">由 @tisson 创建</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- new project card -->
+      <div class="flex cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white/50 p-4 text-slate-400 transition-all hover:border-blue-400 hover:bg-blue-50/50 hover:text-blue-500">
+        <svg class="mr-2 h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <span class="text-[13px] font-medium">从 Git 仓库导入 或 创建空项目</span>
+      </div>
+    </div>
+
+    <!-- Right: detail panel for selected project -->
+    <div class="rounded-xl border border-slate-200 bg-white">
+      <!-- project header -->
+      <div class="border-b border-slate-100 p-4">
+        <div class="flex items-start gap-3">
+          <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-700 text-white">
+            <span class="font-black">TS</span>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <h3 class="text-[14px] font-bold text-slate-800 truncate">TS-SaaS 商城后台</h3>
+              <span class="rounded bg-blue-50 px-1.5 py-0 text-[10px] font-medium text-blue-600">进行中</span>
+            </div>
+            <p class="mt-0.5 text-[11px] text-slate-500 truncate">面向 B 端商家的多租户 SaaS 平台</p>
+          </div>
+          <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- tabs -->
+      <div class="flex border-b border-slate-100 px-2">
+        <div class="tab-btn" data-tab="info">基础信息</div>
+        <div class="tab-btn active" data-tab="ai">AI 资产</div>
+        <div class="tab-btn" data-tab="kb">知识库</div>
+        <div class="tab-btn" data-tab="code">代码索引</div>
+      </div>
+
+      <!-- AI assets tab content -->
+      <div class="ai-tab-content active" data-pane="ai">
+
+        <!-- agents section -->
+        <div class="border-b border-slate-100 p-4">
+          <div class="mb-2 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg class="h-4 w-4 text-violet-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/></svg>
+              <span class="text-[13px] font-semibold text-slate-800">挂载的 Agent</span>
+              <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">3</span>
+            </div>
+            <button class="flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              挂载
+            </button>
+          </div>
+
+          <div class="rounded-lg border border-slate-100">
+            <div class="asset-row">
+              <div class="flex h-8 w-8 items-center justify-center rounded-md bg-violet-50 text-violet-600 text-[11px] font-bold">通</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[13px] font-medium text-slate-800">通用 AI 助手</span>
+                  <span class="rounded bg-violet-50 px-1 py-0 text-[9px] text-violet-600">内置</span>
+                  <span class="rounded bg-blue-50 px-1 py-0 text-[9px] text-blue-600">默认</span>
+                </div>
+                <p class="mt-0.5 text-[11px] text-slate-500">通用对话 / 文档撰写 / 答疑</p>
+              </div>
+              <div class="star-btn active" title="默认 Agent">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </div>
+              <div class="switch on" data-on="true"></div>
+              <button class="text-[11px] text-slate-400 hover:text-rose-500">卸载</button>
+            </div>
+
+            <div class="asset-row">
+              <div class="flex h-8 w-8 items-center justify-center rounded-md bg-blue-50 text-blue-600 text-[11px] font-bold">码</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[13px] font-medium text-slate-800">源码问答助手</span>
+                  <span class="rounded bg-violet-50 px-1 py-0 text-[9px] text-violet-600">内置</span>
+                </div>
+                <p class="mt-0.5 text-[11px] text-slate-500">基于项目代码索引回答技术问题</p>
+              </div>
+              <div class="star-btn"></div>
+              <div class="switch on" data-on="true"></div>
+              <button class="text-[11px] text-slate-400 hover:text-rose-500">卸载</button>
+            </div>
+
+            <div class="asset-row">
+              <div class="flex h-8 w-8 items-center justify-center rounded-md bg-amber-50 text-amber-600 text-[11px] font-bold">研</div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="text-[13px] font-medium text-slate-800">SaaS 业务分析师</span>
+                  <span class="rounded bg-amber-50 px-1 py-0 text-[9px] text-amber-700">自定义</span>
+                </div>
+                <p class="mt-0.5 text-[11px] text-slate-500">理解多租户 / 权限 / 计费场景的业务专家</p>
+              </div>
+              <div class="star-btn"></div>
+              <div class="switch on" data-on="true"></div>
+              <button class="text-[11px] text-slate-400 hover:text-rose-500">卸载</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- skills section -->
+        <div class="border-b border-slate-100 p-4">
+          <div class="mb-2 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg class="h-4 w-4 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span class="text-[13px] font-semibold text-slate-800">挂载的 Skill</span>
+              <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">5</span>
+            </div>
+            <button class="flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              挂载
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-[12px] font-medium text-slate-800">web_search</div>
+                <div class="text-[10px] text-slate-500">外部网络检索 · Tavily</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-[12px] font-medium text-slate-800">knowledge_search</div>
+                <div class="text-[10px] text-slate-500">项目知识库检索（pgvector）</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-[12px] font-medium text-slate-800">code_search</div>
+                <div class="text-[10px] text-slate-500">项目源码语义检索</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-[12px] font-medium text-slate-800">prototype_gen</div>
+                <div class="text-[10px] text-slate-500">生成 HTML/React 原型并预览</div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 opacity-60 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-slate-100 text-slate-500">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="text-[12px] font-medium text-slate-800">jira_sync</div>
+                <div class="text-[10px] text-slate-500">同步需求到 Jira · <span class="text-slate-400">未启用</span></div>
+              </div>
+              <div class="switch"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- mcps section -->
+        <div class="p-4">
+          <div class="mb-2 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <svg class="h-4 w-4 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/></svg>
+              <span class="text-[13px] font-semibold text-slate-800">挂载的 MCP</span>
+              <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">2</span>
+            </div>
+            <button class="flex items-center gap-1 text-[11px] font-medium text-blue-600 hover:underline">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              挂载
+            </button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-rose-50 text-rose-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-[12px] font-medium text-slate-800">filesystem</span>
+                  <span class="rounded bg-slate-100 px-1 py-0 font-mono text-[9px] text-slate-500">stdio</span>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] text-slate-500">
+                  <span class="flex items-center gap-1">
+                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                    在线
+                  </span>
+                  <span>· 3 tools</span>
+                  <span>· PID 24576</span>
+                </div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+
+            <div class="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 hover:bg-slate-50">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-blue-50 text-blue-600">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+              </div>
+              <div class="flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-[12px] font-medium text-slate-800">postgres-readonly</span>
+                  <span class="rounded bg-slate-100 px-1 py-0 font-mono text-[9px] text-slate-500">stdio</span>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] text-slate-500">
+                  <span class="flex items-center gap-1">
+                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+                    在线
+                  </span>
+                  <span>· 4 tools</span>
+                  <span>· PID 24612</span>
+                </div>
+              </div>
+              <div class="switch on"></div>
+            </div>
+          </div>
+
+          <!-- security tip -->
+          <div class="mt-3 flex items-start gap-2 rounded-md bg-amber-50 p-2.5 text-[11px] text-amber-800">
+            <svg class="mt-0.5 h-3.5 w-3.5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>MCP 配置中的 API Key / Token 已 AES-256-GCM 加密入库，调用时解密注入，日志不打印明文。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- info tab -->
+      <div class="ai-tab-content" data-pane="info">
+        <div class="p-4 space-y-3 text-[12px]">
+          <div class="flex">
+            <span class="w-24 text-slate-500">项目代码</span>
+            <span class="font-mono text-slate-800">TS-SAAS</span>
+          </div>
+          <div class="flex">
+            <span class="w-24 text-slate-500">Git 仓库</span>
+            <span class="font-mono text-blue-600 truncate">github.com/wit-team/ts-saas</span>
+          </div>
+          <div class="flex">
+            <span class="w-24 text-slate-500">默认分支</span>
+            <span class="font-mono text-slate-800">main</span>
+          </div>
+          <div class="flex">
+            <span class="w-24 text-slate-500">项目基因</span>
+            <span class="text-slate-700">Next.js 16 / TypeScript / Tailwind / shadcn</span>
+          </div>
+          <div class="flex">
+            <span class="w-24 text-slate-500">团队成员</span>
+            <div class="flex -space-x-2">
+              <div class="h-6 w-6 rounded-full bg-blue-500 text-[10px] text-white flex items-center justify-center border-2 border-white">T</div>
+              <div class="h-6 w-6 rounded-full bg-emerald-500 text-[10px] text-white flex items-center justify-center border-2 border-white">M</div>
+              <div class="h-6 w-6 rounded-full bg-violet-500 text-[10px] text-white flex items-center justify-center border-2 border-white">C</div>
+              <div class="h-6 w-6 rounded-full bg-slate-300 text-[10px] text-slate-600 flex items-center justify-center border-2 border-white">+2</div>
+            </div>
+          </div>
+          <div class="flex">
+            <span class="w-24 text-slate-500">项目描述</span>
+            <span class="text-slate-700 leading-relaxed">面向 B 端商家的多租户 SaaS 平台，含订单管理、商品管理、权限管理、报表导出等模块。当前版本 v2.4.1，正在开发 v2.5。</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- kb tab -->
+      <div class="ai-tab-content" data-pane="kb">
+        <div class="p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[13px] font-semibold text-slate-800">知识库</span>
+            <button class="text-[11px] text-blue-600 hover:underline">+ 上传文档</button>
+          </div>
+          <div class="text-center py-8 text-[12px] text-slate-400">
+            <svg class="mx-auto mb-2 h-8 w-8 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <p>已收录 38 篇文档</p>
+            <p class="mt-1 text-[10px]">PRD / 设计稿 / 会议纪要 / API 文档</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- code tab -->
+      <div class="ai-tab-content" data-pane="code">
+        <div class="p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[13px] font-semibold text-slate-800">代码索引</span>
+            <button class="text-[11px] text-blue-600 hover:underline">↻ 重新索引</button>
+          </div>
+          <div class="space-y-2 text-[12px]">
+            <div class="flex items-center justify-between rounded border border-slate-100 px-3 py-2">
+              <span class="text-slate-700">代码块（chunks）</span>
+              <span class="font-mono text-slate-500">12,847</span>
+            </div>
+            <div class="flex items-center justify-between rounded border border-slate-100 px-3 py-2">
+              <span class="text-slate-700">Embedding 维度</span>
+              <span class="font-mono text-slate-500">1536 (dashscope)</span>
+            </div>
+            <div class="flex items-center justify-between rounded border border-slate-100 px-3 py-2">
+              <span class="text-slate-700">最后索引时间</span>
+              <span class="font-mono text-slate-500">2026-07-19 18:42</span>
+            </div>
+            <div class="flex items-center justify-between rounded border border-emerald-100 bg-emerald-50/50 px-3 py-2">
+              <span class="text-emerald-700">索引状态</span>
+              <span class="font-mono text-emerald-600">● up-to-date</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // tab switch
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.ai-tab-content').forEach(p => {
+          p.classList.toggle('active', p.dataset.pane === target);
+        });
+      });
+    });
+
+    // filter chip
+    document.querySelectorAll('.filter-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+      });
+    });
+
+    // project card click
+    document.querySelectorAll('.project-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        parent.postMessage({ type: 'toast', message: `已切换到项目：${card.querySelector('h3').textContent}`, tone: 'info' }, '*');
+      });
+    });
+
+    // switch toggle
+    document.querySelectorAll('.switch').forEach((s) => {
+      s.addEventListener('click', (e) => {
+        e.stopPropagation();
+        s.classList.toggle('on');
+      });
+    });
+
+    // star
+    document.querySelectorAll('.star-btn').forEach((s) => {
+      s.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.star-btn').forEach(x => x.classList.remove('active'));
+        s.classList.add('active');
+        parent.postMessage({ type: 'toast', message: '已设为项目默认 Agent', tone: 'success' }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

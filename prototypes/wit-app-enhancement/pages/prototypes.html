@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen p-4 text-sm text-slate-900">
+  <div class="mb-4 flex items-start justify-between">
+    <div>
+      <h1 class="text-xl font-bold">原型库</h1>
+      <p class="mt-1 text-sm text-slate-500">AI 生成的所有可视化原型，可在线预览、改源码、分享链接</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-500">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="bg-transparent outline-none" placeholder="搜索原型标题..." />
+      </div>
+      <select class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[12px] text-slate-600">
+        <option>全部框架</option>
+        <option>HTML</option>
+        <option>React Standalone</option>
+      </select>
+      <button class="flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700">
+        <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        生成新原型
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter row -->
+  <div class="mb-4 flex items-center gap-2 text-[12px]">
+    <button class="rounded-full border border-blue-600 bg-blue-50 px-3 py-1 font-medium text-blue-600">全部 (12)</button>
+    <button class="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-500 hover:bg-slate-50">已就绪 (10)</button>
+    <button class="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-500 hover:bg-slate-50">生成中 (1)</button>
+    <button class="rounded-full border border-slate-200 bg-white px-3 py-1 text-slate-500 hover:bg-slate-50">失败 (1)</button>
+    <span class="ml-auto text-[11px] text-slate-400">本月生成 8 个 · 总 Token 消耗 18.4 万</span>
+  </div>
+
+  <!-- Prototype grid -->
+  <div class="grid grid-cols-3 gap-4">
+    <!-- Prototype 1 -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div class="relative aspect-video bg-gradient-to-br from-blue-600 to-blue-800 p-4">
+        <!-- mini preview -->
+        <div class="flex h-full">
+          <div class="flex w-1/2 flex-col justify-center pr-2">
+            <div class="mb-1.5 h-2 w-10 rounded bg-white/60"></div>
+            <div class="mb-1 h-1.5 w-16 rounded bg-white/40"></div>
+            <div class="mb-1 h-1.5 w-12 rounded bg-white/40"></div>
+            <div class="mt-2 h-3 w-14 rounded bg-white/70"></div>
+          </div>
+          <div class="flex w-1/2 flex-col justify-center gap-1.5 rounded bg-white/95 p-2">
+            <div class="h-1.5 w-full rounded bg-slate-300"></div>
+            <div class="h-3 w-full rounded bg-blue-600"></div>
+            <div class="text-center text-[6px] text-slate-400">— 或使用 —</div>
+            <div class="flex justify-center gap-1">
+              <div class="h-2 w-2 rounded-full bg-slate-300"></div>
+              <div class="h-2 w-2 rounded-full bg-slate-300"></div>
+              <div class="h-2 w-2 rounded-full bg-slate-300"></div>
+            </div>
+          </div>
+        </div>
+        <span class="absolute right-2 top-2 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-medium text-white">v1</span>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">SaaS 登录页原型</div>
+          <span class="rounded-full bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已就绪</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">支持账号密码、扫码、SSO 三种登录方式</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">React</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">TailwindCSS</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">综合业务系统</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+          <span>10:32 · tisson</span>
+          <span>2,847 tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype 2 -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div class="relative aspect-video bg-slate-50 p-3">
+        <div class="flex h-full flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <div class="h-2 w-12 rounded bg-slate-800"></div>
+            <div class="flex gap-1">
+              <div class="h-2 w-2 rounded bg-blue-500"></div>
+              <div class="h-2 w-2 rounded bg-slate-300"></div>
+              <div class="h-2 w-2 rounded bg-slate-300"></div>
+            </div>
+          </div>
+          <div class="grid flex-1 grid-cols-3 gap-1">
+            <div class="rounded bg-white p-1 shadow-sm">
+              <div class="mb-0.5 h-0.5 w-3/4 rounded bg-slate-300"></div>
+              <div class="mb-0.5 h-1 w-1/2 rounded bg-slate-800"></div>
+              <div class="h-0.5 w-2/3 rounded bg-slate-300"></div>
+            </div>
+            <div class="rounded bg-white p-1 shadow-sm">
+              <div class="mb-0.5 h-0.5 w-3/4 rounded bg-slate-300"></div>
+              <div class="mb-0.5 h-1 w-1/2 rounded bg-slate-800"></div>
+              <div class="h-0.5 w-2/3 rounded bg-slate-300"></div>
+            </div>
+            <div class="rounded bg-white p-1 shadow-sm">
+              <div class="mb-0.5 h-0.5 w-3/4 rounded bg-slate-300"></div>
+              <div class="mb-0.5 h-1 w-1/2 rounded bg-slate-800"></div>
+              <div class="h-0.5 w-2/3 rounded bg-slate-300"></div>
+            </div>
+          </div>
+        </div>
+        <span class="absolute right-2 top-2 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-medium text-white">v3</span>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">订单管理仪表盘</div>
+          <span class="rounded-full bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已就绪</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">订单统计 + 待办列表 + 实时趋势</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">HTML</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">Chart.js</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">综合业务系统</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+          <span>昨天 15:42 · lisa</span>
+          <span>4,128 tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype 3 -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div class="relative aspect-video bg-white p-3">
+        <div class="flex h-full">
+          <div class="flex w-1/4 flex-col border-r border-slate-200 pr-1">
+            <div class="mb-1 h-2 w-3/4 rounded bg-violet-600"></div>
+            <div class="mb-0.5 h-1 w-full rounded bg-slate-300"></div>
+            <div class="mb-0.5 h-1 w-2/3 rounded bg-slate-300"></div>
+            <div class="mb-0.5 h-1 w-3/4 rounded bg-slate-300"></div>
+            <div class="mb-0.5 h-1 w-1/2 rounded bg-slate-300"></div>
+          </div>
+          <div class="flex flex-1 flex-col pl-2">
+            <div class="mb-1 flex justify-between">
+              <div class="h-1.5 w-12 rounded bg-slate-800"></div>
+              <div class="h-2 w-6 rounded bg-violet-500"></div>
+            </div>
+            <div class="grid flex-1 grid-cols-2 gap-1">
+              <div class="rounded bg-slate-100 p-0.5">
+                <div class="mb-0.5 h-0.5 w-1/2 rounded bg-slate-400"></div>
+                <div class="h-1.5 w-3/4 rounded bg-violet-500"></div>
+              </div>
+              <div class="rounded bg-slate-100 p-0.5">
+                <div class="mb-0.5 h-0.5 w-1/2 rounded bg-slate-400"></div>
+                <div class="h-1.5 w-2/3 rounded bg-violet-500"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <span class="absolute right-2 top-2 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-medium text-white">v2</span>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">用户权限管理页</div>
+          <span class="rounded-full bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已就绪</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">用户-角色-权限矩阵 + 批量分配</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">React</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">antd</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+          <span>周一 14:08 · wang</span>
+          <span>3,512 tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype 4 -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-slate-200 bg-white transition-all hover:-translate-y-0.5 hover:shadow-md">
+      <div class="relative aspect-video bg-white p-3">
+        <div class="flex h-full flex-col">
+          <div class="mb-1 flex justify-between border-b border-slate-200 pb-1">
+            <div class="h-2 w-16 rounded bg-slate-800"></div>
+            <div class="h-2 w-8 rounded bg-emerald-500"></div>
+          </div>
+          <div class="flex-1 space-y-0.5">
+            <div class="flex items-center gap-1">
+              <div class="h-1 w-1 rounded-full bg-emerald-500"></div>
+              <div class="h-1 flex-1 rounded bg-slate-300"></div>
+              <div class="h-1 w-6 rounded bg-slate-300"></div>
+            </div>
+            <div class="flex items-center gap-1">
+              <div class="h-1 w-1 rounded-full bg-amber-500"></div>
+              <div class="h-1 flex-1 rounded bg-slate-300"></div>
+              <div class="h-1 w-6 rounded bg-slate-300"></div>
+            </div>
+            <div class="flex items-center gap-1">
+              <div class="h-1 w-1 rounded-full bg-emerald-500"></div>
+              <div class="h-1 flex-1 rounded bg-slate-300"></div>
+              <div class="h-1 w-6 rounded bg-slate-300"></div>
+            </div>
+            <div class="flex items-center gap-1">
+              <div class="h-1 w-1 rounded-full bg-rose-500"></div>
+              <div class="h-1 flex-1 rounded bg-slate-300"></div>
+              <div class="h-1 w-6 rounded bg-slate-300"></div>
+            </div>
+            <div class="flex items-center gap-1">
+              <div class="h-1 w-1 rounded-full bg-emerald-500"></div>
+              <div class="h-1 flex-1 rounded bg-slate-300"></div>
+              <div class="h-1 w-6 rounded bg-slate-300"></div>
+            </div>
+          </div>
+        </div>
+        <span class="absolute right-2 top-2 rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-medium text-white">v1</span>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">CI/CD 流水线监控</div>
+          <span class="rounded-full bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-600">已就绪</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">构建步骤进度 + 失败原因 + 日志</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">HTML</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">表格</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+          <span>周日 19:45 · zhao</span>
+          <span>1,826 tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype 5: generating -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-blue-300 bg-white transition-all">
+      <div class="relative flex aspect-video items-center justify-center bg-blue-50">
+        <div class="text-center">
+          <svg class="mx-auto mb-2 h-7 w-7 animate-spin text-blue-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+          </svg>
+          <div class="text-[11px] font-medium text-blue-700">生成中...</div>
+          <div class="mt-0.5 text-[10px] text-blue-500">已生成 67%</div>
+        </div>
+        <div class="absolute inset-x-3 bottom-2">
+          <div class="h-1 w-full overflow-hidden rounded-full bg-blue-200">
+            <div class="h-1 rounded-full bg-blue-600" style="width: 67%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">报表导出 PDF 配置</div>
+          <span class="rounded-full bg-blue-50 px-1.5 py-0 text-[10px] text-blue-600">生成中</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">字段选择 + 排版预览 + 导出按钮</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">React</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px] text-slate-400">
+          <span>刚刚 · tisson</span>
+          <span>已消耗 1,892 tokens</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Prototype 6: failed -->
+    <div class="prototype-card group cursor-pointer overflow-hidden rounded-xl border border-rose-300 bg-white transition-all hover:shadow-md">
+      <div class="relative flex aspect-video items-center justify-center bg-rose-50">
+        <div class="text-center">
+          <svg class="mx-auto mb-2 h-7 w-7 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="15" y1="9" x2="9" y2="15"/>
+            <line x1="9" y1="9" x2="15" y2="15"/>
+          </svg>
+          <div class="text-[11px] font-medium text-rose-700">生成失败</div>
+          <div class="mt-0.5 text-[10px] text-rose-500">prompt 超 token 上限</div>
+        </div>
+      </div>
+      <div class="p-3">
+        <div class="mb-1 flex items-start justify-between gap-2">
+          <div class="text-[13px] font-semibold text-slate-800">复杂工作流编辑器</div>
+          <span class="rounded-full bg-rose-50 px-1.5 py-0 text-[10px] text-rose-600">失败</span>
+        </div>
+        <p class="mb-2 line-clamp-1 text-[11px] text-slate-500">支持节点拖拽、连线、参数配置</p>
+        <div class="mb-2 flex flex-wrap gap-1">
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">React</span>
+          <span class="rounded bg-slate-100 px-1.5 py-0 text-[10px] text-slate-500">ReactFlow</span>
+        </div>
+        <div class="flex items-center justify-between border-t border-slate-100 pt-2 text-[10px]">
+          <span class="text-slate-400">3 天前 · lisa</span>
+          <button class="font-medium text-blue-600 hover:underline">重新生成 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pagination -->
+  <div class="mt-4 flex items-center justify-between text-[12px]">
+    <span class="text-slate-500">显示 6 / 12 条</span>
+    <div class="flex items-center gap-1">
+      <button class="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-slate-400" disabled>‹</button>
+      <button class="rounded-md border border-blue-600 bg-blue-50 px-2.5 py-1 font-medium text-blue-600">1</button>
+      <button class="rounded-md border border-slate-200 bg-white px-2.5 py-1 hover:bg-slate-50">2</button>
+      <button class="rounded-md border border-slate-200 bg-white px-2.5 py-1 hover:bg-slate-50">›</button>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.prototype-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: 'preview' }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

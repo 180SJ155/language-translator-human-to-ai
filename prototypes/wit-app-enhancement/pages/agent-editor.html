@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .skill-check {
+      display: flex; align-items: flex-start; gap: 8px; padding: 10px;
+      border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer;
+      transition: all 0.15s; background: #fff;
+    }
+    .skill-check:hover { border-color: #93c5fd; background: #f8fafc; }
+    .skill-check.checked { border-color: #2563eb; background: #eff6ff; }
+    .skill-check .checkbox {
+      width: 16px; height: 16px; border: 1.5px solid #cbd5e1;
+      border-radius: 4px; flex-shrink: 0; margin-top: 1px;
+      position: relative; transition: all 0.15s;
+    }
+    .skill-check.checked .checkbox {
+      background: #2563eb; border-color: #2563eb;
+    }
+    .skill-check.checked .checkbox::after {
+      content: ''; position: absolute; left: 4px; top: 1px;
+      width: 4px; height: 8px; border: solid #fff;
+      border-width: 0 2px 2px 0; transform: rotate(45deg);
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 text-sm text-slate-900">
+  <!-- Top bar -->
+  <div class="mb-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <button class="navigate-btn flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50" data-page="agents" title="返回">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl font-bold">我的产品研究助手</h1>
+          <span class="rounded bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600">已启用</span>
+          <span class="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">自定义</span>
+        </div>
+        <p class="mt-1 text-[12px] text-slate-500">ID: agt_7f3a8e2c · 创建于 2026-07-15 · 最近使用：10 分钟前</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-50">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        复制
+      </button>
+      <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-50">删除</button>
+      <button class="rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700">
+        <svg class="mr-1 inline h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        保存修改
+      </button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-[1fr_360px] gap-4">
+    <!-- Left: system prompt editor -->
+    <div class="space-y-4">
+      <!-- Basic info -->
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="mb-3 text-[13px] font-semibold text-slate-700">基本信息</div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">名称</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600" value="我的产品研究助手" />
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">分类标签</label>
+            <input class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600" value="产品研究, 联网调研" />
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="mb-1.5 block text-[12px] font-medium text-slate-700">描述</label>
+          <textarea class="min-h-[60px] w-full resize-y rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600">联网调研 + 多维度对比分析，输出结构化报告。适合做竞品分析、技术选型、可行性研究。</textarea>
+        </div>
+      </div>
+
+      <!-- System prompt editor -->
+      <div class="rounded-xl border border-slate-200 bg-white">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <div>
+            <span class="text-[13px] font-semibold text-slate-700">System Prompt</span>
+            <span class="ml-2 text-[11px] text-slate-400">支持变量：{{projectGene}} {{knowledgeBase}} {{userRole}}</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">312 / 2000 字</span>
+            <button class="rounded-md p-1 text-slate-400 hover:bg-slate-100" title="插入变量">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+            </button>
+          </div>
+        </div>
+        <textarea class="prompt-editor min-h-[280px] w-full resize-y bg-slate-50 p-4 font-mono text-[12px] leading-relaxed outline-none">你是一位资深的产品研究分析师，擅长：
+- 联网检索行业最新动态、竞品信息、技术趋势
+- 多维度对比分析（功能/性能/成本/生态）
+- 结构化输出研究报告（含数据表、决策矩阵）
+
+回答规则：
+1. 必须引用具体来源（URL + 发布日期），不得编造
+2. 对不确定的结论，明确标注 [需进一步验证]
+3. 输出长文时分章节，每节先结论后展开
+4. 涉及数字时给出单位与时间窗口
+
+项目上下文（自动注入，请勿重复）：
+{{projectGene}}
+</textarea>
+        <div class="flex items-center justify-between border-t border-slate-100 px-4 py-2 text-[11px] text-slate-400">
+          <span>提示：用户级 prompt 会被服务端强制前置"项目基因"块，请勿试图绕过</span>
+          <button class="text-blue-600 hover:underline">恢复默认模板</button>
+        </div>
+      </div>
+
+      <!-- Model config -->
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="mb-3 text-[13px] font-semibold text-slate-700">模型偏好</div>
+        <div class="grid grid-cols-4 gap-3">
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Provider</label>
+            <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-600">
+              <option>DeepSeek</option>
+              <option>Qwen (DashScope)</option>
+              <option>RYC 网关</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Model</label>
+            <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-blue-600">
+              <option>deepseek-reasoner (R1)</option>
+              <option>deepseek-chat (V3)</option>
+            </select>
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Temperature</label>
+            <div class="flex items-center gap-2">
+              <input type="range" min="0" max="2" step="0.1" value="0.4" class="flex-1" />
+              <span class="w-8 text-right font-mono text-[12px] text-slate-600">0.4</span>
+            </div>
+          </div>
+          <div>
+            <label class="mb-1.5 block text-[12px] font-medium text-slate-700">Max Tool Rounds</label>
+            <input type="number" value="8" min="1" max="20" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-[13px] outline-none focus:border-blue-600" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Test panel -->
+      <div class="rounded-xl border border-slate-200 bg-white">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <span class="text-[13px] font-semibold text-slate-700">试一下</span>
+          <button class="text-[11px] text-blue-600 hover:underline">清空</button>
+        </div>
+        <div class="p-4">
+          <div class="mb-3 flex items-end gap-2">
+            <textarea class="flex-1 resize-none rounded-lg border border-slate-200 px-3 py-2 text-[12px] outline-none focus:border-blue-600" rows="2" placeholder="输入测试问题，例如：对比 Next.js 16 与 Remix 2 的 App Router..."></textarea>
+            <button class="rounded-lg bg-blue-600 px-3 py-2 text-[12px] font-medium text-white hover:bg-blue-700">运行</button>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-3 text-[12px] text-slate-500">
+            <div class="mb-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+              <svg class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              运行中（已耗时 2.3s，调用 web_search 1 次）...
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: skill multi-select -->
+    <div class="space-y-4">
+      <div class="rounded-xl border border-slate-200 bg-white">
+        <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+          <div>
+            <span class="text-[13px] font-semibold text-slate-700">激活技能</span>
+            <span class="ml-2 text-[11px] text-slate-400">勾选后该 Agent 可调用</span>
+          </div>
+          <span class="rounded bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-600">3 / 11</span>
+        </div>
+        <div class="space-y-2 p-3">
+          <!-- builtin skills -->
+          <div class="mb-1 px-1 text-[10px] uppercase tracking-wider text-slate-400">内置 Skill</div>
+
+          <div class="skill-check checked">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-cyan-50 text-cyan-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">web_search</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">联网检索最新信息</p>
+            </div>
+          </div>
+
+          <div class="skill-check checked">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-emerald-50 text-emerald-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">knowledge_search</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">检索项目知识库（语义）</p>
+            </div>
+          </div>
+
+          <div class="skill-check">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-violet-50 text-violet-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">code_search</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">检索项目源码（语义）</p>
+            </div>
+          </div>
+
+          <div class="skill-check checked">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-amber-50 text-amber-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">prototype_gen</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">生成可视化原型（HTML/React）</p>
+            </div>
+          </div>
+
+          <!-- custom skills -->
+          <div class="mb-1 mt-3 flex items-center justify-between px-1">
+            <span class="text-[10px] uppercase tracking-wider text-slate-400">自定义 Skill</span>
+            <button class="text-[11px] text-blue-600 hover:underline">+ 新建</button>
+          </div>
+
+          <div class="skill-check">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-slate-100 text-slate-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">pdf_parser</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">解析 PDF 需求文档</p>
+            </div>
+          </div>
+
+          <div class="skill-check">
+            <div class="checkbox"></div>
+            <div class="flex-1">
+              <div class="flex items-center gap-2">
+                <div class="flex h-5 w-5 items-center justify-center rounded bg-slate-100 text-slate-600">
+                  <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-800">jira_sync</span>
+              </div>
+              <p class="mt-0.5 text-[11px] text-slate-500">同步任务到 Jira（remote）</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Usage stats -->
+      <div class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="mb-3 text-[13px] font-semibold text-slate-700">最近 30 天使用</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="rounded-lg bg-slate-50 p-2.5 text-center">
+            <div class="text-[18px] font-bold text-slate-800">47</div>
+            <div class="text-[10px] text-slate-400">调用次数</div>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-2.5 text-center">
+            <div class="text-[18px] font-bold text-slate-800">8.2万</div>
+            <div class="text-[10px] text-slate-400">Token 消耗</div>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-2.5 text-center">
+            <div class="text-[18px] font-bold text-emerald-600">91.5%</div>
+            <div class="text-[10px] text-slate-400">采纳率</div>
+          </div>
+          <div class="rounded-lg bg-slate-50 p-2.5 text-center">
+            <div class="text-[18px] font-bold text-slate-800">3.4</div>
+            <div class="text-[10px] text-slate-400">TER (产出/万Token)</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Warning -->
+      <div class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-800">
+        <div class="mb-1 flex items-center gap-1.5 font-semibold">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          注意事项
+        </div>
+        <ul class="ml-4 list-disc space-y-0.5">
+          <li>system prompt 中"反幻觉约束"不可关闭</li>
+          <li>激活 skills 数量过多会显著增加 token 消耗</li>
+          <li>R1 模型不支持流式，对话会有约 5s 延迟</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.querySelectorAll('.skill-check').forEach((item) => {
+      item.addEventListener('click', () => {
+        item.classList.toggle('checked');
+      });
+    });
+    document.querySelectorAll('.navigate-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: btn.dataset.page }, '*');
+      });
+    });
+  </script>
+</body>
+</html>

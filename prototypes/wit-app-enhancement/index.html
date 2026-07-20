@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>wit-app 增强 · 交互原型</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", sans-serif;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .nav-item {
+      border-left: 3px solid transparent;
+      color: rgba(255, 255, 255, 0.65);
+      transition: all 0.15s;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.06);
+      color: #fff;
+    }
+    .nav-item.active {
+      border-left-color: #3b82f6;
+      background: rgba(37, 99, 235, 0.2);
+      color: #fff;
+    }
+
+    /* iframe fade-in */
+    #content-frame { animation: frameIn 0.22s ease-out; }
+    @keyframes frameIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 text-sm">
+  <!-- Sidebar -->
+  <aside class="fixed inset-y-0 left-0 z-20 flex w-55 flex-col bg-[#001529] text-white">
+    <!-- Logo -->
+    <div class="flex items-center gap-2.5 border-b border-white/10 px-5 py-4">
+      <div class="flex h-7 w-7 items-center justify-center rounded-md bg-blue-600 text-sm font-black">W</div>
+      <span class="text-[15px] font-bold">WIT 研发管理</span>
+    </div>
+
+    <!-- Nav -->
+    <nav id="nav" class="flex-1 overflow-y-auto py-3">
+      <div class="py-1">
+        <div class="px-5 pb-1 pt-2 text-[11px] uppercase tracking-wider text-white/35">工作台</div>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="home" data-title="首页概览">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+          首页概览
+        </a>
+        <a class="nav-item active flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="chat" data-title="AI 对话">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          AI 对话
+        </a>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="metrics" data-title="AI 产出度量">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          AI 产出度量
+        </a>
+      </div>
+
+      <div class="py-1">
+        <div class="px-5 pb-1 pt-2 text-[11px] uppercase tracking-wider text-white/35">智能资产</div>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="agents" data-title="Agent 管理">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>
+          Agent 管理
+        </a>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="skills" data-title="Skill 市场">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          Skill 市场
+        </a>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="mcps" data-title="MCP 连接">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+          MCP 连接
+        </a>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="prototypes" data-title="原型库">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          原型库
+        </a>
+      </div>
+
+      <div class="py-1">
+        <div class="px-5 pb-1 pt-2 text-[11px] uppercase tracking-wider text-white/35">业务模块</div>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer" data-page="projects" data-title="项目大盘">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          项目大盘
+        </a>
+      </div>
+
+      <div class="py-1">
+        <div class="px-5 pb-1 pt-2 text-[11px] uppercase tracking-wider text-white/35">系统设置</div>
+        <a class="nav-item flex items-center gap-2.5 px-5 py-2.5 cursor-pointer opacity-50 cursor-not-allowed" data-page="settings" data-title="个人设置">
+          <svg class="h-[18px] w-[18px] flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          个人设置
+        </a>
+      </div>
+    </nav>
+
+    <!-- Footer user -->
+    <div class="border-t border-white/10 px-4 py-3">
+      <div class="flex items-center gap-2.5">
+        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-slate-600 text-[13px] uppercase">T</div>
+        <div class="flex-1 overflow-hidden">
+          <div class="truncate text-[13px] font-medium">tisson</div>
+          <div class="truncate text-[11px] text-white/45">超级管理员</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main wrapper -->
+  <div class="ml-55 flex min-h-screen flex-col">
+    <header class="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-6">
+      <nav id="breadcrumb" class="flex items-center gap-2 text-sm">
+        <span class="text-slate-500">WIT</span>
+        <span class="text-slate-300">/</span>
+        <span class="font-medium text-slate-900">AI 对话</span>
+      </nav>
+      <div class="flex items-center gap-3">
+        <button class="relative rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="通知">
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span class="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-rose-500"></span>
+        </button>
+        <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="帮助">
+          <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <iframe id="content-frame" src="pages/chat.html" class="block h-[calc(100vh-3.5rem)] w-full border-0"></iframe>
+    </main>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed right-6 top-[70px] z-50 rounded-lg bg-slate-800 px-4 py-2.5 text-[13px] text-white opacity-0 transition-all duration-200" style="transform: translateY(-8px);"></div>
+
+  <script>
+    const nav = document.getElementById('nav');
+    const frame = document.getElementById('content-frame');
+    const breadcrumb = document.getElementById('breadcrumb');
+    const toastEl = document.getElementById('toast');
+
+    function switchPage(page, title) {
+      if (page === 'settings') {
+        showToast('个人设置页未在本次原型范围内');
+        return;
+      }
+      frame.src = `pages/${page}.html`;
+      // re-trigger animation
+      frame.style.animation = 'none';
+      void frame.offsetWidth;
+      frame.style.animation = '';
+      document.querySelectorAll('.nav-item').forEach((n) => {
+        n.classList.toggle('active', n.dataset.page === page);
+      });
+      breadcrumb.innerHTML = `<span class="text-slate-500">WIT</span><span class="text-slate-300">/</span><span class="font-medium text-slate-900">${title}</span>`;
+    }
+
+    nav.addEventListener('click', (e) => {
+      const item = e.target.closest('.nav-item');
+      if (!item || !item.dataset.page) return;
+      switchPage(item.dataset.page, item.dataset.title);
+    });
+
+    window.addEventListener('message', (e) => {
+      const data = e.data || {};
+      if (data.type === 'navigate' && data.page) {
+        const item = document.querySelector(`.nav-item[data-page="${data.page}"]`);
+        // page may not be in the sidebar (e.g. preview, agent-editor, mcp-editor);
+        // still allow navigation — just don't try to read data-title from a missing item.
+        const title = item ? item.dataset.title : (data.title || data.page);
+        switchPage(data.page, title);
+      }
+      if (data.type === 'toast' && data.message) {
+        showToast(data.message);
+      }
+    });
+
+    function showToast(message) {
+      toastEl.textContent = message;
+      toastEl.classList.add('opacity-100');
+      toastEl.style.transform = 'translateY(0)';
+      clearTimeout(toastEl._t);
+      toastEl._t = setTimeout(() => {
+        toastEl.classList.remove('opacity-100');
+        toastEl.style.transform = 'translateY(-8px)';
+      }, 2000);
+    }
+
+    window.showToast = showToast;
+  </script>
+</body>
+</html>

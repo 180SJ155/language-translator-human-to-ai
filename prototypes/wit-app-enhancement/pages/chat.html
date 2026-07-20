@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #f1f5f9; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .skill-pill {
+      padding: 4px 10px; font-size: 12px; border-radius: 9999px;
+      border: 1px solid #e2e8f0; color: #475569; cursor: pointer;
+      transition: all 0.15s; display: inline-flex; align-items: center; gap: 4px;
+    }
+    .skill-pill:hover { border-color: #93c5fd; background: #eff6ff; }
+    .skill-pill.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+    .switch {
+      width: 32px; height: 18px; background: #cbd5e1; border-radius: 9999px;
+      position: relative; cursor: pointer; transition: background 0.2s; flex-shrink: 0;
+    }
+    .switch::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 14px; height: 14px; background: #fff; border-radius: 9999px;
+      transition: transform 0.2s;
+    }
+    .switch.on { background: #2563eb; }
+    .switch.on::after { transform: translateX(14px); }
+
+    .tool-call-body { max-height: 0; overflow: hidden; transition: max-height 0.25s ease; }
+    .tool-call.expanded .tool-call-body { max-height: 500px; }
+    .tool-call .chevron { transition: transform 0.2s; }
+    .tool-call.expanded .chevron { transform: rotate(90deg); }
+
+    .session-item { transition: background 0.15s; }
+    .session-item:hover { background: #f8fafc; }
+    .session-item.active { background: #eff6ff; border-left: 3px solid #2563eb; }
+  </style>
+</head>
+<body class="h-screen overflow-hidden text-sm text-slate-900">
+  <div class="grid h-screen grid-cols-[260px_1fr_280px]">
+    <!-- Sessions sidebar -->
+    <aside class="flex flex-col overflow-hidden border-r border-slate-200 bg-white">
+      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+        <span class="text-[13px] font-semibold text-slate-700">会话列表</span>
+        <button class="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-white hover:bg-blue-700" title="新建会话">
+          <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+      </div>
+      <div class="border-b border-slate-100 px-3 py-2">
+        <div class="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5">
+          <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="flex-1 bg-transparent text-[12px] outline-none" placeholder="搜索会话..." />
+        </div>
+      </div>
+      <div class="flex-1 overflow-y-auto py-1">
+        <div class="px-3 pb-1 pt-2 text-[11px] uppercase tracking-wider text-slate-400">今天</div>
+        <div class="session-item active cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 flex items-center gap-1.5">
+            <span class="truncate text-[13px] font-medium text-slate-800">登录页原型生成</span>
+            <span class="rounded bg-blue-50 px-1.5 py-0 text-[10px] text-blue-600">P0</span>
+          </div>
+          <p class="truncate text-[11px] text-slate-500">帮我画一个登录页面原型</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">10:32</div>
+        </div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">Next.js 16 新特性调研</div>
+          <p class="truncate text-[11px] text-slate-500">查一下 Next.js 16 的 breaking changes</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">09:15</div>
+        </div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">订单导入字段映射</div>
+          <p class="truncate text-[11px] text-slate-500">Excel 表头如何映射到 schema</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">08:42</div>
+        </div>
+
+        <div class="px-3 pb-1 pt-3 text-[11px] uppercase tracking-wider text-slate-400">昨天</div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">权限矩阵设计</div>
+          <p class="truncate text-[11px] text-slate-500">RBAC 还是 ABAC 更合适</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">昨天 16:20</div>
+        </div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">报表性能优化</div>
+          <p class="truncate text-[11px] text-slate-500">千万级数据如何分页</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">昨天 14:08</div>
+        </div>
+
+        <div class="px-3 pb-1 pt-3 text-[11px] uppercase tracking-wider text-slate-400">7 天内</div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">支付渠道对接</div>
+          <p class="truncate text-[11px] text-slate-500">微信支付 V3 API 文档</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">周一 11:30</div>
+        </div>
+        <div class="session-item cursor-pointer border-l-[3px] border-transparent px-3 py-2.5">
+          <div class="mb-0.5 truncate text-[13px] font-medium text-slate-700">部署 CI/CD 流程</div>
+          <p class="truncate text-[11px] text-slate-500">GitHub Actions + Docker</p>
+          <div class="mt-0.5 text-[10px] text-slate-400">周日 19:45</div>
+        </div>
+      </div>
+      <div class="border-t border-slate-100 px-3 py-2 text-[11px] text-slate-400">
+        共 12 条会话 · 仅显示私有
+      </div>
+    </aside>
+
+    <!-- Chat main -->
+    <main class="flex flex-col overflow-hidden bg-white">
+      <!-- Toolbar -->
+      <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
+        <div class="flex items-center gap-3">
+          <!-- Agent switcher -->
+          <div class="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5">
+            <div class="flex h-6 w-6 items-center justify-center rounded-md bg-blue-50 text-[10px] font-semibold text-blue-600">PM</div>
+            <div class="text-[12px]">
+              <div class="font-medium text-slate-700">产品研究助手</div>
+              <div class="text-[10px] text-slate-400">挂载：web_search · 项目基因</div>
+            </div>
+            <svg class="h-3.5 w-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </div>
+          <!-- Skill pills -->
+          <div class="flex items-center gap-1.5">
+            <span class="text-[11px] text-slate-400">激活技能：</span>
+            <span class="skill-pill active" data-skill="web">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              web_search
+            </span>
+            <span class="skill-pill" data-skill="knowledge">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              knowledge_search
+            </span>
+            <span class="skill-pill" data-skill="code">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              code_search
+            </span>
+            <span class="skill-pill" data-skill="prototype">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              prototype_gen
+            </span>
+          </div>
+        </div>
+        <div class="flex items-center gap-1">
+          <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="清空对话">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+          </button>
+          <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="导出">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          </button>
+          <button class="rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" title="更多">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Messages -->
+      <div class="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+        <!-- User message -->
+        <div class="flex flex-row-reverse gap-2.5 self-end" style="max-width: 90%;">
+          <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500">PM</div>
+          <div class="rounded-xl rounded-tr-sm bg-blue-600 px-4 py-3 text-[13px] leading-relaxed text-white">
+            帮我画一个 SaaS 产品的登录页面原型，要求支持账号密码、扫码、SSO 三种登录方式，风格要简洁现代。
+          </div>
+        </div>
+
+        <!-- Thinking -->
+        <div class="flex items-center gap-2.5 self-start" style="max-width: 90%;">
+          <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-600">AI</div>
+          <div class="rounded-xl rounded-tl-sm border border-slate-200 bg-slate-50 px-4 py-3">
+            <div class="flex items-center gap-1.5 text-xs text-slate-400">
+              <span class="italic">AI 正在思考中</span>
+              <span class="flex gap-0.5">
+                <span class="inline-block h-1 w-1 animate-bounce rounded-full bg-slate-400"></span>
+                <span class="inline-block h-1 w-1 animate-bounce rounded-full bg-slate-400" style="animation-delay: 0.2s"></span>
+                <span class="inline-block h-1 w-1 animate-bounce rounded-full bg-slate-400" style="animation-delay: 0.4s"></span>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tool call (web_search) -->
+        <div class="flex gap-2.5 self-start" style="max-width: 90%;">
+          <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-600">AI</div>
+          <div class="flex-1">
+            <p class="mb-2 text-[13px] leading-relaxed text-slate-700">好的，让我先调研下当前流行的 SaaS 登录页设计趋势，确保原型符合现代审美。</p>
+            <!-- Tool call card -->
+            <div class="tool-call rounded-xl border border-slate-200 bg-white">
+              <div class="tool-call-header flex cursor-pointer items-center gap-2 px-3 py-2.5">
+                <div class="flex h-6 w-6 items-center justify-center rounded-md bg-cyan-50 text-cyan-600">
+                  <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                </div>
+                <span class="text-[12px] font-medium text-slate-700">web_search</span>
+                <span class="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-500">"SaaS login page design trends 2026"</span>
+                <span class="ml-auto flex items-center gap-1 text-[11px] text-slate-400">
+                  <svg class="chevron h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                  3 条结果 · 1.2s
+                </span>
+              </div>
+              <div class="tool-call-body border-t border-slate-100 px-3 py-2.5">
+                <div class="flex flex-col gap-2 text-[12px]">
+                  <div class="rounded-md bg-slate-50 p-2">
+                    <div class="font-medium text-blue-600">10 Modern SaaS Login Page Examples (2026)</div>
+                    <div class="text-slate-500">saasdesign.io/login-examples</div>
+                    <div class="mt-1 text-slate-600">主流 SaaS 厂商使用单列布局、社交登录优先、深色模式适配...</div>
+                  </div>
+                  <div class="rounded-md bg-slate-50 p-2">
+                    <div class="font-medium text-blue-600">Login UX Best Practices — Nielsen Norman</div>
+                    <div class="text-slate-500">nngroup.com/articles/login-ux</div>
+                    <div class="mt-1 text-slate-600">SSO 入口应置于次要位置，主入口保持邮箱密码...</div>
+                  </div>
+                  <div class="rounded-md bg-slate-50 p-2">
+                    <div class="font-medium text-blue-600">QR Code Login Design Pattern</div>
+                    <div class="text-slate-500">uxdesign.cc/qr-login</div>
+                    <div class="mt-1 text-slate-600">扫码登录需要明确的过期倒计时与刷新机制...</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI reply with citations -->
+        <div class="flex gap-2.5 self-start" style="max-width: 90%;">
+          <div class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-blue-50 text-sm font-semibold text-blue-600">AI</div>
+          <div class="rounded-xl rounded-tl-sm border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] leading-relaxed">
+            <p class="mb-2">基于调研结果，我会按以下思路设计：</p>
+            <ul class="mb-2 ml-4 list-disc space-y-1">
+              <li><strong>主入口</strong>：邮箱 + 密码，单列布局，符合 NNG 最佳实践 <span class="mx-0.5 inline-flex items-center gap-0.5 rounded-md border border-blue-200 bg-blue-100 px-1.5 py-0.5 text-[11px] font-semibold text-blue-700">[外部依据]</span></li>
+              <li><strong>次入口</strong>：扫码登录（带 60s 倒计时）+ SSO 三方（Google / GitHub / 企业微信）</li>
+              <li><strong>视觉风格</strong>：白底深蓝主色，左侧品牌区 + 右侧表单区</li>
+            </ul>
+            <p class="mb-2">已为你生成原型，点击下方卡片预览：</p>
+
+            <!-- Prototype card -->
+            <div class="mt-2 overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2">
+                <div class="flex items-center gap-2">
+                  <div class="flex h-6 w-6 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+                    <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                  </div>
+                  <div>
+                    <div class="text-[12px] font-medium text-slate-800">SaaS 登录页原型</div>
+                    <div class="text-[10px] text-slate-400">React standalone · v1 · 1 分钟前</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">已就绪</span>
+                  <button class="prototype-preview-btn rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-700">查看预览</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2 bg-slate-50 p-2">
+                <!-- mini preview -->
+                <div class="rounded border border-slate-200 bg-white p-3">
+                  <div class="mb-2 h-2 w-12 rounded bg-slate-800"></div>
+                  <div class="mb-1 h-1.5 w-20 rounded bg-slate-200"></div>
+                  <div class="mb-1 h-1.5 w-16 rounded bg-slate-200"></div>
+                  <div class="mt-3 mb-2 h-5 rounded bg-blue-600"></div>
+                  <div class="text-center text-[8px] text-slate-400">或使用以下方式登录</div>
+                  <div class="mt-1.5 flex justify-center gap-1.5">
+                    <div class="h-3 w-3 rounded-full bg-slate-200"></div>
+                    <div class="h-3 w-3 rounded-full bg-slate-200"></div>
+                    <div class="h-3 w-3 rounded-full bg-slate-200"></div>
+                  </div>
+                </div>
+                <div class="rounded border border-slate-200 bg-gradient-to-br from-blue-600 to-blue-800 p-3 text-white">
+                  <div class="mb-2 h-2 w-10 rounded bg-white/40"></div>
+                  <div class="mb-1 h-1.5 w-16 rounded bg-white/30"></div>
+                  <div class="mb-3 h-1.5 w-12 rounded bg-white/30"></div>
+                  <div class="mb-2 h-6 w-6 rounded bg-white/20 ml-auto"></div>
+                  <div class="aspect-square w-full max-w-[40px] rounded-sm bg-white"></div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-500">
+                <span>消耗 2,847 tokens · 生成耗时 8.2s</span>
+                <div class="flex items-center gap-2">
+                  <button class="hover:text-blue-600">复制源码</button>
+                  <span>·</span>
+                  <button class="hover:text-blue-600">重新生成</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Input -->
+      <div class="border-t border-slate-200 px-4 py-3">
+        <div class="mb-2 flex flex-wrap items-center gap-1.5">
+          <span class="rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] text-blue-600">
+            <svg class="mr-0.5 inline h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+            web_search 已激活
+          </span>
+          <span class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-500">项目基因：综合业务管理系统</span>
+          <span class="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] text-slate-500">知识库：3 篇相关</span>
+        </div>
+        <div class="flex items-end gap-2">
+          <button class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600" title="上传附件">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </button>
+          <textarea class="flex-1 resize-none rounded-xl border border-slate-200 px-3.5 py-2.5 text-[13px] outline-none transition-colors focus:border-blue-600" rows="1" placeholder="继续追问，或输入 @ 引用技能..."></textarea>
+          <button class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-600 text-white transition-colors hover:bg-blue-700">
+            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right panel: skills + context -->
+    <aside class="flex flex-col overflow-y-auto border-l border-slate-200 bg-white">
+      <div class="border-b border-slate-100 px-4 py-3">
+        <div class="mb-1 text-[13px] font-semibold text-slate-700">技能配置</div>
+        <p class="text-[11px] text-slate-400">勾选技能后，AI 将在回答时按需调用</p>
+      </div>
+
+      <div class="flex flex-col gap-2 p-3">
+        <!-- web_search -->
+        <div class="rounded-lg border border-blue-200 bg-blue-50/50 p-3">
+          <div class="mb-1.5 flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-cyan-50 text-cyan-600">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              </div>
+              <div>
+                <div class="text-[12px] font-semibold text-slate-800">web_search</div>
+                <div class="text-[10px] text-slate-500">联网检索最新信息</div>
+              </div>
+            </div>
+            <div class="switch on" data-skill-switch="web"></div>
+          </div>
+          <div class="mt-2 border-t border-blue-100 pt-2 text-[10px] text-slate-500">
+            本会话调用 2 次 · 上次：1.2s
+          </div>
+        </div>
+
+        <!-- knowledge_search -->
+        <div class="rounded-lg border border-slate-200 bg-white p-3">
+          <div class="mb-1.5 flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </div>
+              <div>
+                <div class="text-[12px] font-semibold text-slate-800">knowledge_search</div>
+                <div class="text-[10px] text-slate-500">检索项目知识库</div>
+              </div>
+            </div>
+            <div class="switch" data-skill-switch="knowledge"></div>
+          </div>
+        </div>
+
+        <!-- code_search -->
+        <div class="rounded-lg border border-slate-200 bg-white p-3">
+          <div class="mb-1.5 flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-violet-50 text-violet-600">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              </div>
+              <div>
+                <div class="text-[12px] font-semibold text-slate-800">code_search</div>
+                <div class="text-[10px] text-slate-500">检索项目源码（语义）</div>
+              </div>
+            </div>
+            <div class="switch" data-skill-switch="code"></div>
+          </div>
+        </div>
+
+        <!-- prototype_gen -->
+        <div class="rounded-lg border border-slate-200 bg-white p-3">
+          <div class="mb-1.5 flex items-start justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <div class="flex h-7 w-7 items-center justify-center rounded-md bg-amber-50 text-amber-600">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              </div>
+              <div>
+                <div class="text-[12px] font-semibold text-slate-800">prototype_gen</div>
+                <div class="text-[10px] text-slate-500">生成可视化原型</div>
+              </div>
+            </div>
+            <div class="switch on" data-skill-switch="prototype"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-100 px-4 py-3">
+        <div class="mb-2 text-[13px] font-semibold text-slate-700">上下文</div>
+        <div class="flex flex-col gap-2 text-[12px]">
+          <div class="flex items-center justify-between rounded-md bg-slate-50 px-2.5 py-1.5">
+            <span class="text-slate-600">项目基因</span>
+            <span class="text-slate-400">综合业务系统</span>
+          </div>
+          <div class="flex items-center justify-between rounded-md bg-slate-50 px-2.5 py-1.5">
+            <span class="text-slate-600">已用 Token</span>
+            <span class="text-slate-400">8,234 / 32K</span>
+          </div>
+          <div class="rounded-md bg-slate-50 px-2.5 py-1.5">
+            <div class="mb-1 flex items-center justify-between text-slate-600">
+              <span>上下文窗口</span>
+              <span class="text-slate-400">25.7%</span>
+            </div>
+            <div class="h-1 w-full overflow-hidden rounded-full bg-slate-200">
+              <div class="h-1 rounded-full bg-blue-500" style="width: 25.7%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-100 px-4 py-3">
+        <div class="mb-2 text-[13px] font-semibold text-slate-700">本会话度量</div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="rounded-md bg-slate-50 p-2">
+            <div class="text-[16px] font-bold text-slate-700">4</div>
+            <div class="text-[10px] text-slate-400">消息</div>
+          </div>
+          <div class="rounded-md bg-slate-50 p-2">
+            <div class="text-[16px] font-bold text-slate-700">2,847</div>
+            <div class="text-[10px] text-slate-400">Token</div>
+          </div>
+          <div class="rounded-md bg-slate-50 p-2">
+            <div class="text-[16px] font-bold text-slate-700">2</div>
+            <div class="text-[10px] text-slate-400">工具调用</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Skill pill toggle (top toolbar)
+    document.querySelectorAll('.skill-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        pill.classList.toggle('active');
+        const skill = pill.dataset.skill;
+        const sw = document.querySelector(`.switch[data-skill-switch="${skill}"]`);
+        if (sw) sw.classList.toggle('on', pill.classList.contains('active'));
+        parent.postMessage({ type: 'toast', message: `${skill} ${pill.classList.contains('active') ? '已激活' : '已关闭'}` }, '*');
+      });
+    });
+
+    // Switch toggle (side panel)
+    document.querySelectorAll('.switch').forEach((sw) => {
+      sw.addEventListener('click', () => {
+        sw.classList.toggle('on');
+        const skill = sw.dataset.skillSwitch;
+        const pill = document.querySelector(`.skill-pill[data-skill="${skill}"]`);
+        if (pill) pill.classList.toggle('active', sw.classList.contains('on'));
+      });
+    });
+
+    // Tool call collapse
+    document.querySelectorAll('.tool-call-header').forEach((header) => {
+      header.addEventListener('click', () => {
+        header.closest('.tool-call').classList.toggle('expanded');
+      });
+    });
+
+    // Session switch
+    document.querySelectorAll('.session-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.session-item').forEach((i) => i.classList.remove('active'));
+        item.classList.add('active');
+      });
+    });
+
+    // Prototype preview button → navigate to preview page
+    document.querySelectorAll('.prototype-preview-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        parent.postMessage({ type: 'navigate', page: 'preview' }, '*');
+      });
+    });
+  </script>
+</body>
+</html>
