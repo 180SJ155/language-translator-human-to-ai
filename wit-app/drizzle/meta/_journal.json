@@ -155,6 +155,20 @@
       "when": 1781301200000,
       "tag": "0021_prototypes",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1781301300000,
+      "tag": "0022_mcps",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1781301400000,
+      "tag": "0023_project_ai_assets",
+      "breakpoints": true
     }
   ]
 }

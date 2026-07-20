@@ -30,6 +30,7 @@ import {
   BookOpen,
   MessageCircle,
   ExternalLink,
+  Bot,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {DemoBadge} from "@/components/ui/demo-badge";
@@ -88,7 +89,8 @@ type ActiveTab =
   | "versions"
   | "testing"
   | "chat"
-  | "docs";
+  | "docs"
+  | "ai-assets";
 
 const TAB_META: {key: ActiveTab; label: string; icon: typeof Cpu}[] = [
   {key: "info", label: "基本信息", icon: LayoutDashboard},
@@ -98,6 +100,7 @@ const TAB_META: {key: ActiveTab; label: string; icon: typeof Cpu}[] = [
   {key: "testing", label: "测试情况", icon: FlaskConical},
   {key: "chat", label: "代码问答", icon: Code2},
   {key: "docs", label: "项目文档", icon: Cpu},
+  {key: "ai-assets", label: "AI 资产", icon: Bot},
 ];
 
 interface ChatMessage {
@@ -648,6 +651,8 @@ function ProjectDetailInner() {
           startAnalysis={startAnalysis}
         />
       )}
+
+      {activeTab === "ai-assets" && <AiAssetsTab projectId={projectId} />}
     </div>
   );
 }
@@ -1304,6 +1309,233 @@ interface DocsTabProps {
   collapsed: Record<string, boolean>;
   toggle: (key: string) => void;
   startAnalysis: (force?: boolean) => void;
+}
+
+// ── P4: AI 资产挂载（agent / skill / mcp）──────────────
+
+interface AiAssetsData {
+  agents: Array<{
+    agentId: string;
+    isDefault: boolean;
+    agent: {
+      id: string;
+      name: string;
+      description: string | null;
+      isBuiltin: boolean;
+    };
+  }>;
+  skills: Array<{
+    projectId: string;
+    skillId: string;
+    createdAt: string;
+  }>;
+  mcps: Array<{
+    mcpId: string;
+    mcp: {
+      id: string;
+      name: string;
+      description: string | null;
+      transport: string;
+    };
+  }>;
+}
+
+interface AssetOption {
+  id: string;
+  name: string;
+  description: string | null;
+}
+
+function AiAssetsTab({projectId}: {projectId: string}) {
+  const [data, setData] = useState<AiAssetsData | null>(null);
+  const [agents, setAgents] = useState<AssetOption[]>([]);
+  const [skills, setSkills] = useState<AssetOption[]>([]);
+  const [mcps, setMcps] = useState<AssetOption[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [assets, agentsRes, skillsRes, mcpsRes] = await Promise.all([
+        fetch(`/api/projects/${projectId}/ai-assets`).then((r) => r.json()),
+        fetch("/api/agents").then((r) => r.json()),
+        fetch("/api/skills").then((r) => r.json()),
+        fetch("/api/mcps").then((r) => r.json()),
+      ]);
+      setData(assets);
+      setAgents(agentsRes || []);
+      setSkills(skillsRes || []);
+      setMcps(mcpsRes || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [projectId]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  async function mount(type: "agent" | "skill" | "mcp", targetId: string) {
+    await fetch(`/api/projects/${projectId}/ai-assets`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({type, targetId}),
+    });
+    void load();
+  }
+
+  async function unmount(type: "agent" | "skill" | "mcp", targetId: string) {
+    await fetch(
+      `/api/projects/${projectId}/ai-assets?type=${type}&targetId=${encodeURIComponent(targetId)}`,
+      {method: "DELETE"},
+    );
+    void load();
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12 text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin" />
+      </div>
+    );
+  }
+
+  const mountedAgentIds = new Set((data?.agents || []).map((a) => a.agentId));
+  const mountedSkillIds = new Set((data?.skills || []).map((s) => s.skillId));
+  const mountedMcpIds = new Set((data?.mcps || []).map((m) => m.mcpId));
+
+  return (
+    <div className="space-y-4 p-4">
+      <div className="text-[13px] text-slate-600">
+        把全局的 Agent / Skill / MCP 挂载到本项目。挂载后，本项目的 AI 对话会自动激活这些资产。
+      </div>
+
+      <AssetSection
+        title="挂载的 Agent"
+        icon={<Bot className="h-4 w-4 text-violet-600" />}
+        mounted={(data?.agents || []).map((a) => ({
+          id: a.agent.id,
+          name: a.agent.name,
+          description: a.agent.description,
+          badge: a.isDefault ? "默认" : undefined,
+        }))}
+        available={agents.filter((a) => !mountedAgentIds.has(a.id))}
+        onMount={(id) => mount("agent", id)}
+        onUnmount={(id) => unmount("agent", id)}
+      />
+
+      <AssetSection
+        title="挂载的 Skill"
+        icon={<Sparkles className="h-4 w-4 text-violet-600" />}
+        mounted={(data?.skills || []).map((s) => ({
+          id: s.skillId,
+          name: s.skillId,
+          description: null,
+        }))}
+        available={skills.filter((s) => !mountedSkillIds.has(s.id))}
+        onMount={(id) => mount("skill", id)}
+        onUnmount={(id) => unmount("skill", id)}
+      />
+
+      <AssetSection
+        title="挂载的 MCP"
+        icon={<Cpu className="h-4 w-4 text-violet-600" />}
+        mounted={(data?.mcps || []).map((m) => ({
+          id: m.mcp.id,
+          name: m.mcp.name,
+          description: m.mcp.description,
+        }))}
+        available={mcps.filter((m) => !mountedMcpIds.has(m.id))}
+        onMount={(id) => mount("mcp", id)}
+        onUnmount={(id) => unmount("mcp", id)}
+      />
+    </div>
+  );
+}
+
+function AssetSection({
+  title,
+  icon,
+  mounted,
+  available,
+  onMount,
+  onUnmount,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  mounted: Array<{id: string; name: string; description: string | null; badge?: string}>;
+  available: AssetOption[];
+  onMount: (id: string) => void;
+  onUnmount: (id: string) => void;
+}) {
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+        {icon}
+        {title}
+        <span className="text-[11px] text-slate-400">
+          （已挂 {mounted.length} / 可选 {available.length + mounted.length}）
+        </span>
+      </div>
+      {mounted.length === 0 ? (
+        <div className="mb-3 rounded border border-dashed border-slate-200 px-2 py-3 text-center text-[11px] text-slate-400">
+          暂未挂载
+        </div>
+      ) : (
+        <div className="mb-3 space-y-1">
+          {mounted.map((m) => (
+            <div
+              key={m.id}
+              className="flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-2 py-1.5 text-[12px]"
+            >
+              <span className="font-mono text-slate-800">{m.name}</span>
+              {m.badge && (
+                <span className="rounded bg-violet-100 px-1 py-0.5 text-[10px] text-violet-700">
+                  {m.badge}
+                </span>
+              )}
+              {m.description && (
+                <span className="truncate text-slate-500">{m.description}</span>
+              )}
+              <button
+                onClick={() => onUnmount(m.id)}
+                className="ml-auto rounded px-1.5 py-0.5 text-[11px] text-rose-600 hover:bg-rose-50"
+              >
+                卸载
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {available.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-[12px] text-blue-600">
+            + 挂载新资产（{available.length} 个可选）
+          </summary>
+          <div className="mt-2 space-y-1">
+            {available.map((a) => (
+              <div
+                key={a.id}
+                className="flex items-center gap-2 rounded border border-slate-200 px-2 py-1.5 text-[12px]"
+              >
+                <span className="font-mono text-slate-800">{a.name}</span>
+                {a.description && (
+                  <span className="truncate text-slate-500">{a.description}</span>
+                )}
+                <button
+                  onClick={() => onMount(a.id)}
+                  className="ml-auto rounded bg-blue-600 px-2 py-0.5 text-[11px] text-white hover:bg-blue-700"
+                >
+                  挂载
+                </button>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </section>
+  );
 }
 
 function DocsTab(props: DocsTabProps) {

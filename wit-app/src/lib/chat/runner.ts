@@ -18,8 +18,15 @@
 
 import OpenAI from "openai";
 import {db} from "@/lib/db";
-import {chatSessions, chatMessages, agents} from "@/lib/db/schema";
-import {and, asc, eq, lte, desc, not} from "drizzle-orm";
+import {
+  chatSessions,
+  chatMessages,
+  agents,
+  projectSkills,
+  projectMcps,
+  mcps,
+} from "@/lib/db/schema";
+import {and, asc, eq, lte, desc, not, inArray} from "drizzle-orm";
 import {getTextClient} from "@/lib/ai/providers";
 import {buildChatContext, renderChatContext} from "./context";
 import {listActiveSkills} from "@/lib/skills/registry";
@@ -201,10 +208,54 @@ export async function* runChat(opts: RunChatOptions): AsyncGenerator<ChatEvent> 
     }
   }
 
-  // 解析激活的 skill 列表：agent.skillIds 优先；否则回退到 session.metadata.skillIds
+  // P4: 加载项目挂载的 skill 与 MCP 桥接 skill
+  const projectSkillIds: string[] = [];
+  if (session.projectId) {
+    const rows = await db
+      .select({skillId: projectSkills.skillId})
+      .from(projectSkills)
+      .where(eq(projectSkills.projectId, session.projectId));
+    projectSkillIds.push(...rows.map((r) => r.skillId));
+
+    // 把项目挂载的 MCP server 的 tool 注册为 skill
+    const mcpLinks = await db
+      .select({mcpId: projectMcps.mcpId})
+      .from(projectMcps)
+      .where(eq(projectMcps.projectId, session.projectId));
+    if (mcpLinks.length > 0) {
+      const mcpRows = await db
+        .select()
+        .from(mcps)
+        .where(
+          and(
+            inArray(
+              mcps.id,
+              mcpLinks.map((l) => l.mcpId),
+            ),
+            eq(mcps.isEnabled, true),
+          ),
+        );
+      const {registerMcpSkills} = await import("@/lib/mcp/manager");
+      for (const mcp of mcpRows) {
+        try {
+          const registered = await registerMcpSkills(mcp);
+          projectSkillIds.push(...registered.map((s) => s.name));
+        } catch (err) {
+          console.warn(
+            `[runner] MCP ${mcp.name} 注册失败:`,
+            err instanceof Error ? err.message : err,
+          );
+        }
+      }
+    }
+  }
+
+  // 合并：agent.skillIds > session.metadata.skillIds > project_skill_ids
   const fallbackMeta = (session.metadata as {skillIds?: string[]} | null) ?? null;
-  const skillMeta = agentSkillIds ? {skillIds: agentSkillIds} : fallbackMeta;
-  const activeSkills = listActiveSkills(skillMeta);
+  const baseIds = agentSkillIds ?? fallbackMeta?.skillIds ?? [];
+  const mergedSkillIds = Array.from(new Set([...baseIds, ...projectSkillIds]));
+
+  const activeSkills = listActiveSkills({skillIds: mergedSkillIds});
   const useReAct = activeSkills.length > 0;
 
   const baseSystem = agentSystemPrompt || SYSTEM_PROMPT_BASE;

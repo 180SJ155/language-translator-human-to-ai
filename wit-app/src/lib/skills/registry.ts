@@ -17,9 +17,7 @@ let builtinInitialized = false;
 
 /** 注册一个 skill 实例。同名注册会被忽略（防止 hot reload 重复注册）。 */
 export function registerSkill(skill: BaseSkill) {
-  if (!registry.has(skill.name)) {
-    registry.set(skill.name, skill);
-  }
+  registry.set(skill.name, skill);
 }
 
 /** 进程级一次性注册所有内置 skill。 */
@@ -44,8 +42,8 @@ export function listBuiltinSkills(): BaseSkill[] {
 /**
  * 返回当前对话激活的 skill 列表。
  *
- * P1 只看 session.metadata.skillIds 与 builtin 列表的交集；
- * P4 会合并 project_skills + project_mcps + agent.skill_ids。
+ * 入参 skillIds 是已合并好的最终列表（session.metadata.skillIds + agent.skillIds + project_skills）。
+ * 调用方（runner.ts）负责在数据库层解析合并，避免 registry 直接依赖 DB。
  */
 export function listActiveSkills(
   metadata: {skillIds?: string[]} | null | undefined,

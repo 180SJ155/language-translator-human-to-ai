@@ -1307,3 +1307,94 @@ export type Agent = typeof agents.$inferSelect;
 export type NewAgent = typeof agents.$inferInsert;
 export type Prototype = typeof prototypes.$inferSelect;
 export type NewPrototype = typeof prototypes.$inferInsert;
+export type Mcp = typeof mcps.$inferSelect;
+export type NewMcp = typeof mcps.$inferInsert;
+export type ProjectAgent = typeof projectAgents.$inferSelect;
+export type ProjectSkill = typeof projectSkills.$inferSelect;
+export type ProjectMcp = typeof projectMcps.$inferSelect;
+
+// ── MCP & Project AI Assets (P4) ──────────────────────
+
+export const mcpTransportEnum = pgEnum("mcp_transport", ["stdio", "sse", "http"]);
+
+export const mcps = pgTable(
+  "mcps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").unique().notNull(),
+    description: text("description"),
+    transport: mcpTransportEnum("transport").default("stdio").notNull(),
+    config: jsonb("config").default({}).notNull(),
+    credentialsEncrypted: text("credentials_encrypted"),
+    isEnabled: boolean("is_enabled").default(true).notNull(),
+    creatorId: uuid("creator_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("mcps_creator_idx").on(table.creatorId),
+    index("mcps_enabled_idx").on(table.isEnabled),
+  ],
+);
+
+export const projectAgents = pgTable(
+  "project_agents",
+  {
+    projectId: uuid("project_id")
+      .references(() => projects.id, {onDelete: "cascade"})
+      .notNull(),
+    agentId: uuid("agent_id")
+      .references(() => agents.id, {onDelete: "cascade"})
+      .notNull(),
+    isDefault: boolean("is_default").default(false).notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("project_agents_project_idx").on(table.projectId),
+    uniqueIndex("project_agents_pk").on(table.projectId, table.agentId),
+  ],
+);
+
+export const projectSkills = pgTable(
+  "project_skills",
+  {
+    projectId: uuid("project_id")
+      .references(() => projects.id, {onDelete: "cascade"})
+      .notNull(),
+    skillId: text("skill_id").notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("project_skills_project_idx").on(table.projectId),
+    uniqueIndex("project_skills_pk").on(table.projectId, table.skillId),
+  ],
+);
+
+export const projectMcps = pgTable(
+  "project_mcps",
+  {
+    projectId: uuid("project_id")
+      .references(() => projects.id, {onDelete: "cascade"})
+      .notNull(),
+    mcpId: uuid("mcp_id")
+      .references(() => mcps.id, {onDelete: "cascade"})
+      .notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("project_mcps_project_idx").on(table.projectId),
+    uniqueIndex("project_mcps_pk").on(table.projectId, table.mcpId),
+  ],
+);
