@@ -472,6 +472,27 @@ export interface ConsistencyReport {
   summary: string;
 }
 
+export interface ConsistencyPromptOptions {
+  specItems?: Array<{
+    code: string;
+    title: string;
+    description: string;
+    acceptanceCriteria: string[];
+  }>;
+  testCases?: Array<{title: string; expectedResult?: string | null}>;
+  machineReport?: {
+    errors: number;
+    warns: number;
+    rules: Array<{
+      id: string;
+      passed: boolean;
+      severity: "error" | "warn";
+      findings: Array<{location: string; message: string}>;
+    }>;
+  };
+  fixHints?: ConsistencyIssue[];
+}
+
 export function consistencyPrompt(
   businessSummary: string,
   tasks: Array<{
@@ -480,6 +501,7 @@ export function consistencyPrompt(
     content: string;
     acceptanceCriteria?: string[];
   }>,
+  options?: ConsistencyPromptOptions,
 ) {
   const tasksBlock = tasks
     .map((t) => {
@@ -490,13 +512,84 @@ export function consistencyPrompt(
     })
     .join("\n\n");
 
+  const specItemsBlock =
+    options?.specItems && options.specItems.length > 0
+      ? options.specItems
+          .map(
+            (si) =>
+              `### ${si.code}: ${si.title}\n  ${si.description}${
+                si.acceptanceCriteria.length
+                  ? `\n  验收点：\n${si.acceptanceCriteria.map((c) => `    - ${c}`).join("\n")}`
+                  : ""
+              }`,
+          )
+          .join("\n\n")
+      : "";
+
+  const testCasesBlock =
+    options?.testCases && options.testCases.length > 0
+      ? options.testCases
+          .map(
+            (tc, i) =>
+              `${i + 1}. ${tc.title}${tc.expectedResult ? `（预期：${tc.expectedResult}）` : ""}`,
+          )
+          .join("\n")
+      : "";
+
+  const machineReportBlock = options?.machineReport
+    ? options.machineReport.rules
+        .map(
+          (r) =>
+            `- ${r.id} [${r.severity}]: ${r.passed ? "passed" : `${r.findings.length} finding(s)`}${
+              !r.passed && r.findings.length
+                ? "\n" +
+                  r.findings
+                    .slice(0, 3)
+                    .map((f) => `    · ${f.location}: ${f.message}`)
+                    .join("\n")
+                : ""
+            }`,
+        )
+        .join("\n")
+    : "";
+
+  const fixHintsBlock =
+    options?.fixHints && options.fixHints.length > 0
+      ? options.fixHints
+          .map(
+            (h, i) =>
+              `${i + 1}. [${h.severity}/${h.type}] ${h.message}\n   → ${h.suggestion}`,
+          )
+          .join("\n")
+      : "";
+
   return `你是 WIT 的一致性审查员。你的任务是核对「业务确认单」与「已编译的开发任务」，找出两者之间的偏差。
 
 ## 业务确认单（已确认）
 ${businessSummary}
+${
+  specItemsBlock
+    ? `\n## 结构化 spec_items（来自确认单 + clarify）\n${specItemsBlock}`
+    : ""
+}
 
 ## 已编译的开发任务
 ${tasksBlock}
+${
+  testCasesBlock
+    ? `\n## 已生成的测试用例（草稿）\n${testCasesBlock}`
+    : ""
+}
+${
+  machineReportBlock
+    ? `\n## 机器校验报告（已先于你跑过，0 LLM 成本）\n${machineReportBlock}\n请基于此基础上做语义审查，避免重复机器已发现的 find。`
+    : ""
+}
+${
+  fixHintsBlock
+    ? `\n## 上次审查遗留的问题（请重点确认是否已修复）\n${fixHintsBlock}\n如果某条问题已通过本次重试解决，可以不再列出；如果未解决或新发现，请明确指出。`
+    : ""
+}
 
 ## 你的审查流程
 1. **提取确认单中的所有 Requirement 与 Scenario**，建立清单
