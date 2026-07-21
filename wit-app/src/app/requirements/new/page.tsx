@@ -10,6 +10,8 @@ import {
   Sparkles,
   ClipboardList,
   CheckCircle2,
+  LayoutTemplate,
+  ChevronDown,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {Steps} from "@/components/ui/steps";
@@ -23,6 +25,16 @@ interface ProjectOption {
 interface MemberOption {
   id: string;
   username: string;
+}
+
+interface PrototypeOption {
+  id: string;
+  title: string;
+  description: string | null;
+  framework: string;
+  version: number;
+  status: string;
+  projectId: string | null;
 }
 
 const WIZARD_STEPS = [
@@ -71,6 +83,12 @@ export default function NewRequirementPage() {
   const [testDate, setTestDate] = useState("");
   const [releaseDate, setReleaseDate] = useState("");
   const [members, setMembers] = useState<MemberOption[]>([]);
+  const [availablePrototypes, setAvailablePrototypes] = useState<
+    PrototypeOption[]
+  >([]);
+  const [selectedPrototypeIds, setSelectedPrototypeIds] = useState<string[]>(
+    [],
+  );
 
   useEffect(() => {
     fetch("/api/projects")
@@ -96,6 +114,37 @@ export default function NewRequirementPage() {
       })
       .catch(() => {
         if (active) setMembers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedProject]);
+
+  // 选定项目后加载可用原型：当前项目的 + 未关联项目的（通用），都仅 ready
+  useEffect(() => {
+    const pid = selectedProject?.id;
+    let active = true;
+    const load = pid
+      ? Promise.all([
+          fetch(
+            `/api/prototypes?projectId=${pid}&readyOnly=1&limit=200`,
+          ).then((r) => (r.ok ? r.json() : [])),
+          fetch(
+            `/api/prototypes?projectId=null&readyOnly=1&limit=200`,
+          ).then((r) => (r.ok ? r.json() : [])),
+        ]).then(([a, b]) => [...a, ...b])
+      : Promise.resolve([]);
+    load
+      .then((data: PrototypeOption[]) => {
+        if (!active) return;
+        setAvailablePrototypes(Array.isArray(data) ? data : []);
+        setSelectedPrototypeIds([]);
+      })
+      .catch(() => {
+        if (active) {
+          setAvailablePrototypes([]);
+          setSelectedPrototypeIds([]);
+        }
       });
     return () => {
       active = false;
@@ -141,6 +190,7 @@ export default function NewRequirementPage() {
           approvedHours: approvedHours ? Number(approvedHours) : null,
           testDate: testDate || null,
           releaseDate: releaseDate || null,
+          prototypeIds: selectedPrototypeIds,
         }),
       });
       if (!res.ok) throw new Error("创建需求失败");
@@ -199,6 +249,9 @@ export default function NewRequirementPage() {
               localFiles={localFiles}
               handleFileSelect={handleFileSelect}
               removeFile={removeFile}
+              availablePrototypes={availablePrototypes}
+              selectedPrototypeIds={selectedPrototypeIds}
+              setSelectedPrototypeIds={setSelectedPrototypeIds}
             />
           )}
 
@@ -248,6 +301,9 @@ export default function NewRequirementPage() {
               approvedHours={approvedHours}
               testDate={testDate}
               releaseDate={releaseDate}
+              linkedPrototypes={availablePrototypes.filter((p) =>
+                selectedPrototypeIds.includes(p.id),
+              )}
             />
           )}
 
@@ -280,6 +336,7 @@ export default function NewRequirementPage() {
 }
 
 function MaterialsStep({
+  projects,
   filteredProjects,
   selectedProject,
   setSelectedProject,
@@ -294,6 +351,9 @@ function MaterialsStep({
   localFiles,
   handleFileSelect,
   removeFile,
+  availablePrototypes,
+  selectedPrototypeIds,
+  setSelectedPrototypeIds,
 }: {
   projects: ProjectOption[];
   filteredProjects: ProjectOption[];
@@ -310,7 +370,49 @@ function MaterialsStep({
   localFiles: File[];
   handleFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   removeFile: (i: number) => void;
+  availablePrototypes: PrototypeOption[];
+  selectedPrototypeIds: string[];
+  setSelectedPrototypeIds: React.Dispatch<React.SetStateAction<string[]>>;
 }) {
+  const [protoSearch, setProtoSearch] = useState("");
+  const [protoDropdownOpen, setProtoDropdownOpen] = useState(false);
+
+  const projectNameById = new Map<string, string>();
+  for (const p of projects) projectNameById.set(p.id, p.name);
+
+  const filteredPrototypes = availablePrototypes.filter((p) => {
+    const q = protoSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.title.toLowerCase().includes(q) ||
+      (p.description?.toLowerCase().includes(q) ?? false)
+    );
+  });
+
+  // 分组：本项目 → 通用（无项目） → 其他项目
+  const pid = selectedProject?.id;
+  const groups: {label: string; items: PrototypeOption[]}[] = [];
+  const inProject = filteredPrototypes.filter((p) => p.projectId === pid);
+  const orphans = filteredPrototypes.filter((p) => p.projectId === null);
+  const others = filteredPrototypes.filter(
+    (p) => p.projectId !== null && p.projectId !== pid,
+  );
+  if (inProject.length > 0)
+    groups.push({label: "本项目", items: inProject});
+  if (orphans.length > 0)
+    groups.push({label: "通用（未关联项目）", items: orphans});
+  if (others.length > 0)
+    groups.push({label: "其他项目", items: others});
+
+  const selectedPrototypes = availablePrototypes.filter((p) =>
+    selectedPrototypeIds.includes(p.id),
+  );
+
+  function togglePrototype(id: string) {
+    setSelectedPrototypeIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
   return (
     <div>
       {/* Project selector */}
@@ -489,6 +591,143 @@ function MaterialsStep({
           </div>
         )}
       </div>
+
+      {/* Linked prototypes — Combobox（搜索 + 分组下拉） */}
+      {selectedProject && (
+        <div className="mt-5">
+          <label className="mb-1.5 block text-[13px] font-medium text-slate-700">
+            关联原型（可选）
+          </label>
+
+          {availablePrototypes.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-[12px] text-slate-400">
+              该项目暂无可用原型（仅 status=ready 的会显示）。可在 chat 中开原型模式生成后再来关联。
+            </div>
+          ) : (
+            <div className="relative">
+              {/* 已选 chips */}
+              {selectedPrototypes.length > 0 && (
+                <div className="mb-1.5 flex flex-wrap gap-1">
+                  {selectedPrototypes.map((p) => (
+                    <span
+                      key={p.id}
+                      className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] text-violet-700"
+                    >
+                      <LayoutTemplate className="h-2.5 w-2.5" />
+                      <span className="max-w-32 truncate">{p.title}</span>
+                      <button
+                        type="button"
+                        onClick={() => togglePrototype(p.id)}
+                        className="hover:text-violet-900"
+                        title="移除"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* 搜索输入框（同时作为展开触发器） */}
+              <div
+                className="flex cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3 py-2 transition-colors hover:border-slate-300 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/10"
+                onClick={() => setProtoDropdownOpen((v) => !v)}
+              >
+                <Search className="h-4 w-4 shrink-0 text-slate-400" />
+                <input
+                  className="flex-1 border-none bg-transparent px-2 text-[13px] outline-none placeholder:text-slate-400"
+                  placeholder={
+                    selectedPrototypeIds.length > 0
+                      ? `已选 ${selectedPrototypeIds.length} 个，继续搜索...`
+                      : `搜索 ${availablePrototypes.length} 个原型...`
+                  }
+                  value={protoSearch}
+                  onChange={(e) => {
+                    setProtoSearch(e.target.value);
+                    setProtoDropdownOpen(true);
+                  }}
+                  onFocus={() => setProtoDropdownOpen(true)}
+                  onClick={(e) => e.stopPropagation()}
+                />
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+              </div>
+
+              {/* 下拉面板 */}
+              {protoDropdownOpen && (
+                <>
+                  {/* 点击外部关闭 */}
+                  <div
+                    className="fixed inset-0 z-10"
+                    onClick={() => setProtoDropdownOpen(false)}
+                  />
+                  <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-20 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                    {groups.length === 0 ? (
+                      <div className="px-5 py-5 text-center text-[13px] text-slate-400">
+                        无匹配原型
+                      </div>
+                    ) : (
+                      groups.map((group) => (
+                        <div key={group.label}>
+                          <div className="sticky top-0 bg-slate-50/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 backdrop-blur">
+                            {group.label}（{group.items.length}）
+                          </div>
+                          {group.items.map((p) => {
+                            const checked = selectedPrototypeIds.includes(
+                              p.id,
+                            );
+                            const projName = p.projectId
+                              ? projectNameById.get(p.projectId) ?? null
+                              : null;
+                            return (
+                              <div
+                                key={p.id}
+                                className={`flex cursor-pointer items-start gap-2.5 px-3 py-2 transition-colors hover:bg-slate-50 ${
+                                  checked ? "bg-violet-50/60" : ""
+                                }`}
+                                onClick={() => togglePrototype(p.id)}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-violet-600"
+                                  checked={checked}
+                                  readOnly
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5">
+                                    <div className="truncate text-[13px] font-medium text-slate-700">
+                                      {p.title}
+                                    </div>
+                                    {projName && (
+                                      <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[10px] text-blue-700">
+                                        {projName}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {p.description && (
+                                    <div className="mt-0.5 line-clamp-1 text-[11px] text-slate-400">
+                                      {p.description}
+                                    </div>
+                                  )}
+                                  <div className="mt-0.5 text-[10px] text-slate-400">
+                                    {p.framework} · v{p.version}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+          <p className="mt-1 text-xs text-slate-400">
+            关联的原型作为需求附件下发；AI 分析时只读标题，执行端按需拉取完整 HTML。
+          </p>
+        </div>
+      )}
     </div>
   );
 }
@@ -721,6 +960,7 @@ function ConfirmStep({
   approvedHours,
   testDate,
   releaseDate,
+  linkedPrototypes,
 }: {
   projectName: string;
   title: string;
@@ -733,6 +973,7 @@ function ConfirmStep({
   approvedHours: string;
   testDate: string;
   releaseDate: string;
+  linkedPrototypes: PrototypeOption[];
 }) {
   return (
     <div>
@@ -750,6 +991,14 @@ function ConfirmStep({
         <ConfirmRow
           label="附件"
           value={fileCount > 0 ? `${fileCount} 个文件` : "无"}
+        />
+        <ConfirmRow
+          label="关联原型"
+          value={
+            linkedPrototypes.length > 0
+              ? linkedPrototypes.map((p) => `${p.title} (v${p.version})`).join("、")
+              : "无"
+          }
         />
         <ConfirmRow label="优先级" value={priority} />
         <ConfirmRow label="经办人" value={owner || "—"} />

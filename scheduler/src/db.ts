@@ -74,6 +74,12 @@ export async function getPendingTasks(): Promise<WitTask[]> {
           fileTree: (row.project as Record<string, unknown>).fileTree as string | null,
         }
       : undefined,
+    prototypeIds: Array.isArray(row.prototypeIds)
+      ? (row.prototypeIds as string[])
+      : undefined,
+    prototypes: Array.isArray(row.prototypes)
+      ? (row.prototypes as WitTask["prototypes"])
+      : undefined,
   }));
 }
 

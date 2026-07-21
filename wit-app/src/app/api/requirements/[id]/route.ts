@@ -5,11 +5,13 @@ import {db} from "@/lib/db";
 import {
   requirements,
   requirementHistory,
+  requirementPrototypes,
+  prototypes,
   requirementStatusEnum,
   projects,
   users,
 } from "@/lib/db/schema";
-import {asc, eq} from "drizzle-orm";
+import {asc, eq, inArray, and} from "drizzle-orm";
 import {alias} from "drizzle-orm/pg-core";
 import {isProjectMember} from "@/lib/testing/entities";
 import {
@@ -50,6 +52,36 @@ async function loadRequirement(id: string) {
   return row ?? null;
 }
 
+/** 拉取需求关联的原型（轻量 metadata，不含 source） */
+async function loadLinkedPrototypes(
+  requirementId: string,
+): Promise<
+  {
+    id: string;
+    title: string;
+    framework: string;
+    status: string;
+    version: number;
+    previewToken: string;
+  }[]
+> {
+  return db
+    .select({
+      id: prototypes.id,
+      title: prototypes.title,
+      framework: prototypes.framework,
+      status: prototypes.status,
+      version: prototypes.version,
+      previewToken: prototypes.previewToken,
+    })
+    .from(requirementPrototypes)
+    .innerJoin(
+      prototypes,
+      eq(requirementPrototypes.prototypeId, prototypes.id),
+    )
+    .where(eq(requirementPrototypes.requirementId, requirementId));
+}
+
 async function loadHistory(requirementId: string) {
   return db
     .select({
@@ -76,8 +108,11 @@ export async function GET(
   if (!row) {
     return NextResponse.json({error: "not found"}, {status: 404});
   }
-  const history = await loadHistory(id);
-  return NextResponse.json({...row, history});
+  const [history, linkedPrototypes] = await Promise.all([
+    loadHistory(id),
+    loadLinkedPrototypes(id),
+  ]);
+  return NextResponse.json({...row, history, linkedPrototypes});
 }
 
 // PATCH /api/requirements/[id]
@@ -193,7 +228,7 @@ export async function PATCH(
     }
   }
 
-  if (Object.keys(updates).length === 0) {
+  if (Object.keys(updates).length === 0 && body.prototypeIds === undefined) {
     return NextResponse.json(
       {error: "no updatable fields provided"},
       {status: 400},
@@ -212,15 +247,69 @@ export async function PATCH(
     }
   }
 
+  // 处理原型关联（独立于 requirements 表字段，单独走中间表）
+  let prototypeIdsChanged = false;
+  let nextPrototypeIds: string[] | null = null;
+  if (body.prototypeIds !== undefined) {
+    if (!Array.isArray(body.prototypeIds)) {
+      return NextResponse.json(
+        {error: "prototypeIds must be an array"},
+        {status: 400},
+      );
+    }
+    const filtered = (body.prototypeIds as unknown[]).filter(
+      (x): x is string => typeof x === "string" && x.length > 0,
+    );
+    // 防越权：必须属于同一项目
+    const valid =
+      filtered.length > 0
+        ? await db
+            .select({id: prototypes.id})
+            .from(prototypes)
+            .where(
+              and(
+                inArray(prototypes.id, filtered),
+                eq(prototypes.projectId, existing.projectId),
+              ),
+            )
+        : [];
+    const validSet = new Set(valid.map((r) => r.id));
+    nextPrototypeIds = filtered.filter((pid) => validSet.has(pid));
+    prototypeIdsChanged = true;
+    changes.prototypeIds = {from: null, to: nextPrototypeIds};
+  }
+
   if (Object.keys(changes).length === 0) {
     const row = await loadRequirement(id);
-    const history = await loadHistory(id);
-    return NextResponse.json({...row, history});
+    const [history, linkedPrototypes] = await Promise.all([
+      loadHistory(id),
+      loadLinkedPrototypes(id),
+    ]);
+    return NextResponse.json({...row, history, linkedPrototypes});
   }
 
   await db.transaction(async (tx) => {
-    updates.updatedAt = new Date();
-    await tx.update(requirements).set(updates).where(eq(requirements.id, id));
+    if (Object.keys(updates).length > 0) {
+      updates.updatedAt = new Date();
+      await tx
+        .update(requirements)
+        .set(updates)
+        .where(eq(requirements.id, id));
+    }
+    if (prototypeIdsChanged) {
+      // 替换策略：先删后插（diff 复杂度高于直接重写，且数据量小）
+      await tx
+        .delete(requirementPrototypes)
+        .where(eq(requirementPrototypes.requirementId, id));
+      if (nextPrototypeIds && nextPrototypeIds.length > 0) {
+        await tx.insert(requirementPrototypes).values(
+          nextPrototypeIds.map((pid) => ({
+            requirementId: id,
+            prototypeId: pid,
+          })),
+        );
+      }
+    }
     await tx.insert(requirementHistory).values({
       requirementId: id,
       actorId,
@@ -230,8 +319,11 @@ export async function PATCH(
   });
 
   const row = await loadRequirement(id);
-  const history = await loadHistory(id);
-  return NextResponse.json({...row, history});
+  const [history, linkedPrototypes] = await Promise.all([
+    loadHistory(id),
+    loadLinkedPrototypes(id),
+  ]);
+  return NextResponse.json({...row, history, linkedPrototypes});
 }
 
 // DELETE /api/requirements/[id]

@@ -20,6 +20,7 @@ import {
 import {cn} from "@/lib/utils";
 import {MarkdownRenderer} from "@/components/chat/markdown-renderer";
 import {PrototypeEditorDrawer} from "@/components/prototype/prototype-editor-drawer";
+import {EditableText} from "@/components/ui/editable-text";
 
 interface AgentSummary {
   id: string;
@@ -156,6 +157,19 @@ export default function ChatSessionPage() {
       .then((rows: PrototypeMeta[]) => setPrototypes(rows))
       .catch(() => setPrototypes([]));
   }, [sessionId]);
+
+  // 局部更新原型某字段（编辑后），避免触发整列轮询
+  const patchPrototype = useCallback(
+    (
+      id: string,
+      patch: Partial<Pick<PrototypeMeta, "title" | "description">>,
+    ) => {
+      setPrototypes((prev) =>
+        prev.map((p) => (p.id === id ? {...p, ...patch} : p)),
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
     // 拉取可用 skill 与 agent 列表
@@ -782,6 +796,7 @@ export default function ChatSessionPage() {
                 key={p.id}
                 proto={p}
                 onEdit={() => setEditingProto(p)}
+                onPatch={(patch) => patchPrototype(p.id, patch)}
               />
             ))}
           </div>
@@ -807,17 +822,41 @@ export default function ChatSessionPage() {
 function PrototypeCard({
   proto,
   onEdit,
+  onPatch,
 }: {
   proto: PrototypeMeta;
   onEdit: () => void;
+  onPatch: (
+    patch: Partial<Pick<PrototypeMeta, "title" | "description">>,
+  ) => void;
 }) {
   const previewUrl = `/preview/${proto.id}?token=${proto.previewToken}`;
   const ready = proto.status === "ready";
+  const isBusy = proto.status === "pending" || proto.status === "generating";
+
+  async function saveField(field: "title" | "description", next: string) {
+    const res = await fetch(`/api/prototypes/${proto.id}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({[field]: next}),
+    });
+    if (!res.ok) throw new Error("保存失败");
+    onPatch({[field]: next});
+  }
+
   return (
     <div className="w-56 shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
       <div className="flex items-start justify-between gap-1">
-        <div className="truncate text-[12px] font-medium text-slate-800">
-          {proto.title}
+        <div className="min-w-0 flex-1">
+          <EditableText
+            value={proto.title}
+            onSave={(next) => saveField("title", next)}
+            multiline={false}
+            maxLength={200}
+            displayClassName="truncate text-[12px] font-medium text-slate-800"
+            inputClassName="w-full rounded border border-blue-300 px-1.5 py-0.5 text-[12px] font-medium text-slate-800 outline-none focus:border-blue-600"
+            disabled={isBusy}
+          />
         </div>
         <span
           className={cn(
@@ -831,6 +870,11 @@ function PrototypeCard({
           {proto.status}
         </span>
       </div>
+      {proto.description && (
+        <div className="mt-0.5 line-clamp-2 text-[10px] text-slate-500">
+          {proto.description}
+        </div>
+      )}
       {proto.error && (
         <div className="mt-1 line-clamp-2 text-[10px] text-rose-600">
           {proto.error}

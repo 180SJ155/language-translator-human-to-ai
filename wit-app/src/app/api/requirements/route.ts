@@ -5,6 +5,8 @@ import {db} from "@/lib/db";
 import {
   requirements,
   requirementHistory,
+  requirementPrototypes,
+  prototypes,
   outputs,
   tasks,
   userProjects,
@@ -178,6 +180,34 @@ export async function POST(request: Request) {
     ownerId = body.ownerId;
   }
 
+  // 校验 prototypeIds（可选，必须属于同一项目且非空数组）
+  let prototypeIds: string[] = [];
+  if (body.prototypeIds !== undefined && body.prototypeIds !== null) {
+    if (!Array.isArray(body.prototypeIds)) {
+      return NextResponse.json(
+        {error: "prototypeIds must be an array of strings"},
+        {status: 400},
+      );
+    }
+    const filtered: string[] = (body.prototypeIds as unknown[]).filter(
+      (id): id is string => typeof id === "string" && id.length > 0,
+    );
+    if (filtered.length > 0) {
+      // 防越权：所有原型必须属于当前项目
+      const valid = await db
+        .select({id: prototypes.id})
+        .from(prototypes)
+        .where(
+          and(
+            inArray(prototypes.id, filtered),
+            eq(prototypes.projectId, projectId as string),
+          ),
+        );
+      const validSet = new Set(valid.map((r) => r.id));
+      prototypeIds = filtered.filter((id) => validSet.has(id));
+    }
+  }
+
   const created = await insertWithGeneratedReqNo(async (reqNo) => {
     const [row] = await db
       .insert(requirements)
@@ -199,6 +229,16 @@ export async function POST(request: Request) {
     return row;
   });
 
+  // 写入需求 ↔ 原型 关联（多对多）
+  if (prototypeIds.length > 0) {
+    await db.insert(requirementPrototypes).values(
+      prototypeIds.map((pid) => ({
+        requirementId: created.id,
+        prototypeId: pid,
+      })),
+    );
+  }
+
   await db.insert(requirementHistory).values({
     requirementId: created.id,
     actorId,
@@ -206,5 +246,5 @@ export async function POST(request: Request) {
     changes: {reqNo: {from: null, to: created.reqNo}},
   });
 
-  return NextResponse.json(created, {status: 201});
+  return NextResponse.json({...created, prototypeIds}, {status: 201});
 }

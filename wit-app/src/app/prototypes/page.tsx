@@ -12,6 +12,7 @@ import {
   Clock,
   LayoutTemplate,
 } from "lucide-react";
+import {EditableText} from "@/components/ui/editable-text";
 
 interface Prototype {
   id: string;
@@ -67,6 +68,16 @@ export default function PrototypesPage() {
     setList((prev) => prev.filter((x) => x.id !== p.id));
   }
 
+  // 局部更新单张卡片的 title/description（避免重拉全表）
+  const patchPrototype = useCallback(
+    (id: string, patch: Partial<Pick<Prototype, "title" | "description">>) => {
+      setList((prev) =>
+        prev.map((p) => (p.id === id ? {...p, ...patch} : p)),
+      );
+    },
+    [],
+  );
+
   return (
     <div className="mx-auto max-w-6xl px-6 py-6">
       <div className="mb-5">
@@ -95,6 +106,7 @@ export default function PrototypesPage() {
               proto={p}
               onRegenerate={() => regenerate(p)}
               onDelete={() => remove(p)}
+              onPatch={(patch) => patchPrototype(p.id, patch)}
             />
           ))}
         </div>
@@ -107,24 +119,53 @@ function PrototypeCard({
   proto,
   onRegenerate,
   onDelete,
+  onPatch,
 }: {
   proto: Prototype;
   onRegenerate: () => void;
   onDelete: () => void;
+  onPatch: (
+    patch: Partial<Pick<Prototype, "title" | "description">>,
+  ) => void;
 }) {
   const previewUrl = `/preview/${proto.id}?token=${proto.previewToken}`;
+  const isBusy = proto.status === "pending" || proto.status === "generating";
+
+  async function saveField(field: "title" | "description", next: string) {
+    const res = await fetch(`/api/prototypes/${proto.id}`, {
+      method: "PATCH",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({[field]: next}),
+    });
+    if (!res.ok) throw new Error("保存失败");
+    onPatch({[field]: next});
+  }
+
   return (
     <div className="group flex flex-col rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-semibold text-slate-800">
-            {proto.title}
+          <EditableText
+            value={proto.title}
+            multiline={false}
+            maxLength={200}
+            onSave={(next) => saveField("title", next)}
+            displayClassName="truncate text-[14px] font-semibold text-slate-800"
+            inputClassName="w-full rounded-md border border-blue-300 px-2 py-1 text-[14px] font-semibold text-slate-800 outline-none focus:border-blue-600"
+            disabled={isBusy}
+          />
+          <div className="mt-1">
+            <EditableText
+              value={proto.description ?? ""}
+              multiline
+              maxLength={1000}
+              onSave={(next) => saveField("description", next)}
+              displayClassName="line-clamp-2 text-[12px] text-slate-500 whitespace-pre-wrap break-words"
+              inputClassName="w-full resize-y rounded-md border border-blue-300 px-2 py-1.5 text-[12px] leading-relaxed text-slate-700 outline-none focus:border-blue-600"
+              emptyPlaceholder="点击添加描述..."
+              disabled={isBusy}
+            />
           </div>
-          {proto.description && (
-            <div className="mt-0.5 line-clamp-2 text-[12px] text-slate-500">
-              {proto.description}
-            </div>
-          )}
         </div>
         <StatusBadge status={proto.status} />
       </div>

@@ -6,6 +6,7 @@ import { spawnClaude, ClaudeError } from "../claude/runner.js";
 import { detectHarness } from "../harness/probe.js";
 import { runVerification, summarizeVerification } from "../harness/verify.js";
 import { ensureDependencies } from "../harness/install.js";
+import { preparePrototypes, type FetchedPrototype } from "../prototype-fetcher.js";
 import { LoopController } from "./budget.js";
 import { selectAgent } from "./agent-select.js";
 import {
@@ -78,6 +79,23 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
     phase = "branch-setup";
     await gitManager.checkoutNewBranch(targetDir, branchName);
 
+    // Step 1.5: 拉关联原型 source 到 workDir/.wit/prototypes/（Planner 前完成）
+    // 用户的需求：原型作为"附件"挂在任务上，AI 只看标题（节省 token），
+    // 需要看完整 source 时通过 `cat .wit/prototypes/{id}.html` 按需读取。
+    phase = "fetch-prototypes";
+    const prototypeRefs = task.prototypeIds && task.prototypeIds.length > 0
+      ? task.prototypeIds
+      : (task.prototypes ?? []).map((p) => p.id);
+    const fetchedPrototypes: FetchedPrototype[] = await preparePrototypes(
+      prototypeRefs,
+      targetDir,
+    );
+    if (fetchedPrototypes.length > 0) {
+      console.log(
+        `[agent-loop] 关联原型 ${fetchedPrototypes.length} 个已就位: ${fetchedPrototypes.map((p) => `${p.title} v${p.version}`).join(", ")}`,
+      );
+    }
+
     // Step 2: 探测验证 Harness（确定性脚手架）
     phase = "probe";
     const harness: VerificationHarness = config.harness.enabled
@@ -106,7 +124,7 @@ export async function runAgentLoop(task: WitTask): Promise<ExecutionResult> {
     await db.updateJobStatus(job.id, "planning");
     const planRaw = await spawnClaude(
       "planner",
-      buildPlannerPrompt(task, harness),
+      buildPlannerPrompt(task, harness, fetchedPrototypes),
       targetDir,
       { jobId: job.id, taskId: task.id, iteration: 0 },
     );

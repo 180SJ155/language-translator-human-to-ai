@@ -20,10 +20,12 @@ import {
   VisualEditor,
   type ElementInfo,
 } from "@/lib/prototype/visual-editor";
+import {EditableText} from "@/components/ui/editable-text";
 
 interface PrototypeRow {
   id: string;
   title: string;
+  description: string | null;
   framework: string;
   source: string;
   status: "pending" | "generating" | "ready" | "error";
@@ -73,6 +75,7 @@ export function PrototypeEditorDrawer({
   const [proto, setProto] = useState<PrototypeRow>({
     id: prototypeId,
     title: initialTitle,
+    description: null,
     framework: initialFramework,
     source: "",
     status: initialStatus,
@@ -299,15 +302,43 @@ export function PrototypeEditorDrawer({
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30">
       <div className="flex h-full w-full max-w-[min(70vw,1100px)] flex-col bg-white shadow-2xl">
-        {/* Header */}
-        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-100 px-4">
+        {/* Header — min-h 自适应：编辑 title/description 时会撑高，避免按钮被挤出视口 */}
+        <div className="flex min-h-14 shrink-0 items-center gap-3 border-b border-slate-100 px-4 py-2.5">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[14px] font-semibold text-slate-800">
-              {proto.title}
-            </div>
-            <div className="font-mono text-[10px] text-slate-400">
-              {prototypeId.slice(0, 8)}…
-            </div>
+            <EditableText
+              value={proto.title}
+              onSave={async (next) => {
+                const res = await fetch(`/api/prototypes/${prototypeId}`, {
+                  method: "PATCH",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({title: next}),
+                });
+                if (!res.ok) throw new Error("保存失败");
+                setProto((p) => ({...p, title: next}));
+                onVersionChange?.();
+              }}
+              multiline={false}
+              maxLength={200}
+              displayClassName="truncate text-[14px] font-semibold text-slate-800"
+              inputClassName="w-full rounded border border-blue-300 px-2 py-0.5 text-[14px] font-semibold text-slate-800 outline-none focus:border-blue-600"
+            />
+            <EditableText
+              value={proto.description ?? ""}
+              onSave={async (next) => {
+                const res = await fetch(`/api/prototypes/${prototypeId}`, {
+                  method: "PATCH",
+                  headers: {"Content-Type": "application/json"},
+                  body: JSON.stringify({description: next}),
+                });
+                if (!res.ok) throw new Error("保存失败");
+                setProto((p) => ({...p, description: next}));
+              }}
+              multiline
+              maxLength={1000}
+              emptyPlaceholder="点击添加描述..."
+              displayClassName="truncate text-[11px] text-slate-500"
+              inputClassName="mt-0.5 w-full resize-y rounded border border-blue-300 px-2 py-1 text-[11px] text-slate-700 outline-none focus:border-blue-600"
+            />
           </div>
           <StatusBadge status={proto.status} />
           <span className="rounded bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-500">

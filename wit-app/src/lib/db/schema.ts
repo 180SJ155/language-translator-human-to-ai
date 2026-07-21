@@ -535,6 +535,31 @@ export const prototypeVersions = pgTable(
   ],
 );
 
+// 需求 ↔ 原型 多对多关联（P6）
+// 一条需求可挂多个原型作为视觉/交互参考；一个原型也可被多条需求复用。
+// 不塞 prompt：scheduler 拉任务时把 prototypeIds 下发，本地 agent 自己 fetch source 文件。
+export const requirementPrototypes = pgTable(
+  "requirement_prototypes",
+  {
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    prototypeId: uuid("prototype_id")
+      .notNull()
+      .references(() => prototypes.id, {onDelete: "cascade"}),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("requirement_prototypes_req_proto_uq").on(
+      table.requirementId,
+      table.prototypeId,
+    ),
+    index("requirement_prototypes_proto_idx").on(table.prototypeId),
+  ],
+);
+
 export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
   "code_pattern",
   "business_rule",

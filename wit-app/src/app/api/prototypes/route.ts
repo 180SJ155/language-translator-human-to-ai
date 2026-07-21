@@ -11,6 +11,7 @@ import {prototypeQueue} from "@/lib/queue/prototype-queue";
  * GET /api/prototypes
  *   ?projectId=...   按项目过滤（"null" = 全局）
  *   ?sessionId=...   按会话过滤
+ *   ?readyOnly=1     仅返回 status='ready'（给需求关联选择器用）
  *   ?limit=50        默认 50
  */
 export async function GET(request: Request) {
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
   const {searchParams} = new URL(request.url);
   const projectId = searchParams.get("projectId");
   const sessionId = searchParams.get("sessionId");
+  const readyOnly = searchParams.get("readyOnly") === "1";
   const limit = Math.min(200, Number(searchParams.get("limit") || 50));
 
   const conditions = [
@@ -34,6 +36,9 @@ export async function GET(request: Request) {
   }
   if (sessionId) {
     conditions.push(eq(prototypes.sessionId, sessionId));
+  }
+  if (readyOnly) {
+    conditions.push(eq(prototypes.status, "ready"));
   }
 
   const list = await db

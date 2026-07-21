@@ -14,6 +14,16 @@ export interface AcceptanceCriterion {
   done: boolean;
 }
 
+/** 关联原型 metadata（不含 source）。scheduler 拉到后用 prototypeId 调 GET /api/scheduler/prototypes/[id] 取 source 写到本地。 */
+export interface WitPrototypeRef {
+  id: string;
+  title: string;
+  framework: string;
+  version: number;
+  status: string;
+  previewToken: string;
+}
+
 export interface WitTask {
   id: string;
   title: string;
@@ -24,6 +34,10 @@ export interface WitTask {
   /** 验收标准 — Loop 的目标（WIT 未下发时按 cursorInstruction 执行） */
   acceptanceCriteria?: AcceptanceCriterion[] | null;
   project?: WitProject;
+  /** 关联原型 ID 列表（由 WIT 在 task.metadata.prototypeIds 下发） */
+  prototypeIds?: string[];
+  /** 关联原型 metadata（同 prototypeIds，但带 title/version 等显示信息） */
+  prototypes?: WitPrototypeRef[];
 }
 
 /** @deprecated Use WitTask instead — kept for backward compatibility */

@@ -1,6 +1,11 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {outputs, requirements, tasks as tasksTable} from "@/lib/db/schema";
+import {
+  outputs,
+  requirements,
+  requirementPrototypes,
+  tasks as tasksTable,
+} from "@/lib/db/schema";
 import {eq, desc} from "drizzle-orm";
 
 // POST /api/requirements/[id]/kanban — generate task cards from compiled instructions
@@ -64,6 +69,13 @@ export async function POST(
     );
   }
 
+  // 拉需求的关联原型 ID（写入每个 task.metadata，scheduler pending 下发用）
+  const linkedProtoRows = await db
+    .select({prototypeId: requirementPrototypes.prototypeId})
+    .from(requirementPrototypes)
+    .where(eq(requirementPrototypes.requirementId, id));
+  const prototypeIds = linkedProtoRows.map((r) => r.prototypeId);
+
   // Create task records in DB
   const insertedTasks = [];
   for (let i = 0; i < compiledTasks.length; i++) {
@@ -89,6 +101,7 @@ export async function POST(
         recommendedAssigneeId: t.recommendedAssigneeId || null,
         recommendationReason: t.recommendationReason || null,
         orderIndex: i,
+        metadata: prototypeIds.length > 0 ? {prototypeIds} : {},
       })
       .returning();
     insertedTasks.push(row);

@@ -14,9 +14,18 @@ import type {
  * 任务相关的上下文数据。
  */
 
+export interface PrototypeRef {
+  id: string;
+  title: string;
+  version: number;
+  framework: string;
+  filePath: string;
+}
+
 export function buildPlannerPrompt(
   task: WitTask,
   harness: VerificationHarness,
+  prototypes: PrototypeRef[] = [],
 ): string {
   const parts = [`# 任务: ${task.title}\n`];
 
@@ -30,6 +39,19 @@ export function buildPlannerPrompt(
   if (acceptance) {
     parts.push("## 验收标准（必须全部满足，转化为可验证的 acceptance 项）\n");
     parts.push(acceptance);
+    parts.push("");
+  }
+
+  if (prototypes.length > 0) {
+    parts.push("## 参考原型（已下载到工作目录，按需 `cat` 阅读）\n");
+    parts.push(
+      "下列原型已挂在任务上作为参考资料。本节只列出标题/路径以节省 token；需要看具体实现时用 `cat <filePath>` 读取，不要把源码塞进回复。",
+    );
+    parts.push(
+      prototypes
+        .map((p) => `- ${p.title} (v${p.version}, ${p.framework}) → \`${p.filePath}\``)
+        .join("\n"),
+    );
     parts.push("");
   }
 
