@@ -183,6 +183,13 @@
       "when": 1781301600000,
       "tag": "0025_ai_kpi_daily",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1781301700000,
+      "tag": "0026_seed_metadata",
+      "breakpoints": true
     }
   ]
 }

@@ -169,6 +169,8 @@ export const requirements = pgTable("requirements", {
   updatedAt: timestamp("updated_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
+  // 脚本化数据导入用：metadata.seed = 'import-script-v1' 等
+  metadata: jsonb("metadata").default({}).notNull(),
 });
 
 // 需求变更历史：记录 PM 元数据/状态等字段的每次修改，供审计追溯
@@ -234,6 +236,7 @@ export const outputs = pgTable("outputs", {
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
+  metadata: jsonb("metadata").default({}).notNull(),
 });
 
 export const tasks = pgTable("tasks", {
@@ -273,6 +276,7 @@ export const tasks = pgTable("tasks", {
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
+  metadata: jsonb("metadata").default({}).notNull(),
 });
 
 // 项目仓库分析缓存
