@@ -111,14 +111,6 @@ wit-app 已经做了一半（`specify` / `plan` / `tasks` / `clarify` / `impleme
 
 ### 4.1 新增表（4 张）
 
-### 4.1 新增表（5 张，v2 已纳入 C1-C5 修订）
-
-> 所有新表统一约定：
-> - **C1** 冗余 `project_id`，便于项目级 RLS / 查询 / 分区
-> - **C2** 加 `deleted_at`，统一走软删除
-> - **C4** 可编辑表加 `version`，乐观锁
-> - 字段类型对齐 wit-app 现有 pgEnum 风格（不再用裸 `text` 承载枚举）
-
 #### 4.1.1 `spec_items` — 结构化规格条目
 
 把 BDD 确认单 + clarify 答复解析成可机器校验的条目。每条 spec_item 是一个原子化的验收点。
@@ -126,7 +118,6 @@ wit-app 已经做了一半（`specify` / `plan` / `tasks` / `clarify` / `impleme
 ```sql
 CREATE TABLE spec_items (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id      uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,   -- C1
   requirement_id  uuid NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
   kind            text NOT NULL,  -- functional | non_functional | constraint | scenario
   code            text NOT NULL,  -- 业务编号 SI-001, 同 requirement 内唯一
@@ -137,15 +128,11 @@ CREATE TABLE spec_items (
   source_ref      text,            -- 来自哪次 clarify/conversation
   status          text NOT NULL DEFAULT 'active',  -- active | superseded | dropped
   supersedes_id   uuid REFERENCES spec_items(id) ON DELETE SET NULL,  -- 版本演进链
-  version         integer NOT NULL DEFAULT 1,   -- C4 乐观锁
   created_at      timestamptz NOT NULL DEFAULT now(),
-  updated_at      timestamptz NOT NULL DEFAULT now(),
-  deleted_at      timestamptz                       -- C2 软删除
+  updated_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_spec_items_project ON spec_items(project_id);                    -- C1
 CREATE INDEX idx_spec_items_requirement ON spec_items(requirement_id);
-CREATE UNIQUE INDEX uq_spec_items_req_code ON spec_items(requirement_id, code)
-  WHERE deleted_at IS NULL;                                                       -- C2 部分唯一索引
+CREATE UNIQUE INDEX uq_spec_items_req_code ON spec_items(requirement_id, code);
 ```
 
 #### 4.1.2 `spec_snapshots` — 规格快照（用于 converge）
@@ -155,7 +142,6 @@ CREATE UNIQUE INDEX uq_spec_items_req_code ON spec_items(requirement_id, code)
 ```sql
 CREATE TABLE spec_snapshots (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id      uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,   -- C1
   requirement_id  uuid NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
   version         integer NOT NULL,  -- 从 1 递增
   trigger         text NOT NULL,     -- compile | manual | converge
@@ -164,25 +150,18 @@ CREATE TABLE spec_snapshots (
   bdd_summary     text,              -- 冻结的 BDD 确认单
   machine_report  jsonb,             -- 当时机器校验报告
   ai_report       jsonb,             -- 当时 AI 校验报告
-  created_at      timestamptz NOT NULL DEFAULT now(),
-  deleted_at      timestamptz                       -- C2：快照极少删除，但保留合规兜底
+  created_at      timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX idx_spec_snapshots_project ON spec_snapshots(project_id);              -- C1
-CREATE INDEX idx_spec_snapshots_req ON spec_snapshots(requirement_id, version)
-  WHERE deleted_at IS NULL;
--- 注意：spec_snapshots 永久保留（数据保留策略 §17.4），deleted_at 仅供合规兜底使用
+CREATE INDEX idx_spec_snapshots_req ON spec_snapshots(requirement_id, version);
 ```
 
 #### 4.1.3 `spec_links` — 可追溯矩阵
 
 多对多关联，把 spec_item × task × test_case × defect 串起来。机器校验和 converge 的查询基础。
 
-> **M1 容量规划**：本表按 `project_id` 做 PostgreSQL 声明式分区（PARTITION BY LIST），单项目预估 60 万行/年。Defect 关闭 + 6 个月后归档到 `spec_links_archive`。
-
 ```sql
--- 分区主表
 CREATE TABLE spec_links (
-  id              uuid NOT NULL DEFAULT gen_random_uuid(),
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id      uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   requirement_id  uuid NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
   spec_item_id    uuid REFERENCES spec_items(id) ON DELETE CASCADE,
@@ -191,26 +170,14 @@ CREATE TABLE spec_links (
   defect_id       uuid REFERENCES defects(id) ON DELETE CASCADE,
   link_type       text NOT NULL,  -- implements | verifies | discovers | drifts_from
   evidence        text,           -- 为什么建立这条 link（AI 填，人工可改）
-  confidence      numeric(3,2) DEFAULT 1.00,   -- AI 建链的置信度，<0.7 不自动建
   created_by      text NOT NULL DEFAULT 'ai',  -- ai | human
-  version         integer NOT NULL DEFAULT 1,  -- C4 乐观锁（允许人工编辑）
-  created_at      timestamptz NOT NULL DEFAULT now(),
-  updated_at      timestamptz NOT NULL DEFAULT now(),
-  deleted_at      timestamptz,
-  PRIMARY KEY (id, project_id)                   -- 分区键必须在 PK 中
-) PARTITION BY LIST (project_id);
-
--- 每个项目一个分区（项目创建时由 trigger 自动建）
--- CREATE TABLE spec_links_p_<uuid> PARTITION OF spec_links FOR VALUES IN ('<uuid>');
-
-CREATE INDEX idx_spec_links_project_type ON spec_links(project_id, link_type);
-CREATE INDEX idx_spec_links_spec_item ON spec_links(spec_item_id) WHERE deleted_at IS NULL;
-CREATE INDEX idx_spec_links_task ON spec_links(task_id) WHERE deleted_at IS NULL;
-CREATE INDEX idx_spec_links_test_case ON spec_links(test_case_id) WHERE deleted_at IS NULL;
-CREATE INDEX idx_spec_links_defect ON spec_links(defect_id) WHERE deleted_at IS NULL;
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_spec_links_project ON spec_links(project_id);
+CREATE INDEX idx_spec_links_spec_item ON spec_links(spec_item_id);
+CREATE INDEX idx_spec_links_task ON spec_links(task_id);
+CREATE INDEX idx_spec_links_test_case ON spec_links(test_case_id);
 ```
-
-> **分区管理**：在 `projects` 表的 INSERT trigger 中自动创建对应分区；项目归档时 detach 分区并迁移到 `spec_links_archive`。
 
 #### 4.1.4 `consistency_runs` — 一致性校验历史
 
@@ -219,7 +186,6 @@ CREATE INDEX idx_spec_links_defect ON spec_links(defect_id) WHERE deleted_at IS 
 ```sql
 CREATE TABLE consistency_runs (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id      uuid NOT NULL REFERENCES projects(id) ON DELETE CASCADE,   -- C1
   requirement_id  uuid NOT NULL REFERENCES requirements(id) ON DELETE CASCADE,
   output_id       uuid REFERENCES outputs(id) ON DELETE CASCADE,
   snapshot_id     uuid REFERENCES spec_snapshots(id) ON DELETE SET NULL,
@@ -230,74 +196,20 @@ CREATE TABLE consistency_runs (
   fix_hints       jsonb,  -- 注入给下次重试的修复提示
   status          text NOT NULL DEFAULT 'running',  -- running | passed | warned | failed | aborted
   duration_ms     integer,
-  -- M5 成本追踪
-  tokens_in       integer NOT NULL DEFAULT 0,
-  tokens_out      integer NOT NULL DEFAULT 0,
-  cost_cny        numeric(10,4) NOT NULL DEFAULT 0,
-  model_name      text,
-  trace_id        text,   -- M2 tracing 串联（OpenTelemetry traceId）
-  idempotency_key text,   -- M6 幂等键
   error           text,
   created_at      timestamptz NOT NULL DEFAULT now(),
-  completed_at    timestamptz,
-  deleted_at      timestamptz   -- C2
+  completed_at    timestamptz
 );
-CREATE INDEX idx_consistency_runs_project ON consistency_runs(project_id, created_at);   -- C1
-CREATE INDEX idx_consistency_runs_req ON consistency_runs(requirement_id, created_at)
-  WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX uq_consistency_runs_idem
-  ON consistency_runs(idempotancy_key)
-  WHERE idempotancy_key IS NOT NULL AND deleted_at IS NULL;   -- M6 幂等
--- 保留期：90 天（§17.4），老的转冷存储或删除
+CREATE INDEX idx_consistency_runs_req ON consistency_runs(requirement_id, created_at);
 ```
-
-#### 4.1.5 `audit_logs` — 审计日志（C3 合规必备）
-
-记录 spec_items / spec_links / spec_snapshots / test_cases 等关键实体的所有人工与 AI 变更。
-
-```sql
-CREATE TABLE audit_logs (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id    uuid REFERENCES projects(id) ON DELETE CASCADE,
-  actor_id      uuid REFERENCES users(id) ON DELETE SET NULL,   -- 可空（系统操作）
-  actor_type    text NOT NULL DEFAULT 'user',   -- user | system | ai
-  entity_type   text NOT NULL,   -- spec_item | spec_link | spec_snapshot | test_case | task | defect | ...
-  entity_id     uuid NOT NULL,
-  action        text NOT NULL,   -- create | update | delete | restore | approve | reject
-  before        jsonb,           -- 变更前快照
-  after         jsonb,           -- 变更后快照
-  ip            text,
-  user_agent    text,
-  request_id    text,            -- 链路追踪
-  created_at    timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_audit_logs_project_entity
-  ON audit_logs(project_id, entity_type, entity_id, created_at DESC);
-CREATE INDEX idx_audit_logs_actor ON audit_logs(actor_id, created_at DESC);
-CREATE INDEX idx_audit_logs_created ON audit_logs(created_at DESC);
--- 保留期：1 年（合规要求），可配置
-```
-
-> **写入策略**：通过统一的 `logAudit(ctx, action, before, after)` 工具在 API 层埋点。**异步写入**（Redis 队列 + 单独 worker）避免阻塞主事务；写入失败仅记 warning，不回滚业务。
 
 ### 4.2 已有表的变更
 
 | 表 | 变更 | 原因 |
 |---|---|---|
-| `tasks` | **保留** `testCases` jsonb 字段但标记 `@deprecated`；新增 `spec_item_ids uuid[]` 列；新增 `version` 乐观锁 | 让 task 直接挂 spec_item，迁移期内 jsonb 兜底 |
-| `test_cases` | 新增 `source text`（`ai_drafted` / `human` / `imported`）+ `last_run_status` 缓存 + `version` | 区分 AI draft 与人工用例 |
-| `outputs` | 保留 `cursorInstructions` 内嵌的 `consistencyReport`，但**新增** `latest_consistency_run_id` 外键 + `metadata.specKitV2Enabled` | 向后兼容；新代码走 consistency_runs；M3 feature flag |
-| `projects` | 新增 `metadata.specKitV2Enabled boolean` + `metadata.llmBudgetCnyMonth int` | M3 灰度开关 + M5 预算上限 |
-| `users` | 新增 `metadata.roles jsonb`（项目级角色映射） | C5 RBAC |
-
-### 4.3 数据迁移策略
-
-**不写一次性脚本**，用渐进迁移：
-
-1. **Phase A-C 期间**：`tasks.testCases` jsonb 与 `test_cases` 表双写（AI 生成时同时写两处，**事务包裹**）
-2. **Phase D**：UI 默认读 `test_cases` 表，jsonb 仅作 fallback
-3. **Phase E 之后**：所有新代码只写 `test_cases`；老数据通过一次性回填脚本迁入（`metadata.migrated=true` 标记幂等）
-4. **历史 requirements 兼容**：Phase A 上线时已有 requirements 无 spec_items，compile 走 feature flag 降级为"仅 AI 校验"路径，不报错
+| `tasks` | **保留** `testCases` jsonb 字段但标记 `@deprecated`；新增 `spec_item_ids uuid[]` 列 | 让 task 直接挂 spec_item，迁移期内 jsonb 兜底 |
+| `test_cases` | 新增 `source text`（`ai_drafted` / `human` / `imported`）+ `last_run_status` 缓存 | 区分 AI draft 与人工用例 |
+| `outputs` | 保留 `cursorInstructions` 内嵌的 `consistencyReport`，但**新增** `latest_consistency_run_id` 外键 | 向后兼容；新代码走 consistency_runs |
 
 ### 4.3 数据迁移策略
 
@@ -671,521 +583,3 @@ interface DriftReport {
 - 不做 spec 文本的 git-like 版本树（只用递增 version + supersedes_id）
 - 不做跨需求的 spec 复用（每个需求独立 spec）
 - 不替换 `consistencyPrompt` 的底层模型（仍用 `getTextClient()`）
-
----
-
-## 15. 企业级评审反馈（第二轮）
-
-> 评审视角：假设 wit-app 要交付给 500+ 人研发组织使用，单项目 1000+ 需求、10000+ 任务规模，需满足审计/合规/可观测性/灰度发布等企业级要求。
-> 评审结论：**方向正确，但需补充 9 项关键设计 + 3 项工作量修正后方可启动实施**。
-
-### 15.1 总体评价
-
-| 维度 | 评分 | 说明 |
-|---|---|---|
-| 业务价值 | ✓ 良好 | 准确识别了三大孤岛问题，闭环设计合理 |
-| 技术可行性 | ✓ 良好 | 复用现有架构，无大技术风险 |
-| 数据模型 | ✗ **不合格** | 缺关键字段（project_id / 软删除 / 审计），无法支撑多租户与合规 |
-| 可观测性 | ✗ **不合格** | 无 metrics / tracing / alerting 设计 |
-| 运维与发布 | ✗ **不合格** | 无灰度 / 回滚 / feature flag |
-| 工作量估计 | ✗ **偏激进** | 8 人天缺测试/文档/灰度，实际需 13-15 人天 |
-
-### 15.2 Critical 问题（阻断实施，必须先修）
-
-#### C1 — `spec_items` / `spec_snapshots` / `consistency_runs` 缺 `project_id`
-
-**问题**：§4.1 三张新表只挂 `requirement_id`，未冗余 `project_id`。
-
-**对比**：[testCases 表](src/lib/db/schema.ts#L791-L835) 同时挂 `projectId + requirementId + taskId`，是项目内多租户隔离的标准做法。
-
-**影响**：
-- 项目级查询必须先 JOIN `requirements` 才能拿到 `project_id`，性能差
-- 后续若要加行级安全（RLS）或项目级权限控制，无法直接基于 `project_id` 落地
-- 与 wit-app 现有所有业务表的字段约定不一致
-
-**修复**：三张表都加 `project_id NOT NULL REFERENCES projects(id) ON DELETE CASCADE` + 索引。
-
-#### C2 — 全部新表缺软删除（`deleted_at`）
-
-**问题**：4 张新表都是物理删除。
-
-**对比**：wit-app 现有表如 `requirements/outputs/tasks` 物理删除，但 `testCases` 在企业实践中常要求软删除（审计、误删恢复、GDPR）。
-
-**影响**：
-- spec_item 被误删 → 所有 spec_link、历史 consistency_run 失去上下文
-- spec_snapshot 删除 → 无法回溯历史漂移
-- 合规审计无法满足"数据可恢复"要求
-
-**修复**：所有新表加 `deleted_at timestamptz`，删除走 `UPDATE ... SET deleted_at = now()`；查询统一加 `WHERE deleted_at IS NULL`。可通过 Drizzle 的 `$isDeleted()` 软删除扩展统一处理。
-
-#### C3 — 缺审计日志表 `audit_logs`
-
-**问题**：spec_items / spec_links / spec_snapshots 都允许人工编辑，但设计里没有任何"谁改了什么"的记录。
-
-**影响**：
-- 企业合规（SOC2 / ISO 27001 / 等保）强制要求审计关键数据变更
-- 出问题时无法追溯责任
-- 多人协作时改动冲突无法定位
-
-**修复**：新增 `audit_logs` 表：
-
-```sql
-CREATE TABLE audit_logs (
-  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  project_id    uuid REFERENCES projects(id) ON DELETE CASCADE,
-  actor_id      uuid REFERENCES users(id),
-  entity_type   text NOT NULL,  -- spec_item | spec_link | test_case | ...
-  entity_id     uuid NOT NULL,
-  action        text NOT NULL,  -- create | update | delete | restore
-  before        jsonb,
-  after         jsonb,
-  ip            text,
-  user_agent    text,
-  created_at    timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_audit_logs_project_entity ON audit_logs(project_id, entity_type, entity_id);
-CREATE INDEX idx_audit_logs_actor ON audit_logs(actor_id, created_at);
-```
-
-通过统一的 `logAudit()` 工具在 API 层埋点（不污染业务代码）。
-
-#### C4 — 缺并发控制（乐观锁）
-
-**问题**：多个 PM 同时编辑同一 spec_item 时，后写覆盖先写，无任何提示。
-
-**影响**：
-- 团队协作场景下数据丢失
-- spec_snapshot 与 spec_item 不一致
-
-**修复**：所有可编辑表加 `version integer NOT NULL DEFAULT 1`，UPDATE 时 `WHERE id = ? AND version = ?`，受影响行数 = 0 时返回 409 Conflict。
-
-#### C5 — 缺 RBAC 鉴权设计
-
-**问题**：设计里 6 个新端点（`/api/spec-items/*`、`/api/requirements/[id]/converge` 等）未提及权限控制。
-
-**影响**：
-- 任意登录用户可改任意项目的 spec
-- 离职员工凭旧 token 可继续操作
-- 跨部门项目互相可见
-
-**修复**：在 Phase A 增加 `requirePermission('spec:edit', projectId)` 中间件；角色矩阵：
-- `spec:read` — 项目所有成员
-- `spec:edit` — PM / Architect
-- `spec:approve` — 项目 owner
-- `converge:trigger` — QA Lead / PM
-
-### 15.3 Major 问题（影响生产质量，需在 Phase 内修）
-
-#### M1 — `spec_links` 表容量规划缺失
-
-**问题**：spec_links 是多对多矩阵，单项目 1000 需求 × 20 spec_items/req × 30 tasks/req = 60 万行/项目。10 个项目就是 600 万行，JOIN 查询会变慢。
-
-**修复**：
-- 按 `project_id` 做 PostgreSQL 声明式分区（PARTITION BY LIST (project_id)）
-- 加复合索引 `(project_id, link_type, entity_id)`
-- 设计数据保留策略：defect 关闭 + 6 个月后归档（移到 `spec_links_archive`）
-
-#### M2 — 可观测性设计为零
-
-**问题**：retry 链 + 机器校验 + AI 校验是关键链路，但设计里没有：
-- metrics（attempt 次数分布、AI 校验耗时 P99、机器校验规则触发率）
-- tracing（一次 compile 跨 3-5 个 AI 调用，需要 trace 串联）
-- alerting（AI 校验失败率 > 10% 应告警）
-
-**修复**：Phase A 加入 `src/lib/observability/metrics.ts`，定义 Prometheus 兼容计数器；Phase D 在重试链路埋 OpenTelemetry trace；Phase E 配置 Grafana 告警规则。
-
-#### M3 — 缺灰度发布 / Feature Flag
-
-**问题**：Phase B 上线后所有项目立刻启用 specItems 提取，若 prompt 有 bug 会影响所有 compile。
-
-**修复**：所有新逻辑走 `metadata.specKitV2Enabled` flag（项目级），先在 1-2 个试点项目启用，1-2 周后全量。Phase A 提供 `isSpecKitV2Enabled(projectId)` 工具函数。
-
-#### M4 — 缺回滚预案
-
-**问题**：每个 Phase 都说"独立可交付"，但没说**怎么回滚**。
-
-**修复**：每个 Phase 必须配套：
-- DB 迁移是否可逆（DROP 是否安全？已有数据怎么办？）
-- Feature flag 关闭后旧路径是否仍可用
-- 监控指标阈值（多少错误率触发自动回滚）
-
-#### M5 — 成本控制不足
-
-**问题**：retry 链最坏情况单次 compile 调 3 次 AI 校验 + 1 次 specItems 提取 + 1 次 testCase 生成 = 5 次 LLM 调用。日均 100 次 compile → 500 LLM 调用 → 1000+ RMB/天。
-
-**修复**：
-- `consistency_runs` 加 `tokens_in / tokens_out / cost_cny` 字段
-- 设项目级月度预算上限（如 500 RMB/月）
-- 超预算时降级为"仅机器校验"，跳过 AI 校验
-
-#### M6 — 缺 Idempotency Key 支持
-
-**问题**：AI 生成测试用例的 API，网络抖动重试时会生成两份。
-
-**修复**：所有"生成类"API 支持 `Idempotency-Key` HTTP 头，5 分钟内同 key 返回缓存结果（参考 Stripe）。
-
-#### M7 — 缺分页策略
-
-**问题**：`GET /api/spec-items?requirementId=...` 可能返回上百条，未限定分页。
-
-**修复**：所有列表 API 强制 `limit/offset`，默认 limit=50，最大 limit=200。
-
-### 15.4 Minor 问题（建议补充）
-
-#### m1 — 命名/类型不一致
-
-设计里 `spec_items.kind` / `spec_items.status` / `spec_links.link_type` 都用 `text`，但 wit-app 现有同类字段用 `pgEnum`（如 [testCaseTypeEnum](src/lib/db/schema.ts#L719)）。统一改为 pgEnum 更安全。
-
-#### m2 — 缺国际化
-
-错误消息全中文，但企业级产品通常需要 i18n。建议所有用户可见字符串走 `src/lib/i18n/messages.ts` 统一管理。
-
-#### m3 — 测试策略单薄
-
-只说"单元测试 80% + Playwright E2E"。企业级应补充：
-- **契约测试**：API schema 用 OpenAPI 描述 + 自动生成 mock
-- **性能压测**：spec_links 100 万行的 JOIN 性能基线
-- **故障注入**：故意让 LLM 调用失败，验证 retry 链
-- **Prompt 快照测试**：prompt 改动用 git diff 评审
-
-#### m4 — 缺数据保留策略
-
-未定义 spec_snapshots / consistency_runs 的保留期。建议：
-- consistency_runs：保留 90 天，老的转冷存储
-- spec_snapshots：永久（量小且关键）
-- audit_logs：保留 1 年（合规要求）
-
-#### m5 — 缺 OpenAPI / API 文档
-
-新增 6+ 个端点，应在 `docs/api/` 下维护 OpenAPI 规范，便于前端/第三方集成。
-
-#### m6 — 缺 Runbook
-
-新流程上线后，运维需要操作手册（如"consistency_runs 表满怎么办""AI 校验超时如何手动重试"）。
-
-### 15.5 修订后的工作量（13-15 人天）
-
-| Phase | 原估 | 修订 | 增量原因 |
-|---|---|---|---|
-| A 数据模型 + 机器校验 | 1.5d | **2.5d** | +project_id / +软删除 / +audit_logs / +RBAC / +metrics 基础设施 |
-| B specItems 提取 + 快照 | 1.5d | **2d** | +i18n / +prompt 测试 |
-| C 测试用例迁移 | 1d | **1.5d** | +双写事务边界 / +回填脚本幂等性 |
-| D AI 重试链 | 1d | **2d** | +tracing / +成本统计 / +idempotency |
-| E Converge | 1.5d | **2d** | +告警规则 / +灰度 |
-| F UI + 端到端 | 1.5d | **2.5d** | +契约测试 / +压测 / +runbook |
-| **合计** | **8d** | **12.5d** | +56% |
-| 灰度观察期（不阻塞） | — | +1w | 1-2 个项目灰度 |
-
-**建议**：按修订后的 12.5d 排期，两人并行可压到 7-8 个工作日。
-
-### 15.6 必须先修才能启动 Phase A 的 3 件事
-
-1. **数据模型修订**：把 C1（project_id）/ C2（软删除）/ C4（乐观锁）三个字段加到 §4 所有新表 DDL，并产出 `0029_spec_kit_core.sql`（v2）
-2. **RBAC 矩阵**：与产品/安全对齐 §15.3-C5 的角色定义
-3. **可观测性基线**：确定 metrics 后端（Prometheus? 内置 counters?）+ tracing 方案（OTel?），否则 Phase D 上线后无法定位 retry 链异常
-
-### 15.7 风险清单补充
-
-在 §12 风险清单基础上追加：
-
-| # | 风险 | 阶段 | 缓解 |
-|---|---|---|---|
-| R11 | spec_links 表爆炸导致 JOIN 慢 | Phase A+E | 按 project_id 分区 + 6 个月归档 |
-| R12 | LLM 成本失控 | Phase D | 项目级月度预算 + 超限降级 |
-| R13 | 多 PM 并发编辑覆盖 | Phase B | 乐观锁 + 409 Conflict |
-| R14 | Feature flag 关闭后历史数据失效 | 全部 | flag 仅控制新代码路径，旧路径至少保留 8 周 |
-| R15 | 审计日志写入失败导致业务回滚 | Phase A | audit_logs 写入异步，不阻塞主事务 |
-| R16 | LLM 供应商抖动导致 compile 大面积失败 | Phase D | retry 链只针对 AI 校验；compile 主流程不依赖 AI 可用 |
-| R17 | spec_items 提取结果质量参差 | Phase B | UI 强制人工 review 后才进入 compile |
-
----
-
-## 16. 评审结论与建议
-
-### 16.1 结论
-
-设计**业务方向正确**，但**工程化深度不足**，需补强后方可进入实施。
-
-### 16.2 推荐路径
-
-**推荐路径 A（保守，推荐企业级）**：先做 §15.6 的 3 件修订，再启动 Phase A；按修订后的 12.5d 排期。
-
-**推荐路径 B（激进，仅适合内部小范围试点）**：按原 8d 推进，但限定 1 个非核心项目灰度，3 个月后再决定是否全量。
-
-### 16.3 决策点
-
-需用户确认：
-1. **数据保留**：spec_snapshots / consistency_runs / audit_logs 的保留期是否符合内部合规要求？
-2. **RBAC**：§15.3-C5 的角色矩阵是否覆盖了实际组织结构？
-3. **可观测性栈**：wit-app 是否已有 metrics/tracing 基础设施？没有的话 Phase A 要扩 +1d 搭建
-4. **灰度策略**：能否接受 1-2 个项目先试用 1-2 周再全量？
-5. **预算上限**：项目级 LLM 月度预算建议值（500 RMB? 1000 RMB?）
-
----
-
-## 17. 修订补充（企业级落地配套）
-
-> 用户在评审后未对 5 个决策点逐条回复，本章按"企业级保守默认"落地，后续如有调整再回填修订。
-
-### 17.1 RBAC 角色矩阵（C5 落地）
-
-#### 17.1.1 角色定义
-
-| Role Key | 中文名 | 默认包含人员 | 说明 |
-|---|---|---|---|
-| `project_owner` | 项目负责人 | 项目创建者 / 被指定 owner | 项目级最高权限，含 approve |
-| `spec:read` | 规格查阅者 | 项目所有成员 | 读 spec_items / snapshots / consistency_runs |
-| `spec:edit` | 规格编辑者 | PM / Architect | 编辑 spec_items / spec_links |
-| `spec:approve` | 规格审批者 | 项目 owner / Tech Lead | 确认 spec 冻结、approve snapshot |
-| `task:edit` | 任务编辑者 | PM / 开发 | 编辑 task 详情、cursor 指令 |
-| `task:dispatch` | 任务下发者 | PM / 项目 owner | 下发任务到 Scheduler |
-| `test:edit` | 测试用例编辑者 | QA / 测试 | 编辑 test_cases / test_runs |
-| `converge:trigger` | 漂移检测触发者 | QA Lead / PM | 触发 converge |
-| `admin` | 系统管理员 | 平台运维 | 跨项目管理，仅平台层 |
-
-#### 17.1.2 权限矩阵（操作 × 角色）
-
-| 操作 | spec:read | spec:edit | spec:approve | task:dispatch | test:edit | converge:trigger | admin |
-|---|---|---|---|---|---|---|---|
-| GET spec_items | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| POST/PATCH spec_items | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
-| Approve spec_snapshot | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✓ |
-| POST compile | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
-| POST retry consistency | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
-| POST generate test cases | ✗ | ✓ | ✓ | ✗ | ✓ | ✗ | ✓ |
-| POST converge | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
-| DELETE spec_item (soft) | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
-| Restore deleted | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✓ |
-
-#### 17.1.3 实现位置
-
-```typescript
-// src/lib/auth/rbac.ts
-export type Permission =
-  | 'spec:read' | 'spec:edit' | 'spec:approve'
-  | 'task:edit' | 'task:dispatch'
-  | 'test:edit' | 'converge:trigger'
-  | 'admin';
-
-export async function requirePermission(
-  permission: Permission,
-  projectId: string,
-): Promise<{userId: string}> {
-  const user = await getCurrentUser();
-  if (!user) throw new UnauthorizedError();
-  const roles = await getUserProjectRoles(user.id, projectId);
-  const allowed = roles.flatMap((r) => ROLE_PERMISSIONS[r] ?? []);
-  if (!allowed.includes(permission) && !allowed.includes('admin')) {
-    throw new ForbiddenError(`missing ${permission}`);
-  }
-  return {userId: user.id};
-}
-
-// 在 API route 中使用：
-const {userId} = await requirePermission('spec:edit', projectId);
-```
-
-### 17.2 可观测性栈（M2 落地）
-
-#### 17.2.1 默认方案（不依赖外部基础设施）
-
-wit-app 目前**无** Prometheus / OTel 基础设施。Phase A 先用内置方案，避免 +1d 搭建成本：
-
-| 层 | 方案 | 存储 | 查询 |
-|---|---|---|---|
-| Metrics | `src/lib/observability/counters.ts`（内存计数器 + 定期落库） | `metric_snapshots` 表（每分钟一行） | SQL 直接查，Grafana 可选接 Postgres |
-| Tracing | `traceparent` HTTP header + `trace_id` 字段透传到所有日志/DB 记录 | structured logs（JSON）→ stdout | grep / Loki（可选） |
-| Logging | `pino` 结构化日志（wit-app 已有） | stdout | docker logs / 云日志服务 |
-| Alerting | DB 查询驱动的定时任务（每 5 分钟扫描） | 触发 webhook（飞书/钉钉） | 配置表 `alert_rules` |
-
-#### 17.2.2 关键指标定义
-
-| Metric | 类型 | 用途 |
-|---|---|---|
-| `compile.total` | counter | compile 调用次数 |
-| `compile.duration_ms` | histogram | compile 耗时 P50/P95/P99 |
-| `consistency_run.attempt_count` | counter | attempt_no 分布（1/2/3） |
-| `consistency_run.ai_failed_total` | counter | AI 校验失败次数 |
-| `consistency_run.tokens_total` | counter | token 消耗（in/out 分别） |
-| `consistency_run.cost_cny_total` | counter | LLM 成本累计 |
-| `machine_validation.rule_triggered{rule=M1\|M2\|...}` | counter | 各规则触发次数 |
-| `spec_link.built_by{actor=ai\|human}` | counter | AI 建链 vs 人工建链比例 |
-| `converge.drift_detected{severity=error\|warn}` | counter | 漂移检测命中率 |
-
-#### 17.2.3 告警规则（默认）
-
-| 规则 | 条件 | 动作 |
-|---|---|---|
-| AI 校验失败率高 | 1h 内 `ai_failed_total / total > 30%` | 飞书 webhook |
-| LLM 成本超预算 | 项目当日 `cost_cny > budget/30 * 1.5` | 邮件 + 自动降级 |
-| Converge drift 率高 | 24h 内 `severity=error > 5` | 飞书群通知 |
-| audit_logs 写入失败 | 1h 内失败 > 10 次 | 触发运维介入 |
-
-### 17.3 Feature Flag 与灰度策略（M3 落地）
-
-#### 17.3.1 Flag 定义
-
-```typescript
-// src/lib/features/spec-kit-v2.ts
-export async function isSpecKitV2Enabled(projectId: string): Promise<boolean> {
-  const [project] = await db
-    .select({metadata: projects.metadata})
-    .from(projects)
-    .where(eq(projects.id, projectId));
-  return project?.metadata?.specKitV2Enabled === true;
-}
-```
-
-#### 17.3.2 灰度路径
-
-```
-T+0：所有项目默认 specKitV2Enabled = false
-     新逻辑全部走 isSpecKitV2Enabled 守卫，false 时降级到老路径
-
-T+0 ~ T+7d：在 wit-app 内部测试项目开启
-            监控 §17.2.3 告警
-
-T+7d ~ T+14d：邀请 2-3 个种子客户项目开启
-              收集反馈
-
-T+14d ~ T+30d：开放给所有新创建项目（默认 true）
-                老项目保持 false，PM 手动开启
-
-T+30d+：所有项目开启（数据迁移完成后）
-```
-
-#### 17.3.3 降级原则
-
-- `isSpecKitV2Enabled=false` 时，compile 走原路径（不提 specItems、不冻结 snapshot、不写 consistency_runs）
-- 老路径至少保留 8 周（R14），保证可回滚
-- UI 在 flag=false 时不显示新按钮（避免误操作）
-
-### 17.4 数据保留策略（决策点 1 默认）
-
-| 表 | 保留期 | 归档方式 | 删除策略 |
-|---|---|---|---|
-| `spec_items` | 永久（软删除） | — | 仅 deleted_at 标记，物理不删 |
-| `spec_snapshots` | 永久 | — | 量小且关键，永久保留 |
-| `consistency_runs` | 90 天 | 转冷存储表 `consistency_runs_archive` | 定时任务清理（保留 last 10 条/req） |
-| `spec_links` | 6 个月（已结案） | 转冷存储表 `spec_links_archive` | defect 关闭后 6 个月迁移 |
-| `audit_logs` | 1 年 | 转冷存储 `audit_logs_archive` | 1 年后迁移（合规要求至少 1 年） |
-
-> 以上周期通过 `retention_policies` 配置表管理，可在运营后台调整。
-
-### 17.5 LLM 成本控制（M5 + 决策点 5 默认）
-
-#### 17.5.1 默认预算
-
-- 项目级默认 `llmBudgetCnyMonth = 500`（RMB/月）
-- 可在 `projects.metadata.llmBudgetCnyMonth` 覆盖
-- 平台级硬上限 `2000`（防止配置错误）
-
-#### 17.5.2 计费模型
-
-```typescript
-// 单次 LLM 调用成本（参考价，后续可调整）
-const COST_TABLE = {
-  deepseek: {in: 0.001 / 1000, out: 0.002 / 1000},   // RMB per token
-  ryc:      {in: 0.002 / 1000, out: 0.004 / 1000},
-};
-
-function computeCostCny(model: string, tokensIn: number, tokensOut: number): number {
-  const rate = COST_TABLE[model] ?? COST_TABLE.deepseek;
-  return rate.in * tokensIn + rate.out * tokensOut;
-}
-```
-
-#### 17.5.3 超预算行为
-
-| 阶段 | 条件 | 行为 |
-|---|---|---|
-| 黄色预警 | 当月累计 ≥ 80% 预算 | PM 收到邮件 + UI 黄条提示 |
-| 红色降级 | 当月累计 ≥ 100% 预算 | compile 跳过 AI 校验（仅机器校验），test case 不再生成 |
-| 硬熔断 | 当月累计 ≥ 150% 预算 | 所有 AI 调用拒绝，UI 显示"请联系管理员调预算" |
-
-### 17.6 Idempotency 实现（M6 落地）
-
-```typescript
-// 所有"生成类"API 支持 Idempotency-Key HTTP 头
-// src/lib/http/idempotency.ts
-export async function withIdempotency<T>(
-  key: string | null,
-  bucket: string,        // 'compile' | 'test_cases' | 'converge' | ...
-  ttlMs: number,         // 默认 5 分钟
-  fn: () => Promise<T>,
-): Promise<T> {
-  if (!key) return fn();
-
-  const existing = await db
-    .select()
-    .from(idempotency_records)
-    .where(and(
-      eq(idempotency_records.key, key),
-      eq(idempotency_records.bucket, bucket),
-      gt(idempotency_records.expires_at, new Date()),
-    ))
-    .limit(1);
-
-  if (existing[0]) return existing[0].result as T;
-
-  const result = await fn();
-  await db.insert(idempotency_records).values({
-    key, bucket, result: result as any,
-    expires_at: new Date(Date.now() + ttlMs),
-  });
-  return result;
-}
-```
-
-```sql
-CREATE TABLE idempotency_records (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  key          text NOT NULL,
-  bucket       text NOT NULL,
-  result       jsonb NOT NULL,
-  expires_at   timestamptz NOT NULL,
-  created_at   timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (key, bucket)
-);
-CREATE INDEX idx_idem_expires ON idempotency_records(expires_at);
--- 定时清理任务每 10 分钟清理过期记录
-```
-
-### 17.7 分页规范（M7 落地）
-
-所有列表 API 统一：
-
-- `?limit=50&offset=0`（默认 50，最大 200）
-- 响应头 `X-Total-Count` 返回总数（用于前端分页器）
-- 响应头 `X-Has-More: true|false`（避免前端再算）
-- 超过 `limit=200` 返回 400
-- 时间倒序排列，避免分页漂移用 `?cursor=<id>` 替代 offset（Phase F 实施）
-
-### 17.8 回滚预案（M4 落地）
-
-每个 Phase 必须配套回滚 SOP：
-
-| Phase | 回滚动作 | 数据影响 | 预估耗时 |
-|---|---|---|---|
-| A | 关闭 flag；新表保留 | 无（新表未用） | 5 分钟 |
-| B | 关闭 flag；已有 spec_items 保留（作废） | 无 | 5 分钟 |
-| C | 关闭 flag；双写期间已落 test_cases 的用例保留 | 无 | 5 分钟 |
-| D | 关闭 flag；consistency_runs 历史保留 | 无 | 5 分钟 |
-| E | 关闭 flag；已有 drift_report 保留 | 无 | 5 分钟 |
-| F | UI 回退到旧版本（git revert） | 无 | 30 分钟（含重启） |
-
-> 关键原则：**所有新逻辑必须通过 `isSpecKitV2Enabled` 守卫**，flag=false 时等同于未上线。DDL 变更保留在新表，不影响现有 schema。
-
-### 17.9 更新后的工作量分摊（含本章配套）
-
-| Phase | 原估 | 修订 v2 | 包含本章工作 |
-|---|---|---|---|
-| A | 1.5d | **3d** | +RBAC + 5 张表 + metrics 基础设施 + audit_logs worker |
-| B | 1.5d | **2d** | +flag 守卫 |
-| C | 1d | **1.5d** | +idempotency |
-| D | 1d | **2d** | +tracing + 成本统计 + 超预算降级 |
-| E | 1.5d | **2d** | +告警规则 + 保留策略任务 |
-| F | 1.5d | **2.5d** | +契约测试 + 压测 + runbook |
-| **合计** | **8d** | **13d** | — |
-
-> 两人并行（A+B / C+D / E+F）可压到 7-8 个工作日 + 1 周灰度观察。
