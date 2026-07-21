@@ -204,6 +204,13 @@
       "when": 1781301900000,
       "tag": "0028_requirement_prototypes",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1781302000000,
+      "tag": "0029_spec_kit_core",
+      "breakpoints": true
     }
   ]
 }

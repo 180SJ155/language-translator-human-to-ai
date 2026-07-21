@@ -233,6 +233,7 @@ export const outputs = pgTable("outputs", {
   cursorInstructions: text("cursor_instructions"),
   riskHint: text("risk_hint"),
   confirmedAt: timestamp("confirmed_at", {withTimezone: true}),
+  latestConsistencyRunId: uuid("latest_consistency_run_id"),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
     .notNull(),
@@ -272,6 +273,8 @@ export const tasks = pgTable("tasks", {
     >()
     .default([]),
   branchName: text("branch_name"),
+  // spec-kit：task 直接挂 spec_item 的 id 列表（spec_links 是另一条路径）
+  specItemIds: uuid("spec_item_ids").array().default([]).notNull(),
   orderIndex: integer("order_index").default(0).notNull(),
   createdAt: timestamp("created_at", {withTimezone: true})
     .defaultNow()
@@ -814,6 +817,9 @@ export const testCases = pgTable(
       .notNull(),
     expectedResult: text("expected_result"),
     status: testCaseStatusEnum("status").default("draft").notNull(),
+    // spec-kit：区分 AI 草稿 / 人工创建 / 导入；last_run_status 缓存最近执行结果
+    source: text("source").default("human"),
+    lastRunStatus: text("last_run_status"),
     creatorId: uuid("creator_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -1544,3 +1550,251 @@ export const projectMcps = pgTable(
     uniqueIndex("project_mcps_pk").on(table.projectId, table.mcpId),
   ],
 );
+
+// ── spec-kit SDD（Phase A）──────────────────────────────────
+//   spec_items:        从 BDD/clarify 提取的结构化规格条目
+//   spec_snapshots:    compile 时冻结的 spec 快照，供 converge 对比
+//   spec_links:        spec_item × task × test_case × defect 追溯矩阵
+//   consistency_runs:  AI 一致性校验历史（含重试链）
+
+export const specItemKindEnum = pgEnum("spec_item_kind", [
+  "functional",
+  "non_functional",
+  "constraint",
+  "scenario",
+]);
+
+export const specItemSourceEnum = pgEnum("spec_item_source", [
+  "user",
+  "clarify",
+  "inferred",
+]);
+
+export const specItemStatusEnum = pgEnum("spec_item_status", [
+  "active",
+  "superseded",
+  "dropped",
+]);
+
+export const specLinkTypeEnum = pgEnum("spec_link_type", [
+  "implements",
+  "verifies",
+  "discovers",
+  "drifts_from",
+]);
+
+export const consistencyRunTriggerEnum = pgEnum(
+  "consistency_run_trigger",
+  ["compile", "retry", "converge"],
+);
+
+export const consistencyRunStatusEnum = pgEnum("consistency_run_status", [
+  "running",
+  "passed",
+  "warned",
+  "failed",
+  "aborted",
+]);
+
+export const specItems = pgTable(
+  "spec_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    kind: specItemKindEnum("kind").notNull(),
+    code: text("code").notNull(),
+    title: text("title").notNull(),
+    description: text("description").notNull(),
+    acceptanceCriteria: text("acceptance_criteria").array().default([]).notNull(),
+    source: specItemSourceEnum("source").default("user").notNull(),
+    sourceRef: text("source_ref"),
+    status: specItemStatusEnum("status").default("active").notNull(),
+    supersedesId: uuid("supersedes_id"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("spec_items_requirement_idx").on(table.requirementId),
+    uniqueIndex("spec_items_req_code_uq").on(
+      table.requirementId,
+      table.code,
+    ),
+  ],
+);
+
+export const specSnapshots = pgTable(
+  "spec_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    version: integer("version").notNull(),
+    trigger: text("trigger").notNull(),
+    specItems: jsonb("spec_items").notNull(),
+    tasksSummary: jsonb("tasks_summary").notNull(),
+    bddSummary: text("bdd_summary"),
+    machineReport: jsonb("machine_report"),
+    aiReport: jsonb("ai_report"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [index("spec_snapshots_req_version_idx").on(table.requirementId, table.version)],
+);
+
+export const specLinks = pgTable(
+  "spec_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, {onDelete: "cascade"}),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    specItemId: uuid("spec_item_id").references(() => specItems.id, {
+      onDelete: "cascade",
+    }),
+    taskId: uuid("task_id").references(() => tasks.id, {onDelete: "cascade"}),
+    testCaseId: uuid("test_case_id").references(() => testCases.id, {
+      onDelete: "cascade",
+    }),
+    defectId: uuid("defect_id").references(() => defects.id, {
+      onDelete: "cascade",
+    }),
+    linkType: specLinkTypeEnum("link_type").notNull(),
+    evidence: text("evidence"),
+    createdBy: text("created_by").default("ai").notNull(),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("spec_links_project_idx").on(table.projectId),
+    index("spec_links_spec_item_idx").on(table.specItemId),
+    index("spec_links_task_idx").on(table.taskId),
+    index("spec_links_test_case_idx").on(table.testCaseId),
+    index("spec_links_defect_idx").on(table.defectId),
+  ],
+);
+
+export const consistencyRuns = pgTable(
+  "consistency_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requirementId: uuid("requirement_id")
+      .notNull()
+      .references(() => requirements.id, {onDelete: "cascade"}),
+    outputId: uuid("output_id").references(() => outputs.id, {
+      onDelete: "cascade",
+    }),
+    snapshotId: uuid("snapshot_id").references(() => specSnapshots.id, {
+      onDelete: "set null",
+    }),
+    attemptNo: integer("attempt_no").default(1).notNull(),
+    trigger: consistencyRunTriggerEnum("trigger").default("compile").notNull(),
+    machineReport: jsonb("machine_report"),
+    aiReport: jsonb("ai_report"),
+    fixHints: jsonb("fix_hints"),
+    status: consistencyRunStatusEnum("status").default("running").notNull(),
+    durationMs: integer("duration_ms"),
+    error: text("error"),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+    completedAt: timestamp("completed_at", {withTimezone: true}),
+  },
+  (table) => [
+    index("consistency_runs_req_created_idx").on(
+      table.requirementId,
+      table.createdAt,
+    ),
+  ],
+);
+
+// ── Relations for spec-kit tables ─────────────────────────
+
+export const specItemsRelations = relations(specItems, ({one, many}) => ({
+  requirement: one(requirements, {
+    fields: [specItems.requirementId],
+    references: [requirements.id],
+  }),
+  supersedes: one(specItems, {
+    fields: [specItems.supersedesId],
+    references: [specItems.id],
+    relationName: "specItemVersion",
+  }),
+  links: many(specLinks),
+}));
+
+export const specSnapshotsRelations = relations(specSnapshots, ({one, many}) => ({
+  requirement: one(requirements, {
+    fields: [specSnapshots.requirementId],
+    references: [requirements.id],
+  }),
+  consistencyRuns: many(consistencyRuns),
+}));
+
+export const specLinksRelations = relations(specLinks, ({one}) => ({
+  project: one(projects, {
+    fields: [specLinks.projectId],
+    references: [projects.id],
+  }),
+  requirement: one(requirements, {
+    fields: [specLinks.requirementId],
+    references: [requirements.id],
+  }),
+  specItem: one(specItems, {
+    fields: [specLinks.specItemId],
+    references: [specItems.id],
+  }),
+  task: one(tasks, {
+    fields: [specLinks.taskId],
+    references: [tasks.id],
+  }),
+  testCase: one(testCases, {
+    fields: [specLinks.testCaseId],
+    references: [testCases.id],
+  }),
+  defect: one(defects, {
+    fields: [specLinks.defectId],
+    references: [defects.id],
+  }),
+}));
+
+export const consistencyRunsRelations = relations(consistencyRuns, ({one}) => ({
+  requirement: one(requirements, {
+    fields: [consistencyRuns.requirementId],
+    references: [requirements.id],
+  }),
+  output: one(outputs, {
+    fields: [consistencyRuns.outputId],
+    references: [outputs.id],
+  }),
+  snapshot: one(specSnapshots, {
+    fields: [consistencyRuns.snapshotId],
+    references: [specSnapshots.id],
+  }),
+}));
+
+// ── Type exports for spec-kit tables ─────────────────────
+
+export type SpecItem = typeof specItems.$inferSelect;
+export type NewSpecItem = typeof specItems.$inferInsert;
+export type SpecSnapshot = typeof specSnapshots.$inferSelect;
+export type NewSpecSnapshot = typeof specSnapshots.$inferInsert;
+export type SpecLink = typeof specLinks.$inferSelect;
+export type NewSpecLink = typeof specLinks.$inferInsert;
+export type ConsistencyRun = typeof consistencyRuns.$inferSelect;
+export type NewConsistencyRun = typeof consistencyRuns.$inferInsert;
+export type SpecItemKind = (typeof specItemKindEnum.enumValues)[number];
+export type SpecLinkType = (typeof specLinkTypeEnum.enumValues)[number];
+export type ConsistencyRunStatus =
+  (typeof consistencyRunStatusEnum.enumValues)[number];
