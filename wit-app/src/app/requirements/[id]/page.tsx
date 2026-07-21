@@ -22,6 +22,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
+import {ConvergePanel} from "@/components/spec/converge-panel";
 
 interface Attachment {
   id: string;
@@ -487,6 +488,10 @@ export default function RequirementDetailPage() {
               </p>
             )}
           </div>
+
+          {(req.status === "compiled" || req.status === "confirmed") && (
+            <ConvergePanel requirementId={id} />
+          )}
 
           {/* Image attachments */}
           {imageAttachments.length > 0 && (
