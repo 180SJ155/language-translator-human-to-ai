@@ -7,6 +7,7 @@ import {
   tasks as tasksTable,
 } from "@/lib/db/schema";
 import {eq, desc} from "drizzle-orm";
+import {linkTasksToSpecItems} from "@/lib/spec/link-tasks";
 
 // POST /api/requirements/[id]/kanban — generate task cards from compiled instructions
 export async function POST(
@@ -107,5 +108,14 @@ export async function POST(
     insertedTasks.push(row);
   }
 
-  return NextResponse.json({tasks: insertedTasks});
+  // spec-kit：把 task 自动关联到 spec_items（关键词匹配），
+  // 让后续"生成测试用例"能自动建 spec_links → converge D2 才能变绿
+  let linkResult: Awaited<ReturnType<typeof linkTasksToSpecItems>> | null = null;
+  try {
+    linkResult = await linkTasksToSpecItems(id);
+  } catch (err) {
+    console.warn("[kanban] link tasks to spec_items failed (non-blocking):", err);
+  }
+
+  return NextResponse.json({tasks: insertedTasks, linkResult});
 }
