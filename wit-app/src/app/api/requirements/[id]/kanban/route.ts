@@ -47,7 +47,15 @@ export async function POST(
     .where(eq(tasksTable.outputId, output.id));
 
   if (existingTasks.length > 0) {
-    return NextResponse.json({tasks: existingTasks, alreadyGenerated: true});
+    // 即使 task 已存在，也跑一次 link（幂等）——
+    // 修复历史数据：之前生成的 task 可能没有 specItemIds
+    let linkResult: Awaited<ReturnType<typeof linkTasksToSpecItems>> | null = null;
+    try {
+      linkResult = await linkTasksToSpecItems(id);
+    } catch (err) {
+      console.warn("[kanban] re-link failed (non-blocking):", err);
+    }
+    return NextResponse.json({tasks: existingTasks, alreadyGenerated: true, linkResult});
   }
 
   // Parse tasks
