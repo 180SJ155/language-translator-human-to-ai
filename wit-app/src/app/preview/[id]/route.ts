@@ -11,6 +11,10 @@ import {and, eq} from "drizzle-orm";
  * 安全：本路由只输出原型源码，不嵌入任何父域 cookie/session；
  * 原型源码本身在 iframe 内 sandbox="allow-scripts"（无 allow-same-origin）下运行，
  * 子框架 origin=null，无法读父域。
+ *
+ * 注意：这是 Route Handler（导出 GET），不是 React 页面。
+ * 文件名必须是 route.ts，不能是 page.tsx，否则 Next.js 会按页面加载并报
+ * "The default export is not a React Component"。
  */
 export const dynamic = "force-dynamic";
 

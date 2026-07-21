@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "worker": "tsx worker.ts",
+    "dev:all": "pwsh -File ./scripts/dev-all.ps1",
     "package": "pwsh -File ../scripts/build-package.ps1",
     "db:start": "pwsh -File ../scripts/dev-start.ps1"
   },
