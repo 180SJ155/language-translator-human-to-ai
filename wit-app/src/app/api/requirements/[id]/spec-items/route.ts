@@ -1,11 +1,12 @@
 import {NextResponse} from "next/server";
 import {db} from "@/lib/db";
-import {specItems} from "@/lib/db/schema";
-import {eq} from "drizzle-orm";
+import {specItems, specLinks} from "@/lib/db/schema";
+import {eq, inArray} from "drizzle-orm";
 
 /**
  * GET /api/requirements/[id]/spec-items
- * Return all spec_items (any status) for the requirement.
+ * Return all spec_items (any status) for the requirement,
+ * with coverage info (number of task links and test_case links).
  */
 export async function GET(
   _request: Request,
@@ -16,7 +17,36 @@ export async function GET(
     .select()
     .from(specItems)
     .where(eq(specItems.requirementId, id));
-  return NextResponse.json({items});
+
+  if (items.length === 0) {
+    return NextResponse.json({items: [], coverage: {}});
+  }
+
+  // 拉所有相关 spec_links，按 spec_item_id 分组计数
+  const itemIds = items.map((i) => i.id);
+  const links = await db
+    .select({
+      specItemId: specLinks.specItemId,
+      taskId: specLinks.taskId,
+      testCaseId: specLinks.testCaseId,
+    })
+    .from(specLinks)
+    .where(inArray(specLinks.specItemId, itemIds));
+
+  const coverage: Record<
+    string,
+    {taskCount: number; testCaseCount: number}
+  > = {};
+  for (const l of links) {
+    if (!l.specItemId) continue;
+    if (!coverage[l.specItemId]) {
+      coverage[l.specItemId] = {taskCount: 0, testCaseCount: 0};
+    }
+    if (l.taskId) coverage[l.specItemId].taskCount += 1;
+    if (l.testCaseId) coverage[l.specItemId].testCaseCount += 1;
+  }
+
+  return NextResponse.json({items, coverage});
 }
 
 /**

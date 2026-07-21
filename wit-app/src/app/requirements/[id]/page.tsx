@@ -23,6 +23,8 @@ import {
 } from "lucide-react";
 import {Button} from "@/components/ui/button";
 import {ConvergePanel} from "@/components/spec/converge-panel";
+import {SpecItemsPanel} from "@/components/spec/spec-items-panel";
+import {SpecSnapshotsTimeline} from "@/components/spec/spec-snapshots-timeline";
 
 interface Attachment {
   id: string;
@@ -490,7 +492,11 @@ export default function RequirementDetailPage() {
           </div>
 
           {(req.status === "compiled" || req.status === "confirmed") && (
-            <ConvergePanel requirementId={id} />
+            <>
+              <SpecItemsPanel requirementId={id} />
+              <ConvergePanel requirementId={id} />
+              <SpecSnapshotsTimeline requirementId={id} />
+            </>
           )}
 
           {/* Image attachments */}

@@ -25,6 +25,7 @@ import {
   ConsistencyReportView,
   type ConsistencyReportData,
 } from "@/components/output/consistency-report";
+import {ConsistencyRunsPanel} from "@/components/spec/consistency-runs-panel";
 import {Button} from "@/components/ui/button";
 
 type TabType = "summary" | "instructions";
@@ -391,11 +392,10 @@ export default function OutputPage() {
             <>
               {confirmed ? (
                 <>
-                  {data.consistencyReport && (
-                    <div className="mb-4">
-                      <ConsistencyReportView report={data.consistencyReport} />
-                    </div>
-                  )}
+                  <ConsistencyRunsPanel
+                    requirementId={requirementId}
+                    fallbackReport={data.consistencyReport}
+                  />
                   <CursorInstructions tasks={data.tasks} />
                   <div className="mt-6 flex justify-end gap-3 border-t border-slate-100 pt-4">
                     <Button

@@ -5,10 +5,12 @@
  * Dimensions:
  *   D1 scope_creep      — new tasks not in snapshot's tasks_summary
  *   D2 coverage_gap     — spec_items in snapshot with no test_case link
+ *   D3 spec_drift       — (AI) business intent vs cursorInstructions semantic drift
  *   D4 unclosed_defects — defects under this requirement that aren't closed
  *   D5 test_decay       — >30% test_cases with last_run_status='failed'
  *
- * (D3 spec_drift requires AI; skipped for now to keep this 0-LLM.)
+ * D3 is AI-powered and runs separately via runD3Drift; the machine converge
+ * (runConverge) stays 0-LLM.
  */
 
 import {db} from "@/lib/db";
@@ -19,11 +21,14 @@ import {
   defects,
   specLinks,
   outputs,
+  specItems as specItemsTable,
 } from "@/lib/db/schema";
 import {eq, and, desc, ne} from "drizzle-orm";
+import {chat} from "@/lib/ai/deepseek";
+import {d3DriftPrompt, type D3DriftFinding} from "@/lib/ai/prompts";
 
 export interface DriftFinding {
-  code: "D1" | "D2" | "D4" | "D5";
+  code: "D1" | "D2" | "D3" | "D4" | "D5";
   severity: "error" | "warn";
   location: string;
   detail: string;
@@ -205,4 +210,170 @@ export async function runConverge(
     findings,
     overall,
   };
+}
+
+/**
+ * Run converge + persist driftReport to the latest output's metadata.
+ * Used by the converge API and by defect-close auto-trigger.
+ */
+export async function runConvergeAndPersist(
+  requirementId: string,
+): Promise<DriftReport> {
+  const report = await runConverge({requirementId});
+
+  const [latestOutput] = await db
+    .select({id: outputs.id, metadata: outputs.metadata})
+    .from(outputs)
+    .where(eq(outputs.requirementId, requirementId))
+    .orderBy(desc(outputs.createdAt))
+    .limit(1);
+
+  if (latestOutput) {
+    const newMetadata = {
+      ...(latestOutput.metadata as Record<string, unknown>),
+      driftReport: report,
+      driftReportGeneratedAt: report.generatedAt,
+    };
+    await db
+      .update(outputs)
+      .set({metadata: newMetadata})
+      .where(eq(outputs.id, latestOutput.id));
+  }
+
+  return report;
+}
+
+/**
+ * D3 spec_drift — AI-powered semantic drift detection.
+ * Compares BDD summary + spec_items against tasks' cursorInstructions,
+ * finds business intent that's missing or misaligned in the implementation.
+ *
+ * Kept separate from runConverge so the machine converge stays 0-LLM
+ * (millisecond latency); D3 is explicitly triggered by the user via
+ * the "深度检测（AI）" button in the converge panel.
+ */
+export async function runD3Drift(
+  requirementId: string,
+): Promise<{findings: DriftFinding[]; raw: D3DriftFinding[]}> {
+  const [output] = await db
+    .select()
+    .from(outputs)
+    .where(eq(outputs.requirementId, requirementId))
+    .orderBy(desc(outputs.createdAt))
+    .limit(1);
+
+  if (!output || !output.businessSummary) {
+    return {
+      findings: [
+        {
+          code: "D3",
+          severity: "warn",
+          location: "bdd_summary",
+          detail: "尚无业务确认单，无法做语义漂移检测",
+          recommendation: "先完成 clarify → 确认 BDD 流程",
+        },
+      ],
+      raw: [],
+    };
+  }
+
+  const items = await db
+    .select({
+      code: specItemsTable.code,
+      title: specItemsTable.title,
+      description: specItemsTable.description,
+    })
+    .from(specItemsTable)
+    .where(
+      and(
+        eq(specItemsTable.requirementId, requirementId),
+        eq(specItemsTable.status, "active"),
+      ),
+    );
+
+  let taskList: Array<{id: string; title: string; content: string}> = [];
+  if (output.cursorInstructions) {
+    try {
+      const parsed = JSON.parse(output.cursorInstructions);
+      taskList = (parsed.tasks ?? []).map(
+        (t: {id: string; title: string; content: string}) => ({
+          id: t.id,
+          title: t.title,
+          content: t.content,
+        }),
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  const systemMsg = d3DriftPrompt(
+    output.businessSummary,
+    items.map((i) => ({code: i.code, title: i.title, description: i.description})),
+    taskList,
+  );
+
+  let aiResponse: string;
+  try {
+    aiResponse = await chat([
+      {role: "system", content: systemMsg},
+      {role: "user", content: "请做语义漂移审计。"},
+    ]);
+  } catch (err) {
+    return {
+      findings: [
+        {
+          code: "D3",
+          severity: "warn",
+          location: "ai",
+          detail: `AI 调用失败：${String(err)}`,
+          recommendation: "稍后重试，或检查模型服务状态",
+        },
+      ],
+      raw: [],
+    };
+  }
+
+  const stripped = aiResponse
+    .replace(/^```(?:json)?\s*/m, "")
+    .replace(/\s*```\s*$/m, "")
+    .trim();
+  const jsonText = stripped.startsWith("{")
+    ? stripped
+    : (stripped.match(/\{[\s\S]*\}/)?.[0] ?? "{}");
+
+  let parsedRaw: {findings?: D3DriftFinding[]};
+  try {
+    parsedRaw = JSON.parse(jsonText);
+  } catch {
+    return {
+      findings: [
+        {
+          code: "D3",
+          severity: "warn",
+          location: "ai",
+          detail: "AI 返回的 JSON 无法解析",
+          recommendation: "重新触发深度检测",
+        },
+      ],
+      raw: [],
+    };
+  }
+
+  const rawFindings = Array.isArray(parsedRaw.findings) ? parsedRaw.findings : [];
+  const findings: DriftFinding[] = rawFindings
+    .filter(
+      (f): f is D3DriftFinding =>
+        !!f && typeof f.scenario === "string" && typeof f.reason === "string",
+    )
+    .slice(0, 8)
+    .map((f) => ({
+      code: "D3" as const,
+      severity: f.severity === "error" ? "error" : "warn",
+      location: f.specCode || f.scenario.slice(0, 30),
+      detail: `${f.scenario}：${f.reason}`,
+      recommendation: f.recommendation || "—",
+    }));
+
+  return {findings, raw: rawFindings};
 }

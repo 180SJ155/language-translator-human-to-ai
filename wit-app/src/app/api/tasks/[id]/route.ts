@@ -24,6 +24,7 @@ export async function GET(
       projectName: projects.name,
       requirementId: outputs.requirementId,
       requirementTitle: requirements.title,
+      specItemIds: tasks.specItemIds,
       createdAt: tasks.createdAt,
     })
     .from(tasks)
@@ -70,6 +71,7 @@ export async function PATCH(
     branchName,
     assigneeId,
     agentRole,
+    specItemIds,
   } = body;
 
   const updates: Record<string, unknown> = {};
@@ -78,6 +80,9 @@ export async function PATCH(
   if (acceptanceCriteria !== undefined)
     updates.acceptanceCriteria = acceptanceCriteria;
   if (testCases !== undefined) updates.testCases = testCases;
+  if (specItemIds !== undefined) {
+    updates.specItemIds = Array.isArray(specItemIds) ? specItemIds : [];
+  }
   if (branchName !== undefined) updates.branchName = branchName;
   if (assigneeId !== undefined) updates.assigneeId = assigneeId || null;
   if (agentRole !== undefined) updates.agentRole = agentRole || null;

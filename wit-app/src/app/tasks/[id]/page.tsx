@@ -18,6 +18,7 @@ import {
   AlertCircle,
   RotateCcw,
   FlaskConical,
+  Pencil,
   Sparkles,
 } from "lucide-react";
 import {cn, copyToClipboard} from "@/lib/utils";
@@ -32,6 +33,19 @@ interface TestCase {
   steps: string;
   expected: string;
   done?: boolean;
+}
+
+interface TestCaseRow {
+  id: string;
+  caseNo: string;
+  title: string;
+  type: string;
+  priority: string;
+  steps: {action: string; expected?: string}[];
+  expectedResult: string | null;
+  status: "draft" | "active" | "deprecated";
+  source: string;
+  lastRunStatus: string | null;
 }
 
 interface SchedulerJob {
@@ -51,7 +65,7 @@ interface Task {
   title: string;
   cursorInstruction: string | null;
   acceptanceCriteria: AcceptanceItem[] | null;
-  testCases: TestCase[] | null;
+  specItemIds: string[] | null;
   status:
     | "pending"
     | "in_progress"
@@ -129,6 +143,12 @@ export default function TaskDetailPage({
   const {id} = use(params);
   const router = useRouter();
   const [task, setTask] = useState<Task | null>(null);
+  const [testCases, setTestCases] = useState<TestCaseRow[]>([]);
+  const [availableSpecItems, setAvailableSpecItems] = useState<
+    Array<{id: string; code: string; title: string; status: string}>
+  >([]);
+  const [editingSpecLinks, setEditingSpecLinks] = useState(false);
+  const [pendingSpecIds, setPendingSpecIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
   const [branchCopied, setBranchCopied] = useState(false);
@@ -145,6 +165,34 @@ export default function TaskDetailPage({
         setLoading(false);
       })
       .catch(() => setLoading(false));
+  }, [id]);
+
+  const fetchTestCases = async () => {
+    try {
+      const res = await fetch(`/api/tasks/${id}/test-cases`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setTestCases(data.items ?? []);
+    } catch {
+      // ignore
+    }
+  };
+
+  // 拉需求下的 spec_items，用于手动改关联
+  useEffect(() => {
+    if (!task?.requirementId) return;
+    fetch(`/api/requirements/${task.requirementId}/spec-items`)
+      .then((r) => r.json())
+      .then((data) => {
+        setAvailableSpecItems(data.items ?? []);
+      })
+      .catch(() => {
+        // ignore
+      });
+  }, [task?.requirementId]);
+
+  useEffect(() => {
+    fetchTestCases();
   }, [id]);
 
   async function handleStatusChange(newStatus: string) {
@@ -171,39 +219,42 @@ export default function TaskDetailPage({
     setGeneratingTests(true);
     try {
       const res = await fetch(`/api/tasks/${id}/test-cases`, {method: "POST"});
-      const data = await res.json();
-      if (Array.isArray(data.testCases)) {
-        setTask((prev) =>
-          prev
-            ? {
-                ...prev,
-                testCases: data.testCases,
-                status:
-                  prev.status === "ai_completed" ? "to_test" : prev.status,
-              }
-            : prev,
-        );
+      if (!res.ok) return;
+      // 切到表后：POST 把用例写表，UI 重新拉一次
+      await fetchTestCases();
+      // 若任务处于 AI 已完成，触发"待测试"流转
+      if (task.status === "ai_completed") {
+        await fetch(`/api/tasks/${id}`, {
+          method: "PATCH",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({status: "to_test"}),
+        });
+        setTask((prev) => (prev ? {...prev, status: "to_test"} : prev));
       }
     } finally {
       setGeneratingTests(false);
     }
   }
 
-  async function handleTestCaseToggle(index: number) {
-    if (!task) return;
-    const current = task.testCases ?? [];
-    const updated = current.map((tc, i) =>
-      i === index ? {...tc, done: !tc.done} : tc,
+  async function handleTestCaseToggle(caseId: string) {
+    const current = testCases;
+    const target = current.find((tc) => tc.id === caseId);
+    if (!target) return;
+    const nextStatus = target.status === "active" ? "draft" : "active";
+    // 乐观更新
+    setTestCases((prev) =>
+      prev.map((tc) =>
+        tc.id === caseId ? {...tc, status: nextStatus} : tc,
+      ),
     );
-    setTask((prev) => (prev ? {...prev, testCases: updated} : prev));
     try {
-      await fetch(`/api/tasks/${id}`, {
+      await fetch(`/api/test-cases/${caseId}`, {
         method: "PATCH",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({testCases: updated}),
+        body: JSON.stringify({status: nextStatus}),
       });
     } catch {
-      setTask((prev) => (prev ? {...prev, testCases: current} : prev));
+      setTestCases(current);
     }
   }
 
@@ -219,6 +270,33 @@ export default function TaskDetailPage({
     await copyToClipboard(`git checkout ${task.branchName}`);
     setBranchCopied(true);
     setTimeout(() => setBranchCopied(false), 2000);
+  }
+
+  function startEditSpecLinks() {
+    setPendingSpecIds(task?.specItemIds ?? []);
+    setEditingSpecLinks(true);
+  }
+
+  function togglePendingSpecId(id: string) {
+    setPendingSpecIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  async function saveSpecLinks() {
+    if (!task) return;
+    const prev = task.specItemIds ?? [];
+    setTask({...task, specItemIds: pendingSpecIds});
+    setEditingSpecLinks(false);
+    try {
+      await fetch(`/api/tasks/${id}`, {
+        method: "PATCH",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({specItemIds: pendingSpecIds}),
+      });
+    } catch {
+      setTask({...task, specItemIds: prev});
+    }
   }
 
   async function handleCriteriaToggle(index: number) {
@@ -523,16 +601,147 @@ export default function TaskDetailPage({
             )}
           </div>
 
+          {/* Spec item links — manual control over which specs this task covers */}
+          <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
+                <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+                关联 Spec
+                {(task.specItemIds ?? []).length > 0 && (
+                  <span className="text-[11px] font-normal text-slate-400">
+                    {(task.specItemIds ?? []).length} 条
+                  </span>
+                )}
+              </h3>
+              {!editingSpecLinks ? (
+                <button
+                  onClick={startEditSpecLinks}
+                  className="flex items-center gap-1 rounded-md border border-violet-200 bg-violet-50 px-2 py-1 text-[11px] font-medium text-violet-700 hover:bg-violet-100"
+                >
+                  <Pencil className="h-3 w-3" />
+                  编辑关联
+                </button>
+              ) : (
+                <div className="flex gap-1">
+                  <button
+                    onClick={() => setEditingSpecLinks(false)}
+                    className="rounded-md border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50"
+                  >
+                    取消
+                  </button>
+                  <button
+                    onClick={saveSpecLinks}
+                    className="rounded-md border border-violet-200 bg-violet-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-violet-700"
+                  >
+                    保存
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {!editingSpecLinks ? (
+              (task.specItemIds ?? []).length === 0 ? (
+                <p className="text-[12px] text-slate-400">
+                  暂未关联 spec 规格条目。点击"编辑关联"手动选择，或重新生成看板让系统按关键词自动匹配。
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {(task.specItemIds ?? []).map((sid) => {
+                    const item = availableSpecItems.find((s) => s.id === sid);
+                    if (!item) {
+                      return (
+                        <span
+                          key={sid}
+                          className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500"
+                          title="spec 已删除"
+                        >
+                          {sid.slice(0, 8)}…
+                        </span>
+                      );
+                    }
+                    return (
+                      <a
+                        key={sid}
+                        href={`/requirements/${task.requirementId ?? ""}`}
+                        className="flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-[10px] text-violet-700 hover:bg-violet-100"
+                        title={item.title}
+                      >
+                        <span className="font-bold">{item.code}</span>
+                        <span className="truncate max-w-[180px]">
+                          {item.title}
+                        </span>
+                      </a>
+                    );
+                  })}
+                </div>
+              )
+            ) : (
+              <div className="max-h-52 overflow-y-auto space-y-1">
+                {availableSpecItems.length === 0 ? (
+                  <p className="text-[12px] text-slate-400">
+                    该需求暂无 spec 规格条目。请到需求详情页先提取。
+                  </p>
+                ) : (
+                  availableSpecItems
+                    .filter((s) => s.status === "active")
+                    .map((item) => {
+                      const checked = pendingSpecIds.includes(item.id);
+                      return (
+                        <label
+                          key={item.id}
+                          className={cn(
+                            "flex cursor-pointer items-start gap-2 rounded border px-2 py-1.5 text-[12px] transition-colors",
+                            checked
+                              ? "border-violet-300 bg-violet-50"
+                              : "border-slate-100 bg-white hover:bg-slate-50",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "mt-0.5 flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border",
+                              checked
+                                ? "border-violet-500 bg-violet-500"
+                                : "border-slate-300 bg-white",
+                            )}
+                          >
+                            {checked && (
+                              <Check className="h-2.5 w-2.5 text-white" />
+                            )}
+                          </span>
+                          <input
+                            type="checkbox"
+                            className="sr-only"
+                            checked={checked}
+                            onChange={() => togglePendingSpecId(item.id)}
+                          />
+                          <div className="flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-bold text-slate-700">
+                                {item.code}
+                              </span>
+                              <span className="font-medium text-slate-700">
+                                {item.title}
+                              </span>
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Test cases — AI generated from acceptance criteria */}
           <div className="shrink-0 rounded-xl border border-slate-200 bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-700">
                 <FlaskConical className="h-3.5 w-3.5 text-cyan-600" />
                 测试用例
-                {task.testCases && task.testCases.length > 0 && (
+                {testCases.length > 0 && (
                   <span className="text-[11px] font-normal text-slate-400">
-                    {task.testCases.filter((t) => t.done).length}/
-                    {task.testCases.length}
+                    {testCases.filter((t) => t.status === "active").length}/
+                    {testCases.length}
                   </span>
                 )}
               </h3>
@@ -549,55 +758,66 @@ export default function TaskDetailPage({
                 ) : (
                   <Sparkles className="h-3 w-3" />
                 )}
-                {task.testCases && task.testCases.length > 0
-                  ? "重新生成"
-                  : "AI 生成"}
+                {testCases.length > 0 ? "重新生成" : "AI 生成"}
               </button>
             </div>
-            {task.testCases && task.testCases.length > 0 ? (
+            {testCases.length > 0 ? (
               <div className="flex max-h-52 flex-col gap-2 overflow-y-auto">
-                {task.testCases.map((tc, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg border border-slate-100 bg-slate-50 p-2.5"
-                  >
-                    <button
-                      onClick={() => handleTestCaseToggle(idx)}
-                      className="flex w-full items-start gap-2 text-left"
+                {testCases.map((tc) => {
+                  const checked = tc.status === "active";
+                  const stepsText = tc.steps
+                    .map((s) => s.action)
+                    .join("\n");
+                  return (
+                    <div
+                      key={tc.id}
+                      className="rounded-lg border border-slate-100 bg-slate-50 p-2.5"
                     >
-                      <span
-                        className={cn(
-                          "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border",
-                          tc.done
-                            ? "border-emerald-500 bg-emerald-500"
-                            : "border-slate-300 bg-white",
-                        )}
+                      <button
+                        onClick={() => handleTestCaseToggle(tc.id)}
+                        className="flex w-full items-start gap-2 text-left"
                       >
-                        {tc.done && <Check className="h-2.5 w-2.5 text-white" />}
-                      </span>
-                      <span
-                        className={cn(
-                          "text-[12px] font-medium leading-snug",
-                          tc.done
-                            ? "text-slate-400 line-through"
-                            : "text-slate-700",
+                        <span
+                          className={cn(
+                            "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border",
+                            checked
+                              ? "border-emerald-500 bg-emerald-500"
+                              : "border-slate-300 bg-white",
+                          )}
+                        >
+                          {checked && (
+                            <Check className="h-2.5 w-2.5 text-white" />
+                          )}
+                        </span>
+                        <span
+                          className={cn(
+                            "flex-1 text-[12px] font-medium leading-snug",
+                            checked
+                              ? "text-slate-400 line-through"
+                              : "text-slate-700",
+                          )}
+                        >
+                          {tc.title}
+                        </span>
+                        {tc.source === "ai_drafted" && (
+                          <span className="rounded bg-violet-100 px-1 py-0.5 text-[9px] font-medium text-violet-700">
+                            AI
+                          </span>
                         )}
-                      >
-                        {tc.title}
-                      </span>
-                    </button>
-                    {tc.steps && (
-                      <p className="mt-1 whitespace-pre-wrap pl-6 text-[11px] leading-relaxed text-slate-500">
-                        步骤：{tc.steps}
-                      </p>
-                    )}
-                    {tc.expected && (
-                      <p className="mt-0.5 pl-6 text-[11px] leading-relaxed text-emerald-600">
-                        预期：{tc.expected}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                      </button>
+                      {stepsText && (
+                        <p className="mt-1 whitespace-pre-wrap pl-6 text-[11px] leading-relaxed text-slate-500">
+                          步骤：{stepsText}
+                        </p>
+                      )}
+                      {tc.expectedResult && (
+                        <p className="mt-0.5 pl-6 text-[11px] leading-relaxed text-emerald-600">
+                          预期：{tc.expectedResult}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-[12px] text-slate-400">

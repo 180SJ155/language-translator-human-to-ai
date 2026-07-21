@@ -13,7 +13,7 @@ import {
   defectPriorityEnum,
   defectStatusEnum,
 } from "@/lib/db/schema";
-import {asc, eq} from "drizzle-orm";
+import {asc, eq, and, ne} from "drizzle-orm";
 import {alias} from "drizzle-orm/pg-core";
 import {getAccessContext, canAccessProject} from "@/lib/testing/access";
 import {
@@ -37,6 +37,7 @@ import {
   canTransitionDefect,
   type DefectStatus,
 } from "@/lib/testing/defects";
+import {runConvergeAndPersist} from "@/lib/spec/converge";
 
 const reporter = alias(users, "defect_reporter");
 const assignee = alias(users, "defect_assignee");
@@ -253,6 +254,36 @@ export async function PATCH(
 
   const row = await loadDefect(id);
   const history = await loadHistory(id);
+
+  // spec-kit：若 defect 刚关闭/拒绝，且同 requirement 下已无其他 open 缺陷，
+  // 自动跑一次 converge（0 LLM），把 driftReport 刷新到 outputs.metadata。
+  // 非阻塞，失败不影响 defect 关闭本身。
+  if (
+    nextStatus &&
+    (CLOSED_STATES as readonly string[]).includes(nextStatus) &&
+    row.requirementId
+  ) {
+    try {
+      const remainingOpen = await db
+        .select({id: defects.id})
+        .from(defects)
+        .where(
+          and(
+            eq(defects.requirementId, row.requirementId),
+            ne(defects.status, "closed"),
+            ne(defects.status, "rejected"),
+          ),
+        );
+      if (remainingOpen.length === 0) {
+        await runConvergeAndPersist(row.requirementId).catch((err) =>
+          console.warn("[defects] auto-converge failed (non-blocking):", err),
+        );
+      }
+    } catch (err) {
+      console.warn("[defects] auto-converge check failed (non-blocking):", err);
+    }
+  }
+
   return NextResponse.json({...row, history});
 }
 

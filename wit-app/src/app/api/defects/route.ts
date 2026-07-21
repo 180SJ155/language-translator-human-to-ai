@@ -9,6 +9,7 @@ import {
   testCases,
   testRuns,
   users,
+  specLinks,
   defectSeverityEnum,
   defectPriorityEnum,
   defectStatusEnum,
@@ -243,6 +244,39 @@ export async function POST(request: Request) {
         toStatus: status,
         comment: nonEmptyString(body.comment) ?? null,
       });
+
+      // spec-kit：若 defect 关联了 test_case，把 test_case 已绑定的 spec_items
+      // 自动关联到这个 defect（linkType='discovers'），让 D4 能溯源到具体 spec 条目
+      if (refValues.testCaseId && refValues.requirementId) {
+        try {
+          const verifiesLinks = await tx
+            .select({specItemId: specLinks.specItemId})
+            .from(specLinks)
+            .where(
+              and(
+                eq(specLinks.testCaseId, refValues.testCaseId),
+                eq(specLinks.linkType, "verifies"),
+              ),
+            );
+          const specItemIds = verifiesLinks
+            .map((l) => l.specItemId)
+            .filter((v): v is string => !!v);
+          if (specItemIds.length > 0) {
+            await tx.insert(specLinks).values(
+              specItemIds.map((specItemId) => ({
+                projectId: projectId as string,
+                requirementId: refValues.requirementId as string,
+                specItemId,
+                defectId: row.id,
+                linkType: "discovers" as const,
+                createdBy: "human",
+              })),
+            );
+          }
+        } catch (err) {
+          console.warn("[defects] spec_links auto-build failed (non-blocking):", err);
+        }
+      }
 
       return row;
     });

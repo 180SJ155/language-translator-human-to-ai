@@ -1585,7 +1585,7 @@ export const specLinkTypeEnum = pgEnum("spec_link_type", [
 
 export const consistencyRunTriggerEnum = pgEnum(
   "consistency_run_trigger",
-  ["compile", "retry", "converge"],
+  ["compile", "retry", "manual", "converge"],
 );
 
 export const consistencyRunStatusEnum = pgEnum("consistency_run_status", [

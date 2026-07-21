@@ -701,3 +701,85 @@ ${clarifyBlock}
 4. 如果 BDD 确认单内容不足以提取，specItems 返回空数组，不要编造`;
 }
 
+export interface D3DriftFinding {
+  /** 相关的 spec_item code（若能对应），否则留空 */
+  specCode?: string;
+  /** BDD/业务摘要中的关键名词或场景描述 */
+  scenario: string;
+  /** 为什么判定为漂移 */
+  reason: string;
+  /** 建议：补 task / 补测试 / 修 spec 等 */
+  recommendation: string;
+  severity: "error" | "warn";
+}
+
+/**
+ * Prompt for D3 spec_drift detection: compare BDD/spec key scenarios
+ * against the actual cursorInstructions of tasks. Returns drift findings
+ * where business intent is not reflected in implementation.
+ */
+export function d3DriftPrompt(
+  bddSummary: string,
+  specItems: Array<{code: string; title: string; description: string}>,
+  tasks: Array<{id: string; title: string; content: string}>,
+) {
+  const specBlock =
+    specItems.length === 0
+      ? "（无结构化 spec_items，请直接依据 BDD 确认单判定）"
+      : specItems
+          .map(
+            (s) =>
+              `- ${s.code} ${s.title}: ${s.description || "（无描述）"}`,
+          )
+          .join("\n");
+
+  const taskBlock =
+    tasks.length === 0
+      ? "（尚无 task，整体未实现）"
+      : tasks
+          .map(
+            (t, i) =>
+              `### Task ${i + 1}: ${t.title}\n${t.content || "（无指令内容）"}`,
+          )
+          .join("\n\n");
+
+  return `你是 WIT 的漂移审计师。请对比「业务规格」与「实际开发指令」，找出**语义层漂移**——即业务期望存在、但实现没有真正覆盖或偏离了原意的点。
+
+## 业务规格（BDD 确认单）
+${bddSummary}
+
+## 结构化 spec_items
+${specBlock}
+
+## 实际开发指令（tasks 的 cursorInstructions）
+${taskBlock}
+
+## 审计规则
+1. **只报真问题**：若业务规格整体已被 tasks 覆盖，findings 返回空数组，不要为了凑数硬报
+2. **语义层判定**：不要只看字面重叠，要判断业务意图是否被实现真正满足
+3. **可执行建议**：recommendation 必须具体可操作（如"补一个 task 处理 XX 场景"或"修 spec 删去 YY 因为不可实现"）
+4. **severity**：
+   - error: 业务核心场景完全缺失或实现方向错误
+   - warn: 实现部分覆盖、边界场景缺失、或措辞与原意有偏差
+
+## 输出 JSON 结构
+{
+  "findings": [
+    {
+      "specCode": "SI-003",
+      "scenario": "第三方 OAuth 登录",
+      "reason": "BDD 确认单提到微信/Google 登录，但所有 task 的 cursorInstruction 只涉及邮箱密码登录，无任何 OAuth 相关实现",
+      "recommendation": "新增一个 task 专门处理 OAuth 流程，或修正 BDD 确认单去掉该需求",
+      "severity": "error"
+    }
+  ]
+}
+
+## 严格要求
+1. 只输出 JSON，不要输出任何额外文字或 Markdown 代码块
+2. findings 数量上限 8 条，优先报 error
+3. specCode 必须从上面给出的 spec_items 列表中选，若无匹配则留空字符串
+4. 若整体一致，返回 {"findings": []}`;
+}
+
+

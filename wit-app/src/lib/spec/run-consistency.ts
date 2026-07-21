@@ -21,7 +21,7 @@ import {
   type MachineValidationReport,
 } from "./machine-validate";
 
-const MAX_ATTEMPTS = 3;
+const DEFAULT_MAX_ATTEMPTS = 3;
 
 export interface ConsistencyRunInput {
   requirementId: string;
@@ -37,6 +37,10 @@ export interface ConsistencyRunInput {
   testCases?: MachineValidationInput["testCases"];
   specLinks?: MachineValidationInput["specLinks"];
   taskSpecItemIds?: Record<string, string[]>;
+  trigger?: "compile" | "retry" | "manual" | "converge";
+  maxAttempts?: number;
+  startingFixHints?: ConsistencyIssue[];
+  startingAttemptNo?: number;
 }
 
 export interface ConsistencyAttempt {
@@ -46,6 +50,7 @@ export interface ConsistencyAttempt {
   status: "passed" | "warned" | "failed" | "aborted";
   durationMs: number;
   error?: string;
+  trigger: "compile" | "retry" | "manual" | "converge";
 }
 
 export interface ConsistencyRunResult {
@@ -99,6 +104,9 @@ function statusFromOverall(overall: "pass" | "warn" | "fail"): "passed" | "warne
 export async function runConsistencyWithRetry(
   input: ConsistencyRunInput,
 ): Promise<ConsistencyRunResult> {
+  const maxAttempts = input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+  const trigger = input.trigger ?? "compile";
+  const startNo = input.startingAttemptNo ?? 1;
   const machineReport = runMachineValidation({
     specItems: input.specItems ?? [],
     tasks: input.tasks.map((t) => ({
@@ -113,11 +121,14 @@ export async function runConsistencyWithRetry(
   });
 
   const attempts: ConsistencyAttempt[] = [];
-  let lastFixHints: ConsistencyIssue[] = [];
+  let lastFixHints: ConsistencyIssue[] = input.startingFixHints ?? [];
   let finalReport: ConsistencyReport | null = null;
   let finalStatus: "passed" | "warned" | "failed" = "failed";
 
-  for (let attemptNo = 1; attemptNo <= MAX_ATTEMPTS; attemptNo++) {
+  for (let i = 0; i < maxAttempts; i++) {
+    const attemptNo = startNo + i;
+    const attemptTrigger: ConsistencyAttempt["trigger"] =
+      i === 0 ? trigger : "retry";
     const startedAt = Date.now();
 
     const aiTask = (async () => {
@@ -135,7 +146,7 @@ export async function runConsistencyWithRetry(
             warns: machineReport.summary.warns,
             rules: machineReport.rules,
           },
-          fixHints: attemptNo > 1 ? lastFixHints : undefined,
+          fixHints: attemptNo > startNo || trigger !== "compile" ? lastFixHints : undefined,
         },
       );
       const aiResponse = await chat([
@@ -166,6 +177,7 @@ export async function runConsistencyWithRetry(
       status,
       durationMs,
       error,
+      trigger: attemptTrigger,
     };
     attempts.push(attempt);
 
@@ -173,7 +185,7 @@ export async function runConsistencyWithRetry(
       requirementId: input.requirementId,
       outputId: input.outputId,
       attemptNo,
-      trigger: attemptNo === 1 ? "compile" : "retry",
+      trigger: attemptTrigger,
       machineReport: machineReport as never,
       aiReport: (aiReport as unknown) ?? null,
       fixHints: (attemptNo > 1 ? lastFixHints : []) as never,
@@ -190,13 +202,11 @@ export async function runConsistencyWithRetry(
       lastFixHints = aiReport.issues.filter(
         (it) => it.severity === "error" || it.severity === "warn",
       );
-    } else if (attemptNo === MAX_ATTEMPTS) {
-      // AI 三次都失败，把 machine report 作为兜底结果
+    } else if (i === maxAttempts - 1) {
       finalStatus = machineReport.summary.errors > 0 ? "failed" : "warned";
     }
   }
 
-  // 把最新一次 run id 写到 outputs.latestConsistencyRunId
   const [latest] = await db
     .select({id: consistencyRuns.id})
     .from(consistencyRuns)
