@@ -583,3 +583,252 @@ interface DriftReport {
 - 不做 spec 文本的 git-like 版本树（只用递增 version + supersedes_id）
 - 不做跨需求的 spec 复用（每个需求独立 spec）
 - 不替换 `consistencyPrompt` 的底层模型（仍用 `getTextClient()`）
+
+---
+
+## 15. 企业级评审反馈（第二轮）
+
+> 评审视角：假设 wit-app 要交付给 500+ 人研发组织使用，单项目 1000+ 需求、10000+ 任务规模，需满足审计/合规/可观测性/灰度发布等企业级要求。
+> 评审结论：**方向正确，但需补充 9 项关键设计 + 3 项工作量修正后方可启动实施**。
+
+### 15.1 总体评价
+
+| 维度 | 评分 | 说明 |
+|---|---|---|
+| 业务价值 | ✓ 良好 | 准确识别了三大孤岛问题，闭环设计合理 |
+| 技术可行性 | ✓ 良好 | 复用现有架构，无大技术风险 |
+| 数据模型 | ✗ **不合格** | 缺关键字段（project_id / 软删除 / 审计），无法支撑多租户与合规 |
+| 可观测性 | ✗ **不合格** | 无 metrics / tracing / alerting 设计 |
+| 运维与发布 | ✗ **不合格** | 无灰度 / 回滚 / feature flag |
+| 工作量估计 | ✗ **偏激进** | 8 人天缺测试/文档/灰度，实际需 13-15 人天 |
+
+### 15.2 Critical 问题（阻断实施，必须先修）
+
+#### C1 — `spec_items` / `spec_snapshots` / `consistency_runs` 缺 `project_id`
+
+**问题**：§4.1 三张新表只挂 `requirement_id`，未冗余 `project_id`。
+
+**对比**：[testCases 表](src/lib/db/schema.ts#L791-L835) 同时挂 `projectId + requirementId + taskId`，是项目内多租户隔离的标准做法。
+
+**影响**：
+- 项目级查询必须先 JOIN `requirements` 才能拿到 `project_id`，性能差
+- 后续若要加行级安全（RLS）或项目级权限控制，无法直接基于 `project_id` 落地
+- 与 wit-app 现有所有业务表的字段约定不一致
+
+**修复**：三张表都加 `project_id NOT NULL REFERENCES projects(id) ON DELETE CASCADE` + 索引。
+
+#### C2 — 全部新表缺软删除（`deleted_at`）
+
+**问题**：4 张新表都是物理删除。
+
+**对比**：wit-app 现有表如 `requirements/outputs/tasks` 物理删除，但 `testCases` 在企业实践中常要求软删除（审计、误删恢复、GDPR）。
+
+**影响**：
+- spec_item 被误删 → 所有 spec_link、历史 consistency_run 失去上下文
+- spec_snapshot 删除 → 无法回溯历史漂移
+- 合规审计无法满足"数据可恢复"要求
+
+**修复**：所有新表加 `deleted_at timestamptz`，删除走 `UPDATE ... SET deleted_at = now()`；查询统一加 `WHERE deleted_at IS NULL`。可通过 Drizzle 的 `$isDeleted()` 软删除扩展统一处理。
+
+#### C3 — 缺审计日志表 `audit_logs`
+
+**问题**：spec_items / spec_links / spec_snapshots 都允许人工编辑，但设计里没有任何"谁改了什么"的记录。
+
+**影响**：
+- 企业合规（SOC2 / ISO 27001 / 等保）强制要求审计关键数据变更
+- 出问题时无法追溯责任
+- 多人协作时改动冲突无法定位
+
+**修复**：新增 `audit_logs` 表：
+
+```sql
+CREATE TABLE audit_logs (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id    uuid REFERENCES projects(id) ON DELETE CASCADE,
+  actor_id      uuid REFERENCES users(id),
+  entity_type   text NOT NULL,  -- spec_item | spec_link | test_case | ...
+  entity_id     uuid NOT NULL,
+  action        text NOT NULL,  -- create | update | delete | restore
+  before        jsonb,
+  after         jsonb,
+  ip            text,
+  user_agent    text,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_audit_logs_project_entity ON audit_logs(project_id, entity_type, entity_id);
+CREATE INDEX idx_audit_logs_actor ON audit_logs(actor_id, created_at);
+```
+
+通过统一的 `logAudit()` 工具在 API 层埋点（不污染业务代码）。
+
+#### C4 — 缺并发控制（乐观锁）
+
+**问题**：多个 PM 同时编辑同一 spec_item 时，后写覆盖先写，无任何提示。
+
+**影响**：
+- 团队协作场景下数据丢失
+- spec_snapshot 与 spec_item 不一致
+
+**修复**：所有可编辑表加 `version integer NOT NULL DEFAULT 1`，UPDATE 时 `WHERE id = ? AND version = ?`，受影响行数 = 0 时返回 409 Conflict。
+
+#### C5 — 缺 RBAC 鉴权设计
+
+**问题**：设计里 6 个新端点（`/api/spec-items/*`、`/api/requirements/[id]/converge` 等）未提及权限控制。
+
+**影响**：
+- 任意登录用户可改任意项目的 spec
+- 离职员工凭旧 token 可继续操作
+- 跨部门项目互相可见
+
+**修复**：在 Phase A 增加 `requirePermission('spec:edit', projectId)` 中间件；角色矩阵：
+- `spec:read` — 项目所有成员
+- `spec:edit` — PM / Architect
+- `spec:approve` — 项目 owner
+- `converge:trigger` — QA Lead / PM
+
+### 15.3 Major 问题（影响生产质量，需在 Phase 内修）
+
+#### M1 — `spec_links` 表容量规划缺失
+
+**问题**：spec_links 是多对多矩阵，单项目 1000 需求 × 20 spec_items/req × 30 tasks/req = 60 万行/项目。10 个项目就是 600 万行，JOIN 查询会变慢。
+
+**修复**：
+- 按 `project_id` 做 PostgreSQL 声明式分区（PARTITION BY LIST (project_id)）
+- 加复合索引 `(project_id, link_type, entity_id)`
+- 设计数据保留策略：defect 关闭 + 6 个月后归档（移到 `spec_links_archive`）
+
+#### M2 — 可观测性设计为零
+
+**问题**：retry 链 + 机器校验 + AI 校验是关键链路，但设计里没有：
+- metrics（attempt 次数分布、AI 校验耗时 P99、机器校验规则触发率）
+- tracing（一次 compile 跨 3-5 个 AI 调用，需要 trace 串联）
+- alerting（AI 校验失败率 > 10% 应告警）
+
+**修复**：Phase A 加入 `src/lib/observability/metrics.ts`，定义 Prometheus 兼容计数器；Phase D 在重试链路埋 OpenTelemetry trace；Phase E 配置 Grafana 告警规则。
+
+#### M3 — 缺灰度发布 / Feature Flag
+
+**问题**：Phase B 上线后所有项目立刻启用 specItems 提取，若 prompt 有 bug 会影响所有 compile。
+
+**修复**：所有新逻辑走 `metadata.specKitV2Enabled` flag（项目级），先在 1-2 个试点项目启用，1-2 周后全量。Phase A 提供 `isSpecKitV2Enabled(projectId)` 工具函数。
+
+#### M4 — 缺回滚预案
+
+**问题**：每个 Phase 都说"独立可交付"，但没说**怎么回滚**。
+
+**修复**：每个 Phase 必须配套：
+- DB 迁移是否可逆（DROP 是否安全？已有数据怎么办？）
+- Feature flag 关闭后旧路径是否仍可用
+- 监控指标阈值（多少错误率触发自动回滚）
+
+#### M5 — 成本控制不足
+
+**问题**：retry 链最坏情况单次 compile 调 3 次 AI 校验 + 1 次 specItems 提取 + 1 次 testCase 生成 = 5 次 LLM 调用。日均 100 次 compile → 500 LLM 调用 → 1000+ RMB/天。
+
+**修复**：
+- `consistency_runs` 加 `tokens_in / tokens_out / cost_cny` 字段
+- 设项目级月度预算上限（如 500 RMB/月）
+- 超预算时降级为"仅机器校验"，跳过 AI 校验
+
+#### M6 — 缺 Idempotency Key 支持
+
+**问题**：AI 生成测试用例的 API，网络抖动重试时会生成两份。
+
+**修复**：所有"生成类"API 支持 `Idempotency-Key` HTTP 头，5 分钟内同 key 返回缓存结果（参考 Stripe）。
+
+#### M7 — 缺分页策略
+
+**问题**：`GET /api/spec-items?requirementId=...` 可能返回上百条，未限定分页。
+
+**修复**：所有列表 API 强制 `limit/offset`，默认 limit=50，最大 limit=200。
+
+### 15.4 Minor 问题（建议补充）
+
+#### m1 — 命名/类型不一致
+
+设计里 `spec_items.kind` / `spec_items.status` / `spec_links.link_type` 都用 `text`，但 wit-app 现有同类字段用 `pgEnum`（如 [testCaseTypeEnum](src/lib/db/schema.ts#L719)）。统一改为 pgEnum 更安全。
+
+#### m2 — 缺国际化
+
+错误消息全中文，但企业级产品通常需要 i18n。建议所有用户可见字符串走 `src/lib/i18n/messages.ts` 统一管理。
+
+#### m3 — 测试策略单薄
+
+只说"单元测试 80% + Playwright E2E"。企业级应补充：
+- **契约测试**：API schema 用 OpenAPI 描述 + 自动生成 mock
+- **性能压测**：spec_links 100 万行的 JOIN 性能基线
+- **故障注入**：故意让 LLM 调用失败，验证 retry 链
+- **Prompt 快照测试**：prompt 改动用 git diff 评审
+
+#### m4 — 缺数据保留策略
+
+未定义 spec_snapshots / consistency_runs 的保留期。建议：
+- consistency_runs：保留 90 天，老的转冷存储
+- spec_snapshots：永久（量小且关键）
+- audit_logs：保留 1 年（合规要求）
+
+#### m5 — 缺 OpenAPI / API 文档
+
+新增 6+ 个端点，应在 `docs/api/` 下维护 OpenAPI 规范，便于前端/第三方集成。
+
+#### m6 — 缺 Runbook
+
+新流程上线后，运维需要操作手册（如"consistency_runs 表满怎么办""AI 校验超时如何手动重试"）。
+
+### 15.5 修订后的工作量（13-15 人天）
+
+| Phase | 原估 | 修订 | 增量原因 |
+|---|---|---|---|
+| A 数据模型 + 机器校验 | 1.5d | **2.5d** | +project_id / +软删除 / +audit_logs / +RBAC / +metrics 基础设施 |
+| B specItems 提取 + 快照 | 1.5d | **2d** | +i18n / +prompt 测试 |
+| C 测试用例迁移 | 1d | **1.5d** | +双写事务边界 / +回填脚本幂等性 |
+| D AI 重试链 | 1d | **2d** | +tracing / +成本统计 / +idempotency |
+| E Converge | 1.5d | **2d** | +告警规则 / +灰度 |
+| F UI + 端到端 | 1.5d | **2.5d** | +契约测试 / +压测 / +runbook |
+| **合计** | **8d** | **12.5d** | +56% |
+| 灰度观察期（不阻塞） | — | +1w | 1-2 个项目灰度 |
+
+**建议**：按修订后的 12.5d 排期，两人并行可压到 7-8 个工作日。
+
+### 15.6 必须先修才能启动 Phase A 的 3 件事
+
+1. **数据模型修订**：把 C1（project_id）/ C2（软删除）/ C4（乐观锁）三个字段加到 §4 所有新表 DDL，并产出 `0029_spec_kit_core.sql`（v2）
+2. **RBAC 矩阵**：与产品/安全对齐 §15.3-C5 的角色定义
+3. **可观测性基线**：确定 metrics 后端（Prometheus? 内置 counters?）+ tracing 方案（OTel?），否则 Phase D 上线后无法定位 retry 链异常
+
+### 15.7 风险清单补充
+
+在 §12 风险清单基础上追加：
+
+| # | 风险 | 阶段 | 缓解 |
+|---|---|---|---|
+| R11 | spec_links 表爆炸导致 JOIN 慢 | Phase A+E | 按 project_id 分区 + 6 个月归档 |
+| R12 | LLM 成本失控 | Phase D | 项目级月度预算 + 超限降级 |
+| R13 | 多 PM 并发编辑覆盖 | Phase B | 乐观锁 + 409 Conflict |
+| R14 | Feature flag 关闭后历史数据失效 | 全部 | flag 仅控制新代码路径，旧路径至少保留 8 周 |
+| R15 | 审计日志写入失败导致业务回滚 | Phase A | audit_logs 写入异步，不阻塞主事务 |
+| R16 | LLM 供应商抖动导致 compile 大面积失败 | Phase D | retry 链只针对 AI 校验；compile 主流程不依赖 AI 可用 |
+| R17 | spec_items 提取结果质量参差 | Phase B | UI 强制人工 review 后才进入 compile |
+
+---
+
+## 16. 评审结论与建议
+
+### 16.1 结论
+
+设计**业务方向正确**，但**工程化深度不足**，需补强后方可进入实施。
+
+### 16.2 推荐路径
+
+**推荐路径 A（保守，推荐企业级）**：先做 §15.6 的 3 件修订，再启动 Phase A；按修订后的 12.5d 排期。
+
+**推荐路径 B（激进，仅适合内部小范围试点）**：按原 8d 推进，但限定 1 个非核心项目灰度，3 个月后再决定是否全量。
+
+### 16.3 决策点
+
+需用户确认：
+1. **数据保留**：spec_snapshots / consistency_runs / audit_logs 的保留期是否符合内部合规要求？
+2. **RBAC**：§15.3-C5 的角色矩阵是否覆盖了实际组织结构？
+3. **可观测性栈**：wit-app 是否已有 metrics/tracing 基础设施？没有的话 Phase A 要扩 +1d 搭建
+4. **灰度策略**：能否接受 1-2 个项目先试用 1-2 周再全量？
+5. **预算上限**：项目级 LLM 月度预算建议值（500 RMB? 1000 RMB?）
