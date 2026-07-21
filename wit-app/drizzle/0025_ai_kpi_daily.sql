@@ -34,5 +34,5 @@ CREATE INDEX IF NOT EXISTS "ai_kpi_project_idx" ON "ai_kpi_daily" ("project_id")
 DO $$ BEGIN
   ALTER TABLE "ai_kpi_daily" ADD CONSTRAINT "ai_kpi_daily_user_id_users_id_fk"
     FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE cascade ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;

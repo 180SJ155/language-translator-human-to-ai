@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS "skills" (
 DO $$ BEGIN
   ALTER TABLE "skills" ADD CONSTRAINT "skills_creator_id_users_id_fk"
     FOREIGN KEY ("creator_id") REFERENCES "users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 CREATE INDEX IF NOT EXISTS "skills_kind_idx" ON "skills" ("kind");

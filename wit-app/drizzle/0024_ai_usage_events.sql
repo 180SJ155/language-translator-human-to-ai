@@ -42,5 +42,5 @@ CREATE INDEX IF NOT EXISTS "ai_usage_created_idx" ON "ai_usage_events" ("created
 DO $$ BEGIN
   ALTER TABLE "ai_usage_events" ADD CONSTRAINT "ai_usage_events_user_id_users_id_fk"
     FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;

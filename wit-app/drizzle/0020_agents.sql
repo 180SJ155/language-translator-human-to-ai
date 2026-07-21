@@ -31,14 +31,14 @@ CREATE INDEX IF NOT EXISTS "agents_builtin_idx" ON "agents" ("is_builtin");
 DO $$ BEGIN
   ALTER TABLE "agents" ADD CONSTRAINT "agents_creator_id_users_id_fk"
     FOREIGN KEY ("creator_id") REFERENCES "users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 -- chat_sessions.agent_id 已在 0018 建好（uuid 列），这里补外键
 DO $$ BEGIN
   ALTER TABLE "chat_sessions" ADD CONSTRAINT "chat_sessions_agent_id_agents_id_fk"
     FOREIGN KEY ("agent_id") REFERENCES "agents"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 -- 内置 3 个 seed agent

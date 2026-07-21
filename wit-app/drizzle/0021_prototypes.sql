@@ -39,23 +39,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS "prototypes_preview_token_uniq" ON "prototypes
 DO $$ BEGIN
   ALTER TABLE "prototypes" ADD CONSTRAINT "prototypes_session_id_chat_sessions_id_fk"
     FOREIGN KEY ("session_id") REFERENCES "chat_sessions"("id") ON DELETE cascade ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 DO $$ BEGIN
   ALTER TABLE "prototypes" ADD CONSTRAINT "prototypes_requirement_id_requirements_id_fk"
     FOREIGN KEY ("requirement_id") REFERENCES "requirements"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 DO $$ BEGIN
   ALTER TABLE "prototypes" ADD CONSTRAINT "prototypes_project_id_projects_id_fk"
     FOREIGN KEY ("project_id") REFERENCES "projects"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 DO $$ BEGIN
   ALTER TABLE "prototypes" ADD CONSTRAINT "prototypes_creator_id_users_id_fk"
     FOREIGN KEY ("creator_id") REFERENCES "users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;

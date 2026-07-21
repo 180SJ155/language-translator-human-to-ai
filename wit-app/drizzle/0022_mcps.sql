@@ -27,12 +27,12 @@ CREATE INDEX IF NOT EXISTS "mcps_enabled_idx" ON "mcps" ("is_enabled");
 DO $$ BEGIN
   ALTER TABLE "mcps" ADD CONSTRAINT "mcps_creator_id_users_id_fk"
     FOREIGN KEY ("creator_id") REFERENCES "users"("id") ON DELETE set null ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 
 -- skills.mcp_id 已在 0019 建好（uuid 列），这里补外键
 DO $$ BEGIN
   ALTER TABLE "skills" ADD CONSTRAINT "skills_mcp_id_mcps_id_fk"
     FOREIGN KEY ("mcp_id") REFERENCES "mcps"("id") ON DELETE cascade ON UPDATE no action;
-EXCEPTION WHEN (duplicate_object OR undefined_column) THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
