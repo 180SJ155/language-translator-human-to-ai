@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect, useRef, useState, useCallback, Fragment} from "react";
+import {useEffect, useRef, useState, useCallback} from "react";
 import {useParams, useRouter} from "next/navigation";
 import {
   ArrowLeft,
@@ -17,6 +17,7 @@ import {
   LayoutTemplate,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
+import {MarkdownRenderer} from "@/components/chat/markdown-renderer";
 
 interface AgentSummary {
   id: string;
@@ -78,66 +79,6 @@ interface ChatMessage {
 interface ProjectLite {
   id: string;
   name: string;
-}
-
-// 简易 markdown 渲染：处理 ```code``` / `inline code` / **bold**
-function renderMarkdown(text: string) {
-  if (!text) return null;
-  const parts: React.ReactNode[] = [];
-  const codeBlock = /```([\s\S]*?)```/g;
-  let lastIdx = 0;
-  let match: RegExpExecArray | null;
-  let key = 0;
-
-  while ((match = codeBlock.exec(text)) !== null) {
-    if (match.index > lastIdx) {
-      parts.push(
-        <Fragment key={key++}>
-          {renderInline(text.slice(lastIdx, match.index))}
-        </Fragment>,
-      );
-    }
-    parts.push(
-      <pre
-        key={key++}
-        className="my-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-[12px] leading-relaxed text-slate-100"
-      >
-        <code>{match[1].replace(/^\n/, "")}</code>
-      </pre>,
-    );
-    lastIdx = match.index + match[0].length;
-  }
-  if (lastIdx < text.length) {
-    parts.push(
-      <Fragment key={key++}>{renderInline(text.slice(lastIdx))}</Fragment>,
-    );
-  }
-  return parts;
-}
-
-function renderInline(text: string) {
-  // 处理 `inline code` 和 **bold**
-  const tokens = text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
-  return tokens.map((t, i) => {
-    if (t.startsWith("`") && t.endsWith("`")) {
-      return (
-        <code
-          key={i}
-          className="rounded bg-slate-100 px-1 py-0.5 text-[12px] font-mono text-rose-600"
-        >
-          {t.slice(1, -1)}
-        </code>
-      );
-    }
-    if (t.startsWith("**") && t.endsWith("**")) {
-      return (
-        <strong key={i} className="font-semibold">
-          {t.slice(2, -2)}
-        </strong>
-      );
-    }
-    return <Fragment key={i}>{t}</Fragment>;
-  });
 }
 
 export default function ChatSessionPage() {
@@ -597,9 +538,7 @@ export default function ChatSessionPage() {
               <Avatar role="assistant" />
               <div className="rounded-xl rounded-tl-sm border border-slate-200 bg-slate-50 px-4 py-3">
                 {streamingText ? (
-                  <div className="prose-chat text-[13px] leading-relaxed text-slate-700">
-                    {renderMarkdown(streamingText)}
-                  </div>
+                  <MarkdownRenderer content={streamingText} />
                 ) : (
                   <div className="flex items-center gap-1.5 text-[12px] text-slate-400">
                     <span className="italic">AI 正在思考中</span>
@@ -950,7 +889,7 @@ function MessageBubble({msg}: {msg: ChatMessage}) {
               </div>
             )}
             {msg.content ? (
-              <div>{renderMarkdown(msg.content)}</div>
+              <MarkdownRenderer content={msg.content} />
             ) : (
               !msg.toolCalls && <div className="text-slate-400 italic">（无内容）</div>
             )}

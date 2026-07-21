@@ -41,6 +41,7 @@ import {
   type VersionStatus,
 } from "@/lib/versions/client-types";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
+import {MarkdownRenderer} from "@/components/chat/markdown-renderer";
 
 interface Project {
   id: string;
@@ -1253,9 +1254,7 @@ function ChatTab({
                       思考中...
                     </div>
                   ) : (
-                    <pre className="whitespace-pre-wrap font-sans">
-                      {msg.content}
-                    </pre>
+                    <MarkdownRenderer content={msg.content} />
                   )}
                 </div>
               </div>
