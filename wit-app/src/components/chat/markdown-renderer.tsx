@@ -187,7 +187,9 @@ export function MarkdownRenderer({content}: {content: string}) {
           ),
           table: ({children}) => (
             <div className="my-3 overflow-x-auto rounded-md border border-slate-200">
-              {children}
+              <table className="w-full border-collapse text-[12.5px]">
+                {children}
+              </table>
             </div>
           ),
           span: ({children, ...rest}) => {
