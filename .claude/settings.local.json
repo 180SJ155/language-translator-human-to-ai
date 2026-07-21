@@ -21,7 +21,13 @@
       "Bash(pip install *)",
       "Bash(python -m playwright install chromium)",
       "Bash('D:\\\\Tools\\\\python313\\\\python.exe' -m playwright install chromium)",
-      "Bash('D:\\\\Tools\\\\python313\\\\python.exe' 'C:\\\\Users\\\\tisson\\\\AppData\\\\Local\\\\Temp\\\\test-prototype.py')"
+      "Bash('D:\\\\Tools\\\\python313\\\\python.exe' 'C:\\\\Users\\\\tisson\\\\AppData\\\\Local\\\\Temp\\\\test-prototype.py')",
+      "Bash(ls \"D:\\\\Work\\\\tisson\\\\yu-ai-code-mother\\\\yu-ai-code-mother-frontend\\\\\")",
+      "Read(//d/Work/tisson/yu-ai-code-mother/**)",
+      "Bash(pnpm exec *)",
+      "Bash(python -c \"import playwright\")",
+      "Bash(pip show *)",
+      "Bash(/d/Tools/python313/python -m playwright install chromium)"
     ]
   }
 }

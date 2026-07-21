@@ -28,7 +28,10 @@ async function main() {
   );
   const {createRedisConnection} = await import("@/lib/queue/redis");
   const {runRequirementAnalysis} = await import("@/lib/analysis/run-analysis");
-  const {runPrototypeGeneration} = await import("@/lib/prototype/generate");
+  const {
+    runPrototypeGeneration,
+    runPrototypeRevision,
+  } = await import("@/lib/prototype/generate");
   const {rollupDailyKpi} = await import("@/lib/kpi/rollup");
 
   const connection = createRedisConnection();
@@ -50,8 +53,15 @@ async function main() {
     PROTOTYPE_QUEUE_NAME,
     async (job) => {
       console.log(
-        `[worker] processing prototype job ${job.id} prototype=${job.data.prototypeId}`,
+        `[worker] processing prototype job ${job.id} prototype=${job.data.prototypeId} mode=${job.data.mode || "generate"}`,
       );
+      if (job.data.mode === "revise") {
+        return runPrototypeRevision(
+          job.data.prototypeId,
+          job.data.instruction || "",
+          job.data.selectedElement ?? null,
+        );
+      }
       return runPrototypeGeneration(job.data.prototypeId);
     },
     {connection, concurrency: 1},

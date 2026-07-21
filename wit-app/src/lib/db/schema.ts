@@ -503,6 +503,38 @@ export const prototypes = pgTable(
   ],
 );
 
+export const prototypeVersionChangeTypeEnum = pgEnum(
+  "prototype_version_change_type",
+  ["initial", "revise", "manual", "rollback"],
+);
+
+export const prototypeVersions = pgTable(
+  "prototype_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    prototypeId: uuid("prototype_id")
+      .references(() => prototypes.id, {onDelete: "cascade"})
+      .notNull(),
+    source: text("source").default("").notNull(),
+    version: integer("version").notNull(),
+    instruction: text("instruction"),
+    selectedElement: jsonb("selected_element"),
+    changeType: prototypeVersionChangeTypeEnum("change_type")
+      .default("revise")
+      .notNull(),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", {withTimezone: true})
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("prototype_versions_proto_idx").on(table.prototypeId),
+    index("prototype_versions_proto_ver_idx").on(table.prototypeId, table.version),
+  ],
+);
+
 export const knowledgeSourceTypeEnum = pgEnum("knowledge_source_type", [
   "code_pattern",
   "business_rule",

@@ -15,9 +15,11 @@ import {
   X,
   Bot,
   LayoutTemplate,
+  Pencil,
 } from "lucide-react";
 import {cn} from "@/lib/utils";
 import {MarkdownRenderer} from "@/components/chat/markdown-renderer";
+import {PrototypeEditorDrawer} from "@/components/prototype/prototype-editor-drawer";
 
 interface AgentSummary {
   id: string;
@@ -35,6 +37,7 @@ interface PrototypeMeta {
   framework: "html" | "react-standalone";
   previewToken: string;
   error: string | null;
+  version: number;
   updatedAt: string;
 }
 
@@ -100,7 +103,9 @@ export default function ChatSessionPage() {
   const [availableSkills, setAvailableSkills] = useState<SkillSummary[]>([]);
   const [availableAgents, setAvailableAgents] = useState<AgentSummary[]>([]);
   const [prototypes, setPrototypes] = useState<PrototypeMeta[]>([]);
-  const [showProtoDialog, setShowProtoDialog] = useState(false);
+  const [protoMode, setProtoMode] = useState(false);
+  const [protoSubmitting, setProtoSubmitting] = useState(false);
+  const [editingProto, setEditingProto] = useState<PrototypeMeta | null>(null);
 
   const activeSkillIds: string[] = Array.isArray(
     (session?.metadata as {skillIds?: unknown} | null)?.skillIds,
@@ -145,6 +150,13 @@ export default function ChatSessionPage() {
     messagesEndRef.current?.scrollIntoView({behavior: "smooth"});
   }, [messages, streamingText]);
 
+  const refreshPrototypes = useCallback(() => {
+    fetch(`/api/chat/sessions/${sessionId}/prototypes`)
+      .then((r) => r.json())
+      .then((rows: PrototypeMeta[]) => setPrototypes(rows))
+      .catch(() => setPrototypes([]));
+  }, [sessionId]);
+
   useEffect(() => {
     // 拉取可用 skill 与 agent 列表
     fetch("/api/skills?enabled=true")
@@ -155,11 +167,8 @@ export default function ChatSessionPage() {
       .then((r) => r.json())
       .then((rows: AgentSummary[]) => setAvailableAgents(rows))
       .catch(() => setAvailableAgents([]));
-    fetch(`/api/chat/sessions/${sessionId}/prototypes`)
-      .then((r) => r.json())
-      .then((rows: PrototypeMeta[]) => setPrototypes(rows))
-      .catch(() => setPrototypes([]));
-  }, [sessionId]);
+    refreshPrototypes();
+  }, [sessionId, refreshPrototypes]);
 
   // 有 pending/generating 时轮询
   useEffect(() => {
@@ -168,25 +177,23 @@ export default function ChatSessionPage() {
     );
     if (!hasPending) return;
     const timer = setTimeout(() => {
-      fetch(`/api/chat/sessions/${sessionId}/prototypes`)
-        .then((r) => r.json())
-        .then((rows: PrototypeMeta[]) => setPrototypes(rows))
-        .catch(() => {});
+      refreshPrototypes();
     }, 3000);
     return () => clearTimeout(timer);
-  }, [prototypes, sessionId]);
+  }, [prototypes, refreshPrototypes]);
 
   async function createPrototype(description: string, framework: "html" | "react-standalone") {
-    setShowProtoDialog(false);
     const res = await fetch(`/api/chat/sessions/${sessionId}/prototypes`, {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({description, framework}),
     });
-    if (res.ok) {
-      const created: PrototypeMeta = await res.json();
-      setPrototypes((prev) => [created, ...prev]);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.error || `创建失败 (${res.status})`);
     }
+    const created: PrototypeMeta = await res.json();
+    setPrototypes((prev) => [created, ...prev]);
   }
 
   async function selectAgent(agentId: string | null) {
@@ -229,7 +236,22 @@ export default function ChatSessionPage() {
 
   async function send() {
     const content = input.trim();
-    if (!content || streaming) return;
+    if (!content || streaming || protoSubmitting) return;
+
+    // 原型模式：直接走 createPrototype，不走 chat 消息流
+    if (protoMode) {
+      setProtoSubmitting(true);
+      setErrorMsg(null);
+      try {
+        await createPrototype(content, "html");
+        setInput("");
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : "生成原型失败");
+      } finally {
+        setProtoSubmitting(false);
+      }
+      return;
+    }
 
     setErrorMsg(null);
     setInput("");
@@ -498,9 +520,14 @@ export default function ChatSessionPage() {
               Skills
             </button>
             <button
-              onClick={() => setShowProtoDialog(true)}
-              className="flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-slate-500 hover:bg-slate-100"
-              title="生成原型"
+              onClick={() => setProtoMode((v) => !v)}
+              className={cn(
+                "flex h-7 items-center gap-1 rounded-md px-2 text-[12px]",
+                protoMode
+                  ? "bg-violet-600 text-white hover:bg-violet-700"
+                  : "text-slate-500 hover:bg-slate-100",
+              )}
+              title={protoMode ? "已开启原型模式：输入即生成原型（再次点击关闭）" : "开启原型模式：输入描述即生成原型"}
             >
               <LayoutTemplate className="h-3.5 w-3.5" />
               原型
@@ -592,12 +619,37 @@ export default function ChatSessionPage() {
               ))}
             </div>
           )}
+          {protoMode && (
+            <div className="mb-2 flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-1.5 text-[11px] text-violet-700">
+              <LayoutTemplate className="h-3.5 w-3.5 shrink-0" />
+              <span className="flex-1">
+                <b>原型模式</b>：输入描述按 Enter 即生成原型（不进入对话）
+              </span>
+              <button
+                onClick={() => setProtoMode(false)}
+                className="rounded px-1 py-0.5 text-[10px] hover:bg-violet-100"
+              >
+                退出
+              </button>
+            </div>
+          )}
           <div className="flex items-end gap-2">
             <textarea
               ref={textareaRef}
-              className="flex-1 resize-none rounded-xl border border-slate-200 px-3.5 py-2.5 text-[13px] outline-none transition-colors focus:border-blue-600"
+              className={cn(
+                "flex-1 resize-none rounded-xl border px-3.5 py-2.5 text-[13px] outline-none transition-colors",
+                protoMode
+                  ? "border-violet-400 bg-violet-50/30 focus:border-violet-600"
+                  : "border-slate-200 focus:border-blue-600",
+              )}
               rows={1}
-              placeholder={project ? `就 ${project.name} 提问...` : "提问任何问题..."}
+              placeholder={
+                protoMode
+                  ? "描述你想要的原型，比如「一个登录页，蓝色主题，含记住我」..."
+                  : project
+                    ? `就 ${project.name} 提问...`
+                    : "提问任何问题..."
+              }
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -606,7 +658,7 @@ export default function ChatSessionPage() {
                   send();
                 }
               }}
-              disabled={streaming}
+              disabled={streaming || protoSubmitting}
             />
             {streaming ? (
               <button
@@ -615,6 +667,25 @@ export default function ChatSessionPage() {
               >
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 中断
+              </button>
+            ) : protoSubmitting ? (
+              <button
+                disabled
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-400 text-white"
+              >
+                <Loader2 className="h-4 w-4 animate-spin" />
+              </button>
+            ) : protoMode ? (
+              <button
+                onClick={send}
+                disabled={!input.trim()}
+                className={cn(
+                  "flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium text-white transition-colors",
+                  input.trim() ? "bg-violet-600 hover:bg-violet-700" : "cursor-not-allowed bg-violet-300",
+                )}
+              >
+                <LayoutTemplate className="h-4 w-4" />
+                生成
               </button>
             ) : (
               <button
@@ -707,23 +778,39 @@ export default function ChatSessionPage() {
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             {prototypes.map((p) => (
-              <PrototypeCard key={p.id} proto={p} />
+              <PrototypeCard
+                key={p.id}
+                proto={p}
+                onEdit={() => setEditingProto(p)}
+              />
             ))}
           </div>
         </div>
       )}
 
-      {showProtoDialog && (
-        <PrototypeDialog
-          onClose={() => setShowProtoDialog(false)}
-          onSubmit={createPrototype}
+      {editingProto && (
+        <PrototypeEditorDrawer
+          prototypeId={editingProto.id}
+          title={editingProto.title}
+          framework={editingProto.framework}
+          previewToken={editingProto.previewToken}
+          initialStatus={editingProto.status}
+          initialVersion={editingProto.version || 1}
+          onClose={() => setEditingProto(null)}
+          onVersionChange={refreshPrototypes}
         />
       )}
     </div>
   );
 }
 
-function PrototypeCard({proto}: {proto: PrototypeMeta}) {
+function PrototypeCard({
+  proto,
+  onEdit,
+}: {
+  proto: PrototypeMeta;
+  onEdit: () => void;
+}) {
   const previewUrl = `/preview/${proto.id}?token=${proto.previewToken}`;
   const ready = proto.status === "ready";
   return (
@@ -751,91 +838,28 @@ function PrototypeCard({proto}: {proto: PrototypeMeta}) {
       )}
       <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-500">
         <span>{proto.framework}</span>
+        <span className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[9px]">
+          v{proto.version || 1}
+        </span>
         {ready && (
-          <a
-            href={previewUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="ml-auto rounded bg-blue-600 px-2 py-0.5 text-white hover:bg-blue-700"
-          >
-            预览
-          </a>
+          <div className="ml-auto flex gap-1">
+            <button
+              onClick={onEdit}
+              className="rounded bg-violet-600 px-2 py-0.5 text-white hover:bg-violet-700"
+              title="在抽屉中编辑 / 修改原型"
+            >
+              <Pencil className="inline h-2.5 w-2.5" /> 编辑
+            </button>
+            <a
+              href={previewUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded bg-blue-600 px-2 py-0.5 text-white hover:bg-blue-700"
+            >
+              预览
+            </a>
+          </div>
         )}
-      </div>
-    </div>
-  );
-}
-
-function PrototypeDialog({
-  onClose,
-  onSubmit,
-}: {
-  onClose: () => void;
-  onSubmit: (description: string, framework: "html" | "react-standalone") => void;
-}) {
-  const [description, setDescription] = useState("");
-  const [framework, setFramework] = useState<"html" | "react-standalone">("html");
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
-      <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl">
-        <h3 className="mb-3 flex items-center gap-1.5 text-[14px] font-semibold text-slate-800">
-          <LayoutTemplate className="h-4 w-4 text-violet-600" />
-          生成原型
-        </h3>
-        <div className="space-y-3">
-          <div>
-            <label className="mb-1 block text-[11px] text-slate-500">
-              原型描述（要画什么页面 / 交互）
-            </label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="例如：一个登录页面，带账号密码输入、记住我、忘记密码链接、登录按钮"
-              className="h-28 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-[12px] outline-none focus:border-blue-600"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-[11px] text-slate-500">技术栈</label>
-            <div className="flex gap-2">
-              {(["html", "react-standalone"] as const).map((f) => (
-                <label
-                  key={f}
-                  className={cn(
-                    "flex cursor-pointer items-center gap-1 rounded-lg border px-3 py-1.5 text-[12px]",
-                    framework === f
-                      ? "border-blue-600 bg-blue-50 text-blue-700"
-                      : "border-slate-200 text-slate-600",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="framework"
-                    checked={framework === f}
-                    onChange={() => setFramework(f)}
-                    className="hidden"
-                  />
-                  {f === "html" ? "原生 HTML" : "React (CDN)"}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            onClick={onClose}
-            className="rounded-lg px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-100"
-          >
-            取消
-          </button>
-          <button
-            onClick={() => description.trim() && onSubmit(description.trim(), framework)}
-            disabled={!description.trim()}
-            className="rounded-lg bg-blue-600 px-3 py-1.5 text-[13px] font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
-          >
-            生成
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import {Queue} from "bullmq";
 import {getRedisConnection} from "./redis";
+import type {SelectedElement} from "@/lib/ai/prototype-prompt";
 
 export const PROTOTYPE_QUEUE_NAME = "prototype";
 
@@ -8,6 +9,12 @@ export type PrototypeFramework = "html" | "react-standalone";
 /** 入队时携带的任务数据。 */
 export interface PrototypeJobData {
   prototypeId: string;
+  /** 默认 "generate"（兼容旧任务）；"revise" 走 runPrototypeRevision */
+  mode?: "generate" | "revise";
+  /** revise 模式必填：用户修改指令 */
+  instruction?: string;
+  /** revise 模式可选：选中的目标元素 */
+  selectedElement?: SelectedElement | null;
 }
 
 /**

@@ -85,9 +85,7 @@ export function NotificationBell() {
       }).catch(() => {});
       setItems((prev) =>
         prev.map((x) =>
-          x.id === n.id
-            ? {...x, readAt: new Date().toISOString()}
-            : x,
+          x.id === n.id ? {...x, readAt: new Date().toISOString()} : x,
         ),
       );
       setUnread((c) => Math.max(0, c - 1));
@@ -138,7 +136,7 @@ export function NotificationBell() {
             </button>
           </div>
 
-          <div className="max-h-96 overflow-y-auto">
+          <div className="max-h-96 overflow-y-auto overflow-x-hidden">
             {items.length === 0 ? (
               <div className="px-4 py-10 text-center text-[13px] text-slate-400">
                 暂无通知

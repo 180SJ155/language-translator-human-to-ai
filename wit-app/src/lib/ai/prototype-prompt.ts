@@ -10,10 +10,24 @@
 
 export type PrototypeFramework = "html" | "react-standalone";
 
+export interface SelectedElement {
+  tagName: string;
+  id?: string;
+  className?: string;
+  selector: string;
+  textContent?: string;
+}
+
 export interface PrototypePromptOptions {
   description: string;
   framework: PrototypeFramework;
   projectContext?: string;
+  /** revise 模式：上一版源码 */
+  existingSource?: string;
+  /** revise 模式：用户的修改指令 */
+  instruction?: string;
+  /** revise 模式：用户在 iframe 内选中的目标元素 */
+  selectedElement?: SelectedElement | null;
 }
 
 /**
@@ -22,6 +36,7 @@ export interface PrototypePromptOptions {
  */
 export function buildPrototypeSystemPrompt(opts: PrototypePromptOptions): string {
   const isReact = opts.framework === "react-standalone";
+  const hasRevise = !!opts.existingSource;
   return `你是一个资深前端设计师。根据用户描述，生成一份**可交互的高保真原型**。
 
 ## 严格输出格式
@@ -51,13 +66,29 @@ ${
 - 包含至少 3 个可交互元素（按钮 hover / tab 切换 / 表单校验 / 模态框等）
 - 中文字体优先使用 system-ui；移动端原型按 375×667 适配
 - 简单的入场动画（fade-in / slide-up）
+${
+  hasRevise
+    ? `
+## 修改任务（保留结构，最小改动）
+- 收到一份已存在的 HTML 源码和一条修改指令
+- **输出完整的修改后 HTML**（<!DOCTYPE html> 到 </html>），不要 diff、不要解释
+- **只改与指令相关的部分**，其它结构、样式、文案保持不变
+- 严格遵守前面的技术约束 / 安全约束（禁外部 API、禁 window.parent）
 
+## 旧版本源码
+\`\`\`html
+${opts.existingSource}
+\`\`\`
+`
+    : ""
+}
 ## 输入
 ${opts.projectContext ? `项目基因参考：\n${opts.projectContext}\n` : ""}
-原型描述：${opts.description}
+${hasRevise ? `原型描述（参考）：${opts.description}` : `原型描述：${opts.description}`}
+${opts.selectedElement ? `\n目标元素：${opts.selectedElement.tagName}${opts.selectedElement.id ? `#${opts.selectedElement.id}` : ""}${opts.selectedElement.className ? `.${opts.selectedElement.className.trim().split(/\s+/).slice(0, 2).join(".")}` : ""}${opts.selectedElement.textContent ? `（文案「${opts.selectedElement.textContent.slice(0, 30)}」）` : ""}` : ""}
 
 ## 现在开始
-直接输出 HTML 源码：`;
+${hasRevise ? "根据修改指令输出修改后的完整 HTML 源码：" : "直接输出 HTML 源码："}`;
 }
 
 /**
