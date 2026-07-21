@@ -536,3 +536,75 @@ ${tasksBlock}
 4. **covered/uncovered 用确认单中的标题原文**，让前端能高亮定位`;
 }
 
+/**
+ * Output shape for extractSpecItemsPrompt — list of atomic spec items.
+ */
+export interface ExtractedSpecItem {
+  kind: "functional" | "non_functional" | "constraint" | "scenario";
+  code: string;
+  title: string;
+  description: string;
+  acceptanceCriteria: string[];
+  source: "user" | "clarify" | "inferred";
+  sourceRef?: string;
+}
+
+/**
+ * Prompt for extracting structured spec items from BDD summary + clarify history.
+ * Each item is an atomic acceptance point that can be machine-validated against tasks.
+ */
+export function extractSpecItemsPrompt(
+  bddSummary: string,
+  clarifyHistory: Array<{question: string; answer: string}>,
+) {
+  const clarifyBlock =
+    clarifyHistory.length === 0
+      ? "（无 clarify 反问记录）"
+      : clarifyHistory
+          .map((c, i) => `Q${i + 1}: ${c.question}\nA${i + 1}: ${c.answer}`)
+          .join("\n\n");
+
+  return `你是 WIT 的需求结构化分析师。请把以下 BDD 确认单与 clarify 反问记录解析为**原子化的规格条目（spec_items）**。
+
+## BDD 确认单
+${bddSummary}
+
+## clarify 反问记录
+${clarifyBlock}
+
+## 提取规则
+1. **原子化**：每个条目应当只描述一个验收点或约束，避免合并多个不相关的需求
+2. **可校验**：每条 acceptance_criteria 必须可以被人工或机器判定 pass/fail
+3. **溯源**：
+   - 直接来自 BDD 确认单或用户原话 → source = "user"
+   - 来自 clarify 反问的回答 → source = "clarify"，source_ref 写 Q 编号
+   - AI 推断得出（无明显出处）→ source = "inferred"
+4. **编号**：code 从 SI-001 递增，**严格递增不能跳号**
+5. **分类**：
+   - functional: 功能性需求（登录、下单、查询等）
+   - non_functional: 性能/安全/可用性等非功能约束
+   - constraint: 业务规则约束（金额上限、角色权限等）
+   - scenario: 端到端用户场景
+
+## 输出 JSON 结构
+{
+  "specItems": [
+    {
+      "kind": "functional",
+      "code": "SI-001",
+      "title": "条目标题（短语，不超过 30 字）",
+      "description": "条目详细描述（1-3 句话）",
+      "acceptanceCriteria": ["验收点 1", "验收点 2"],
+      "source": "user",
+      "sourceRef": ""
+    }
+  ]
+}
+
+## 严格要求
+1. 只输出 JSON，不要输出任何额外文字或 Markdown 代码块
+2. acceptance_criteria 至少 1 条，最多 6 条
+3. 标题使用名词短语，不要使用动词开头
+4. 如果 BDD 确认单内容不足以提取，specItems 返回空数组，不要编造`;
+}
+
