@@ -8,17 +8,20 @@ import {
   userProjects,
   users,
   tasks,
+  specItems,
 } from "@/lib/db/schema";
 import {eq, desc, and, inArray} from "drizzle-orm";
 import {chat} from "@/lib/ai/deepseek";
 import {
   compilePrompt,
-  consistencyPrompt,
   type TeamMemberProfile,
   type ConsistencyReport,
 } from "@/lib/ai/prompts";
 import type {AnalysisReport} from "@/lib/repo/analyzer";
 import {searchCode} from "@/lib/repo/code-search";
+import {extractAndPersistSpecItems} from "@/lib/spec/extract";
+import {freezeSnapshot} from "@/lib/spec/snapshot";
+import {runConsistencyWithRetry} from "@/lib/spec/run-consistency";
 
 // Allow up to 5 minutes for AI compilation
 export const maxDuration = 300;
@@ -274,49 +277,74 @@ export async function POST(
     .set({status: "compiled", updatedAt: new Date()})
     .where(eq(requirements.id, id));
 
-  // 一致性校验：比对生成 tasks 与业务确认单，输出差异报告
+  // 一致性校验：spec-kit 完整链路（提取 spec_items → 机器校验 + AI 重试 → 冻结 snapshot）
   // 失败不阻断 compile 主流程，前端展示 warn 后由用户决定是否继续
   let consistencyReport: ConsistencyReport | null = null;
+
   try {
-    const reviewSys = consistencyPrompt(
-      output.businessSummary,
-      normalizedTasks.map((t) => ({
+    // 1) 从 BDD summary + clarify 历史提取 spec_items（AI 调用，失败则降级为空列表）
+    let extractedCount = 0;
+    try {
+      const result = await extractAndPersistSpecItems(id, output.businessSummary, []);
+      extractedCount = result.inserted;
+    } catch (err) {
+      console.warn("[compile] spec_items extraction failed (non-blocking):", err);
+    }
+
+    // 读回提取结果（可能为空，机器校验和 AI 都能处理空 spec_items）
+    const items = await db
+      .select({
+        id: specItems.id,
+        code: specItems.code,
+        title: specItems.title,
+        description: specItems.description,
+        acceptanceCriteria: specItems.acceptanceCriteria,
+      })
+      .from(specItems)
+      .where(
+        and(
+          eq(specItems.requirementId, id),
+          eq(specItems.status, "active"),
+        ),
+      );
+
+    // 2) 机器校验 + AI 重试链（最多 3 次 attempt）
+    const runResult = await runConsistencyWithRetry({
+      requirementId: id,
+      outputId: output.id,
+      businessSummary: output.businessSummary,
+      tasks: normalizedTasks.map((t) => ({
         id: t.id,
         title: t.title,
         content: t.content,
         acceptanceCriteria: t.acceptanceCriteria,
       })),
-    );
-    const reviewRes = await chat([
-      {role: "system", content: reviewSys},
-      {role: "user", content: "请出具一致性报告。"},
-    ]);
+      specItems: items.map((it) => ({
+        id: it.id,
+        code: it.code,
+        title: it.title,
+        description: it.description,
+        acceptanceCriteria: it.acceptanceCriteria,
+      })),
+    });
 
-    const stripped = reviewRes
-      .replace(/^```(?:json)?\s*/m, "")
-      .replace(/\s*```\s*$/m, "")
-      .trim();
-    const match = stripped.match(/\{[\s\S]*\}/);
-    if (match) {
-      const parsed = JSON.parse(match[0]) as Partial<ConsistencyReport>;
-      if (parsed && typeof parsed === "object") {
-        consistencyReport = {
-          overall: parsed.overall === "pass" || parsed.overall === "warn" || parsed.overall === "fail"
-            ? parsed.overall
-            : "warn",
-          score: typeof parsed.score === "number" ? parsed.score : 0,
-          covered: Array.isArray(parsed.covered) ? parsed.covered : [],
-          uncovered: Array.isArray(parsed.uncovered) ? parsed.uncovered : [],
-          issues: Array.isArray(parsed.issues) ? parsed.issues : [],
-          summary: typeof parsed.summary === "string" ? parsed.summary : "",
-        };
-      }
-    }
+    consistencyReport = runResult.finalReport;
+
+    // 3) 冻结 spec_snapshot（即使 spec_items 为空也冻结，作为基线）
+    await freezeSnapshot({
+      requirementId: id,
+      trigger: "compile",
+      bddSummary: output.businessSummary,
+      machineReport: runResult.attempts.at(-1)?.machineReport,
+      aiReport: consistencyReport,
+    }).catch((err) =>
+      console.warn("[compile] freeze snapshot failed (non-blocking):", err),
+    );
   } catch (err) {
-    console.warn("[compile] consistency check failed (non-blocking):", err);
+    console.warn("[compile] spec-kit flow failed (non-blocking):", err);
   }
 
-  // 把一致性报告随 cursorInstructions 一起持久化，避免输出页二次调用 AI
+  // 把一致性报告随 cursorInstructions 一起持久化（保持向后兼容）
   if (consistencyReport) {
     await db
       .update(outputs)
